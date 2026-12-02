@@ -79,7 +79,7 @@ export async function updatePassword(_: AuthState, formData: FormData): Promise<
   const supabase = await createClient();
   const { error } = await supabase.auth.updateUser({ password });
   if (error) return { error: authMessage(error) };
-  redirect("/");
+  redirect(safeNext(formData.get("next")));
 }
 
 export async function logout() {

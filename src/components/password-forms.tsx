@@ -53,13 +53,14 @@ export function ForgotPasswordForm() {
 }
 
 // Elegir la contraseña nueva (con la sesión que abrió el enlace del correo).
-export function ResetPasswordForm() {
+export function ResetPasswordForm({ next }: { next?: string }) {
   const [state, action, pending] = useActionState(updatePassword, undefined);
   return (
     <AuthFrame>
       <div className="relative flex flex-col gap-8 px-6 py-10 sm:gap-9 sm:px-14 sm:py-14">
         <Head title="Contraseña nueva" text="Elige una contraseña de al menos 8 caracteres." />
         <form action={action} className="flex flex-col gap-6">
+          {next && <input type="hidden" name="next" value={next} />}
           <FieldGroup>
             <Field>
               <FieldLabel htmlFor="password">Contraseña nueva</FieldLabel>

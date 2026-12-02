@@ -16,7 +16,7 @@ export function InviteDialog({ org, days }: { org: string; days: number }) {
         <DialogContent className="max-h-[90svh] gap-0 overflow-y-auto p-0 sm:max-w-lg">
           <DialogHeader className="border-b p-6">
             <DialogTitle>Invitar a alguien</DialogTitle>
-            <DialogDescription>Genera un enlace para un correo. Vence en {days} {days === 1 ? "día" : "días"}.</DialogDescription>
+            <DialogDescription>Enviamos un correo para que cree su cuenta; también queda un enlace. Vence en {days} {days === 1 ? "día" : "días"}.</DialogDescription>
           </DialogHeader>
           <InviteForm org={org} days={days} dialog />
         </DialogContent>

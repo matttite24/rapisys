@@ -185,7 +185,7 @@ export function InviteForm({ org, days = 7, dialog = false }: { org: string; day
           )}
         </FormField>
         <Button type="submit" disabled={pending} className={dialog ? "h-9 w-full" : "md:mt-[1.35rem]"}>
-          {pending ? "Creando…" : "Crear invitación"}
+          {pending ? "Invitando…" : "Invitar"}
         </Button>
       </form>
 
@@ -194,7 +194,12 @@ export function InviteForm({ org, days = 7, dialog = false }: { org: string; day
       {link && (
         <div className="flex flex-col gap-2 border bg-muted/50 p-4">
           <p className="text-sm">
-            Comparte este enlace con <strong>{state?.email}</strong>. Solo funciona con ese correo y vence en {days} {days === 1 ? "día" : "días"}.
+            {state?.emailed ? (
+              <>Enviamos un correo a <strong>{state?.email}</strong> para que cree su contraseña y entre. También puedes compartir este enlace.</>
+            ) : (
+              <>Comparte este enlace con <strong>{state?.email}</strong>.</>
+            )}{" "}
+            Solo funciona con ese correo y vence en {days} {days === 1 ? "día" : "días"}.
           </p>
           <div className="flex gap-2">
             <Input readOnly value={link} aria-label="Enlace de invitación" className="font-mono text-xs" />

@@ -5,8 +5,9 @@ import { getOrgId } from "@/lib/orgs";
 import { createClient } from "@/lib/supabase/server";
 import { SCHEMA_MESSAGE, isSchemaError, logDbError } from "@/lib/db-error";
 import { requireUser } from "@/lib/auth";
+import { createAdminClient } from "@/lib/supabase/admin";
 
-export type MemberState = { error?: string; token?: string; email?: string } | undefined;
+export type MemberState = { error?: string; token?: string; email?: string; emailed?: boolean } | undefined;
 
 const ROLES = ["admin", "operator"];
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -48,8 +49,19 @@ export async function inviteMember(
     .single();
   if (error) return { error: friendly(error) };
 
+  // Si la persona aún no tiene cuenta, Supabase le crea el usuario y le envía el correo para elegir su contraseña; el enlace
+  // vuelve a la invitación. Si ya tiene cuenta (o falta la clave de servicio), queda solo el enlace para compartir.
+  let emailed = false;
+  const admin = createAdminClient();
+  const site = process.env.NEXT_PUBLIC_SITE_URL?.replace(/\/$/, "");
+  if (admin && site) {
+    const { error: inviteError } = await admin.auth.admin.inviteUserByEmail(email, { redirectTo: `${site}/invitacion/${data.token}` });
+    if (!inviteError) emailed = true;
+    else if (inviteError.code !== "email_exists") logDbError("miembros: correo de invitación", inviteError as never);
+  }
+
   revalidatePath(`/${org}/ajustes/miembros`);
-  return { token: data.token, email };
+  return { token: data.token, email, emailed };
 }
 
 export async function revokeInvitation(org: string, id: string): Promise<MemberState> {
