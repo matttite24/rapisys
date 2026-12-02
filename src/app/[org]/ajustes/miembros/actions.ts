@@ -55,7 +55,7 @@ export async function inviteMember(
   const admin = createAdminClient();
   const site = process.env.NEXT_PUBLIC_SITE_URL?.replace(/\/$/, "");
   if (admin && site) {
-    const { error: inviteError } = await admin.auth.admin.inviteUserByEmail(email, { redirectTo: `${site}/invitacion/${data.token}` });
+    const { error: inviteError } = await admin.auth.admin.inviteUserByEmail(email, { redirectTo: `${site}/auth/invitado?next=${encodeURIComponent(`/invitacion/${data.token}`)}` });
     if (!inviteError) emailed = true;
     else if (inviteError.code !== "email_exists") logDbError("miembros: correo de invitación", inviteError as never);
   }
