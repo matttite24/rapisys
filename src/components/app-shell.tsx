@@ -2,7 +2,7 @@
 
 import { ListFilterNavigationProvider } from "@/components/list-filter-navigation";
 import { usePathname } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { HugeiconsIcon } from "@hugeicons/react";
 import { ArrowLeft01Icon, ArrowRight01Icon, Menu01Icon } from "@hugeicons/core-free-icons";
 import { NavBadgesContext, NavBadgesSetContext } from "@/components/nav-badges";
@@ -19,6 +19,7 @@ import { OrgContext } from "@/components/app-shell-nav";
 import { Rail } from "@/components/app-rail";
 import { Panel } from "@/components/app-panel";
 import { MobileNav } from "@/components/mobile-nav";
+import { MobileActionsContext, MobileBar, mobileBarHasContent, type MobileAction } from "@/components/mobile-bar";
 import { Footer, SectionHeader } from "@/components/app-footer";
 
 export function AppShell({
@@ -74,6 +75,12 @@ export function AppShell({
   const [crumb, setCrumb] = useState<React.ReactNode>(null);
   const [panelTop, setPanelTop] = useState<React.ReactNode>(null);
   const [panelCard, setPanelCard] = useState<PanelCardParts | null>(null);
+  // Acciones de la pantalla para la barra de contexto del móvil (cada pantalla las registra al montarse).
+  const [mobileActions, setMobileActions] = useState<MobileAction[]>([]);
+  const registerMobileAction = useCallback((action: MobileAction) => {
+    setMobileActions((list) => [...list, action]);
+    return () => setMobileActions((list) => list.filter((a) => a.id !== action.id));
+  }, []);
   const [pageShortcuts, setPageShortcuts] = useState<PageShortcut[]>([]);
   const [pageFigures, setPageFigures] = useState<PageFigure[]>([]);
   const [pagePagination, setPagePagination] = useState<PagePaginationState | null>(null);
@@ -90,6 +97,7 @@ export function AppShell({
       <HeaderCrumbContext.Provider value={setCrumb}>
       <PanelTopContext.Provider value={setPanelTop}>
       <PanelCardContext.Provider value={setPanelCard}>
+      <MobileActionsContext.Provider value={registerMobileAction}>
       <PageShortcutsContext.Provider value={setPageShortcuts}>
       <PageFiguresContext.Provider value={setPageFigures}>
       <PagePaginationContext.Provider value={setPagePagination}>
@@ -166,6 +174,7 @@ export function AppShell({
                   account={account}
                   orgSwitcher={orgSwitcher}
                   panelTop={panelTop}
+                  card={panelCard}
                   onNavigate={() => setMobileOpen(false)}
                 />
               </SheetContent>
@@ -173,9 +182,18 @@ export function AppShell({
             }
           />
           {/* El pie flota sobre el borde inferior (desenfocado): el relleno inferior deja el final del contenido por encima de él. */}
-          <main className="flex-1 overflow-y-auto md:pb-(--footer-height) print:overflow-visible">{children}</main>
+          <main
+            className={cn(
+              "flex-1 overflow-y-auto md:pb-(--footer-height) print:overflow-visible",
+              // Deja el final del contenido por encima de la barra de contexto del móvil.
+              mobileBarHasContent(pageFigures, pagePagination, mobileActions) && "max-md:pb-[calc(3.5rem+env(safe-area-inset-bottom))]",
+            )}
+          >
+            {children}
+          </main>
         </div>
       </div>
+      <MobileBar figures={pageFigures} pagination={pagePagination} actions={mobileActions} />
       <Footer
         setActionsSlot={setFooterActionsSlot}
         setContextSlot={setFooterContextSlot}
@@ -196,6 +214,7 @@ export function AppShell({
       </PagePaginationContext.Provider>
       </PageFiguresContext.Provider>
       </PageShortcutsContext.Provider>
+      </MobileActionsContext.Provider>
       </PanelCardContext.Provider>
       </PanelTopContext.Provider>
       </HeaderCrumbContext.Provider>

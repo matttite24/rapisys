@@ -12,7 +12,6 @@ import { Button, buttonVariants } from "@/components/ui/button";
 import { SearchInput } from "@/components/search-input";
 import { SearchBar } from "@/components/url-search";
 import { PageLoading } from "@/components/page-loading";
-import { Pager } from "@/components/pager";
 import { useDirectoryView } from "@/components/use-directory-view";
 import { CLIENT_TYPES, CLIENT_TYPE_PLURAL, PARTIES } from "@/lib/parties";
 import { directoryParams, type DirectoryView } from "@/lib/directory";
@@ -70,6 +69,5 @@ export function DirectoryBoard({ org, initial }: { org: string; initial: Directo
       </Table>
     )}
     <PagePagination basePath={`/${org}/directorio`} page={page} total={loading || error ? 0 : total} params={params} />
-    <Pager basePath={`/${org}/directorio`} page={page} total={loading || error ? 0 : total} params={params} className="md:hidden" />
   </PageSection>;
 }

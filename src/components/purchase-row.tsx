@@ -169,7 +169,7 @@ export function PurchaseRow({
             {subtotal === null ? "—" : formatCents(subtotal)}
           </span>
         </label>
-        <label className="flex min-w-0 flex-col gap-1 sm:max-lg:hidden">
+        <label className="flex min-w-0 flex-col gap-1 max-sm:col-span-2 sm:max-lg:hidden">
           <span className={hint}>Total c/IVA</span>
           <span
             className="num flex h-9 items-center justify-end px-2 font-mono text-sm text-muted-foreground lg:h-8"

@@ -8,7 +8,6 @@ import { HeaderAction } from "@/components/header-action";
 import { EmptyState, NO_RESULTS_IMAGE } from "@/components/empty-state";
 import { PageFigures, PagePagination } from "@/components/page-shortcuts";
 import { PageSection } from "@/components/page-section";
-import { Pager } from "@/components/pager";
 import { PageLoading } from "@/components/page-loading";
 import { SearchBar } from "@/components/url-search";
 import { SearchInput } from "@/components/search-input";
@@ -79,8 +78,6 @@ export function WarehouseBoard({ org, initial }: { org: string; initial: Warehou
         </EmptyState>
       ) : view.kind === "items" ? <WarehouseItemsTable org={org} rows={view.rows} /> : view.kind === "activos" ? <WarehouseAssetsTable org={org} rows={view.rows} /> : <WarehouseSuppliersTable org={org} rows={view.rows} />}
       <PagePagination basePath={`/${org}/bodega`} page={page} total={shownTotal} params={params} />
-      {!loading && !error && <p className="border-t px-6 py-3 caps-md text-muted-foreground md:hidden">{total} {total === 1 ? noun : copy.plural}{q ? " · Resultados de búsqueda" : ""}</p>}
-      <Pager basePath={`/${org}/bodega`} page={page} total={shownTotal} params={params} className="md:hidden" />
     </PageSection>
   </>;
 }

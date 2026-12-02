@@ -8,6 +8,7 @@ import { Cancel01Icon } from "@hugeicons/core-free-icons";
 import { NavBadge } from "@/components/nav-badges";
 import { CELL_ROW as ROW } from "@/components/cell-header";
 import { modules } from "@/components/nav-config";
+import type { PanelCardParts } from "@/components/panel-slots";
 import { OrgLogo } from "@/components/org-switcher-menu";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { SheetClose } from "@/components/ui/sheet";
@@ -20,11 +21,14 @@ export function MobileNav({
   account,
   orgSwitcher,
   panelTop,
+  card,
   onNavigate,
 }: {
   account: React.ReactNode;
   orgSwitcher: React.ReactNode;
   panelTop: React.ReactNode;
+  // Tarjeta de la pantalla abierta (la cuenta bancaria…), la misma que escritorio muestra bajo el título de las opciones.
+  card?: PanelCardParts | null;
   onNavigate: () => void;
 }) {
   const { path, active, to } = useActiveModule();
@@ -79,6 +83,9 @@ export function MobileNav({
       <div className="flex h-10 items-center border-b px-6 caps">
         {active.label ?? active.title}
       </div>
+
+      {/* La cuenta o lo que la pantalla abierta muestre en la columna de opciones (los procesos ya traen su estado arriba). */}
+      {!contract && card?.body}
 
       {/* Segunda columna del escritorio: opciones del módulo */}
       {options.length > 1 && (

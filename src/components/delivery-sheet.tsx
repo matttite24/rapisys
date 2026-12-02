@@ -13,6 +13,7 @@ import { Input } from "@/components/ui/input";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { unitLabel } from "@/lib/units";
 import { createDelivery, getDeliverable, type Deliverable } from "@/lib/delivery-actions";
+import { useMobileAction } from "@/components/mobile-bar";
 import { cn } from "@/lib/utils";
 
 // Columnas de la lista de entrega: casilla, N.º, ítem (o producto), n.º de parte, SKU, proveedor y cantidad.
@@ -37,10 +38,22 @@ export function DeliveryActions({
   ready: number;
 }) {
   const [open, setOpen] = useState(false);
+  const blocked = ready === 0 ? "Aún ninguna línea tiene todo asignado de la bodega" : undefined;
+  // En móvil, «Generar entrega» va en la barra de contexto de abajo (con las líneas listas) y no en la fila de pestañas.
+  useMobileAction({
+    label: ready > 0 ? `Generar entrega (${ready})` : "Generar entrega",
+    icon: DeliveryTruck01Icon,
+    onClick: () => setOpen(true),
+    disabled: ready === 0,
+    title: blocked,
+    inline: true,
+    primary: true,
+    hidden: !canAct,
+  });
   return (
     <>
       {canAct && (
-        <span title={ready === 0 ? "Aún ninguna línea tiene todo asignado de la bodega" : undefined}>
+        <span className="max-md:hidden" title={blocked}>
           <Button variant="ghost" size="sm" className="gap-2" disabled={ready === 0} onClick={() => setOpen(true)}>
             <HugeiconsIcon icon={DeliveryTruck01Icon} className="size-4" />
             Generar entrega{ready > 0 && <span className="num opacity-70">{ready}</span>}

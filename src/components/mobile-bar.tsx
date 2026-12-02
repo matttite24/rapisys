@@ -1,0 +1,195 @@
+"use client";
+
+import Link from "next/link";
+import { createContext, useContext, useEffect, useId, useRef } from "react";
+import { ArrowLeft01Icon, ArrowRight01Icon, MoreHorizontalIcon } from "@hugeicons/core-free-icons";
+import { HugeiconsIcon, type IconSvgElement } from "@hugeicons/react";
+import { Button, buttonVariants } from "@/components/ui/button";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import type { PageFigure, PagePaginationState } from "@/components/page-shortcuts";
+import { PAGE_SIZE, pageCount } from "@/lib/pagination";
+import { cn } from "@/lib/utils";
+
+// Barra de contexto del móvil. Escritorio tiene una barra inferior (cifras, paginación y atajos) y acciones en el encabezado;
+// el móvil no tiene barra, así que las acciones se comprimían a íconos y las cifras y la paginación quedaban sueltas. Aquí se
+// juntan, abajo y al alcance del pulgar: a la izquierda la cifra de la pantalla, en el centro la paginación y a la derecha las
+// acciones (las principales con texto; el resto, en «⋯»).
+
+export type MobileAction = {
+  id: string;
+  label: string;
+  icon?: IconSvgElement;
+  href?: string;
+  // Botón que envía un formulario de la página (por su id), aunque esté fuera de él.
+  formId?: string;
+  download?: boolean;
+  disabled?: boolean;
+  title?: string;
+  // Se ve siempre en la barra (con texto); si no, va en el menú «⋯».
+  inline?: boolean;
+  // No registrar la acción (por ejemplo, sin permiso): los hooks no pueden ser condicionales.
+  hidden?: boolean;
+  // Estilo del botón de la barra: principal (color de la marca) o discreto.
+  primary?: boolean;
+  run?: () => void;
+};
+
+type Register = (action: MobileAction) => () => void;
+export const MobileActionsContext = createContext<Register>(() => () => {});
+
+// Registra una acción de la pantalla en la barra mientras está montada. Los textos y destinos que cambian la vuelven a registrar;
+// el clic siempre usa la última función recibida.
+export function useMobileAction(action: Omit<MobileAction, "id" | "run"> & { onClick?: () => void }) {
+  const register = useContext(MobileActionsContext);
+  const id = useId();
+  const latest = useRef(action);
+  // Se actualiza antes de registrar, para que el clic use siempre la última función.
+  useEffect(() => {
+    latest.current = action;
+  });
+  const sig = [action.label, action.href, action.formId, action.download, action.disabled, action.title, action.inline, action.primary, action.hidden, Boolean(action.onClick)].join("|");
+  useEffect(() => {
+    const a = latest.current;
+    if (a.hidden) return;
+    return register({ id, label: a.label, icon: a.icon, href: a.href, formId: a.formId, download: a.download, disabled: a.disabled, title: a.title, inline: a.inline, primary: a.primary, run: () => latest.current.onClick?.() });
+  }, [sig, id, register]);
+}
+
+// Las acciones son celdas de alto completo, planas y pegadas al borde, como las del encabezado de escritorio.
+const cell = (primary?: boolean) =>
+  cn(buttonVariants({ variant: primary ? "brand" : "ghost" }), "h-full! shrink-0 gap-2 rounded-none! border-0! bg-clip-border! px-4", primary && "px-5");
+
+function Action({ a }: { a: MobileAction }) {
+  const content = (
+    <>
+      {a.icon && <HugeiconsIcon icon={a.icon} className="size-5" />}
+      <span className="max-w-32 truncate">{a.label}</span>
+    </>
+  );
+  if (a.href && !a.disabled) {
+    return a.download ? (
+      <a href={a.href} download data-slot="button" className={cell(a.primary)} title={a.title}>{content}</a>
+    ) : (
+      <Link href={a.href} data-slot="button" className={cell(a.primary)}>{content}</Link>
+    );
+  }
+  if (a.formId) {
+    return <Button type="submit" form={a.formId} variant={a.primary ? "brand" : "ghost"} className={cell(a.primary)} disabled={a.disabled}>{content}</Button>;
+  }
+  return <Button type="button" variant={a.primary ? "brand" : "ghost"} className={cell(a.primary)} disabled={a.disabled} title={a.title} onClick={a.run}>{content}</Button>;
+}
+
+function Figures({ figures }: { figures: PageFigure[] }) {
+  const first = figures[0];
+  const more = figures.length - 1;
+  const text = (f: PageFigure) => (
+    <>
+      {f.label && <span className="text-xs text-muted-foreground">{f.label}</span>}
+      <span className={cn("num text-sm font-semibold", f.tone === "warn" ? "text-destructive" : "text-foreground")}>{f.value}</span>
+    </>
+  );
+  if (!more) {
+    return <div className="flex min-w-0 shrink items-center gap-1.5 border-r px-4">{text(first)}</div>;
+  }
+  // Con varias cifras se ve la primera y el resto se abre al tocar.
+  return (
+    <Popover>
+      <PopoverTrigger render={<button type="button" className="flex min-w-0 shrink items-center gap-1.5 border-r px-4 text-left transition-colors hover:bg-accent" aria-label="Ver todas las cifras" />}>
+        {text(first)}
+        <span className="num text-xs text-muted-foreground">+{more}</span>
+      </PopoverTrigger>
+      <PopoverContent side="top" align="start" className="w-64 gap-2">
+        <dl className="flex flex-col gap-2">
+          {figures.map((f) => (
+            <div key={`${f.label}:${f.value}`} className="flex items-baseline justify-between gap-3">
+              <dt className="text-xs text-muted-foreground">{f.label}</dt>
+              <dd className={cn("num text-sm font-semibold", f.tone === "warn" ? "text-destructive" : "text-foreground")}>
+                {f.value}
+                {f.note && <span className="ml-1.5 font-sans text-xs font-normal text-muted-foreground">{f.note}</span>}
+              </dd>
+            </div>
+          ))}
+        </dl>
+      </PopoverContent>
+    </Popover>
+  );
+}
+
+function Pagination({ p }: { p: PagePaginationState }) {
+  const size = p.size ?? PAGE_SIZE;
+  const pages = pageCount(p.total, size);
+  if (pages <= 1 && !p.always) return null;
+  const from = p.total === 0 ? 0 : (p.page - 1) * size + 1;
+  const to = Math.min(p.total, p.page * size);
+  const href = (page: number) => `${p.basePath}?${new URLSearchParams({ ...p.params, page: String(page) })}`;
+  const arrow = (icon: IconSvgElement, target: number, enabled: boolean, label: string) =>
+    enabled ? (
+      <Link href={href(target)} className="grid w-11 place-items-center transition-colors hover:bg-accent" aria-label={label}>
+        <HugeiconsIcon icon={icon} className="size-5" aria-hidden />
+      </Link>
+    ) : (
+      <span aria-hidden className="grid w-11 place-items-center text-muted-foreground/40">
+        <HugeiconsIcon icon={icon} className="size-5" />
+      </span>
+    );
+  return (
+    <nav aria-label="Paginación" className="ml-auto flex shrink-0 items-stretch border-l">
+      {arrow(ArrowLeft01Icon, p.page - 1, p.page > 1, "Página anterior")}
+      <span className="num flex items-center whitespace-nowrap px-1 text-xs text-muted-foreground">
+        <span className="mr-1 font-medium text-foreground">{from}–{to}</span> de {p.total}
+      </span>
+      {arrow(ArrowRight01Icon, p.page + 1, p.page < pages, "Página siguiente")}
+    </nav>
+  );
+}
+
+// ¿Hay algo que mostrar? Sin nada, la barra no aparece y la página no deja relleno.
+export const mobileBarHasContent = (figures: PageFigure[], pagination: PagePaginationState | null, actions: MobileAction[]) =>
+  figures.length > 0 || Boolean(pagination && (pageCount(pagination.total, pagination.size ?? PAGE_SIZE) > 1 || pagination.always)) || actions.length > 0;
+
+export function MobileBar({ figures, pagination, actions }: { figures: PageFigure[]; pagination: PagePaginationState | null; actions: MobileAction[] }) {
+  if (!mobileBarHasContent(figures, pagination, actions)) return null;
+  const inline = actions.filter((a) => a.inline);
+  const menu = actions.filter((a) => !a.inline);
+  return (
+    <div
+      data-mobile-bar
+      role="group"
+      aria-label="Resumen y acciones"
+      className="fixed inset-x-0 bottom-0 z-[24] border-t bg-background/95 pb-[env(safe-area-inset-bottom)] backdrop-blur-xs md:hidden print:hidden"
+    >
+     <div className="flex h-14 items-stretch overflow-hidden">
+      {figures.length > 0 && <Figures figures={figures} />}
+      {pagination && <Pagination p={pagination} />}
+      <div className={cn("flex shrink-0 items-stretch divide-x", !pagination && "ml-auto", (pagination || figures.length > 0) && "border-l")}>
+        {menu.length > 0 && (
+          <DropdownMenu>
+            <DropdownMenuTrigger render={<Button type="button" variant="ghost" className="h-full! w-12 rounded-none! border-0!" aria-label="Más acciones" />}>
+              <HugeiconsIcon icon={MoreHorizontalIcon} className="size-5" />
+            </DropdownMenuTrigger>
+            <DropdownMenuContent side="top" align="end" className="w-56">
+              {menu.map((a) =>
+                a.href && !a.disabled ? (
+                  <DropdownMenuItem key={a.id} render={a.download ? <a href={a.href} download /> : <Link href={a.href} />}>
+                    {a.icon && <HugeiconsIcon icon={a.icon} />}
+                    {a.label}
+                  </DropdownMenuItem>
+                ) : (
+                  <DropdownMenuItem key={a.id} disabled={a.disabled} onClick={a.run}>
+                    {a.icon && <HugeiconsIcon icon={a.icon} />}
+                    {a.label}
+                  </DropdownMenuItem>
+                ),
+              )}
+            </DropdownMenuContent>
+          </DropdownMenu>
+        )}
+        {inline.map((a) => (
+          <Action key={a.id} a={a} />
+        ))}
+      </div>
+     </div>
+    </div>
+  );
+}

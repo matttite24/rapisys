@@ -7,7 +7,6 @@ import { EmptyState, NO_RESULTS_IMAGE } from "@/components/empty-state";
 import { HeaderAction } from "@/components/header-action";
 import { PageSection } from "@/components/page-section";
 import { ContractToolbar } from "@/components/contract-toolbar";
-import { Pager } from "@/components/pager";
 import { PageFigures, PagePagination } from "@/components/page-shortcuts";
 import { buttonVariants } from "@/components/ui/button";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
@@ -108,10 +107,6 @@ export function ContractListBoard({ org, initial }: { org: string; initial: Cont
         </Table>
       )}
       <PagePagination basePath={`/${org}${basePath}`} page={page} total={loading || error ? 0 : total} size={size} params={{ ...(q ? { q } : {}), ...(filter ? { estado: filter } : {}) }} />
-      {!loading && !error && <p className="border-t px-6 py-3 caps-md text-muted-foreground md:hidden">
-        {total} {total === 1 ? "proceso" : "procesos"}{q ? " · Resultados de búsqueda" : ""}
-      </p>}
-      <Pager basePath={`/${org}${basePath}`} page={page} total={loading || error ? 0 : total} size={size} params={{ ...(q ? { q } : {}), ...(filter ? { estado: filter } : {}) }} className="md:hidden" />
     </PageSection>
   );
 }

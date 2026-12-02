@@ -7,6 +7,7 @@ import { createPortal } from "react-dom";
 import { HugeiconsIcon, type IconSvgElement } from "@hugeicons/react";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { PageNewActionContext } from "@/components/page-shortcuts";
+import { useMobileAction } from "@/components/mobile-bar";
 import { cn } from "@/lib/utils";
 
 // Elemento del encabezado donde las páginas colocan su acción principal.
@@ -37,6 +38,8 @@ export function HeaderAction({ icon, label, href, onClick, disabled, title, seco
   const router = useRouter();
   const registerNew = useContext(PageNewActionContext);
   const usable = !disabled && !secondary && newShortcut && (Boolean(href) || Boolean(onClick));
+  // En móvil la acción va en la barra de contexto de abajo: la principal con texto y las demás en «⋯».
+  useMobileAction({ label, icon, href, onClick, disabled, title, download, inline: !secondary, primary: !secondary });
 
   // Atajo general para crear: Alt + N (y Ctrl/⌘ + N donde el navegador lo deje pasar; Chrome, Safari y Firefox lo
   // reservan para "nueva ventana", así que Alt + N es el que siempre funciona).
@@ -62,14 +65,14 @@ export function HeaderAction({ icon, label, href, onClick, disabled, title, seco
 
   const className = cn(
     buttonVariants({ variant: secondary ? "ghost" : "brand" }),
-    "h-full! rounded-none! border-0! bg-clip-border! px-5 max-sm:w-14 max-sm:px-0 sm:gap-2",
+    "h-full! rounded-none! border-0! bg-clip-border! px-5 gap-2 max-md:hidden",
     // Las secundarias van a la izquierda y la principal al borde derecho, sin importar en qué orden se monten.
     secondary ? "order-first" : "order-last -mr-4",
   );
   const content = (
     <>
       <HugeiconsIcon icon={icon} className="size-5" />
-      <span className="max-sm:sr-only">{label}</span>
+      <span>{label}</span>
     </>
   );
 

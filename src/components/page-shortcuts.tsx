@@ -59,6 +59,7 @@ export function PagePagination({
     set(JSON.parse(sig) as PagePaginationState);
     return () => set(null);
   }, [sig, set]);
+  // Escritorio: barra inferior. Móvil: barra de contexto (mobile-bar.tsx).
   return null;
 }
 
@@ -74,6 +75,7 @@ export function PageFigures({ figures }: { figures: PageFigure[] }) {
     set(JSON.parse(sig) as PageFigure[]);
     return () => set([]);
   }, [sig, set]);
+  // Escritorio: barra inferior. Móvil: barra de contexto (mobile-bar.tsx).
   return null;
 }
 
