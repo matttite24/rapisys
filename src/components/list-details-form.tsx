@@ -71,6 +71,9 @@ export function ListDetailsForm({
               </NativeSelect>
             )}
           </FormField>
+          <FormField name="unit_number" label="N.º de unidad" error={errors.unit_number}>
+            {(a11y) => <Input {...a11y} autoComplete="off" maxLength={100} className="font-mono" defaultValue={list.unitNumber} />}
+          </FormField>
           <FormField name="brand" label="Marca" error={errors.brand}>
             {(a11y) => <Input {...a11y} autoComplete="off" maxLength={100} defaultValue={list.brand} />}
           </FormField>

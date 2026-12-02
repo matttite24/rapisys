@@ -27,6 +27,9 @@ async function Expenses({ params, searchParams }: Props) {
     db.rpc("contract_expenses_view", { p_contract_id: id, p_q: q, p_category: category, p_offset: (page - 1) * EXPENSE_PAGE_SIZE, p_limit: EXPENSE_PAGE_SIZE }),
   ]);
   if (!contract) notFound();
+  // Cuentas de Bancos, para asociar el pago de un gasto.
+  const { data: bankRows } = await db.from("bank_accounts").select("id, bank, account_number").eq("organization_id", contract.orgId).order("bank").limit(200);
+  const banks = ((bankRows ?? []) as { id: string; bank: string; account_number: string }[]).map((b) => ({ id: b.id, label: `${b.bank} · ${b.account_number}` }));
   // Cuántos archivos tiene adjuntos cada gasto de esta página.
   const ids = ((data as { rows?: { id: string }[] } | null)?.rows ?? []).map((r) => r.id);
   const fileCounts: Record<string, number> = {};
@@ -48,7 +51,7 @@ async function Expenses({ params, searchParams }: Props) {
   }
   return <><PaymentTabs base={`/${org}/contratos/${id}`} active="expense" /><ExpenseBoard org={org} contractId={id} rows={view.rows.map((row) => ({ ...row, amount_cents: Number(row.amount_cents), lines: row.lines.map((line) => ({ ...line, amount_cents: Number(line.amount_cents) })) }))}
     count={count} totalCents={Number(view.total_cents)} allCount={Number(view.all_count)} allTotalCents={Number(view.all_total_cents)}
-    q={q} category={category} page={page} fileCounts={fileCounts} /></>;
+    q={q} category={category} page={page} fileCounts={fileCounts} banks={banks} /></>;
 }
 export default function Page(props: Props) {
   return <Suspense fallback={<PageLoading />}><Expenses {...props} /></Suspense>;

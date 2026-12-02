@@ -8,6 +8,7 @@ import { isUnit } from "@/lib/units";
 import { createClient } from "@/lib/supabase/server";
 import { SCHEMA_MESSAGE, isSchemaError, logDbError, type DbError } from "@/lib/db-error";
 import { requireUser } from "@/lib/auth";
+import { collectionError } from "@/lib/collection-errors";
 
 export type LineState = { error?: string; fields?: Record<string, string> } | undefined;
 
@@ -242,6 +243,8 @@ export async function setContractStatus(
   const credit = current.kind === "credit";
   const order = orderFor(current.kind);
   if (!order.includes(status)) return { error: "Estado no válido." };
+  // Pasar a Cobrado registra el cobro (monto, fecha, cuenta): se hace desde su cuadro, no con este cambio de estado.
+  if (status === "paid") return { error: "Registra el cobro del proceso para marcarlo como Cobrado." };
 
   // Un proceso con items no puede volver a Nuevo: ahí los items todavía no se trabajan.
   if (status === "new" && !credit) {
@@ -261,6 +264,16 @@ export async function setContractStatus(
   if (status === "finished" || (credit && status === "invoiced")) {
     const blocker = await finishBlocker(supabase, contractId);
     if (blocker) return { error: blocker };
+  }
+
+  // Volver de Cobrado deshace el cobro registrado (si ya está conciliado en Bancos, no se puede).
+  if (current.status === "paid") {
+    const { error } = await supabase.rpc("contract_uncollect", { p_contract_id: contractId });
+    if (error) return { error: collectionError(error) };
+    revalidatePath(`/${org}/contratos`);
+    revalidatePath(`/${org}/bancos`, "layout");
+    refresh(org, contractId);
+    return;
   }
 
   const { data, error } = await supabase

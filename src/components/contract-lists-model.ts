@@ -17,4 +17,5 @@ export type ListView = {
   identifier: string;
   other: string;
   plate: string;
+  unitNumber: string;
 };

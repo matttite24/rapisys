@@ -33,3 +33,11 @@ describe("documentos de gastos", () => {
     expect(parseExpense(form({ lines: JSON.stringify([{ concept: "A", category: "other", amount: "100000000" }, { concept: "B", category: "other", amount: "1" }]) })).fields?.lines).toBeTruthy();
   });
 });
+
+it("guarda la cuenta de Bancos solo si el pago no fue en efectivo", () => {
+  const bank = "11111111-1111-4111-8111-111111111111";
+  expect(parseExpense(form({ payment_method: "transfer", bank_account_id: bank })).values?.bank_account_id).toBe(bank);
+  expect(parseExpense(form({ payment_method: "cash", bank_account_id: bank })).values?.bank_account_id).toBeNull();
+  expect(parseExpense(form({ payment_method: "transfer" })).values?.bank_account_id).toBeNull();
+  expect(parseExpense(form({ payment_method: "transfer", bank_account_id: "x" })).fields).toMatchObject({ bank_account_id: expect.any(String) });
+});

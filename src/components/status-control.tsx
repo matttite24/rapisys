@@ -18,6 +18,7 @@ import { cn } from "@/lib/utils";
 import { setContractStatus } from "@/lib/contract-actions";
 import { StatusChip } from "@/components/status-chip";
 import { orderFor, statusText } from "@/lib/contracts";
+import { CollectDialog, type CollectInfo } from "@/components/contract-collect-dialog";
 
 const SUMMARY_LABEL =
   "mb-1 caps font-medium text-muted-foreground";
@@ -31,6 +32,7 @@ export function StatusControl({
   deliveries,
   summary,
   blocker,
+  collect,
   inHeader,
 }: {
   // Tipo de proceso y entregas hechas: el crédito tiene su propio ciclo y nombres.
@@ -45,10 +47,13 @@ export function StatusControl({
   summary?: { code: string; total: string; delivery: string };
   // Motivo por el que el paso siguiente aún no se puede dar; con motivo, el botón queda inactivo.
   blocker?: string | null;
+  // Datos para registrar el cobro al pasar a Cobrado (monto sugerido y cuentas de Bancos).
+  collect?: CollectInfo;
 }) {
   const [error, setError] = useState<string>();
   const [pending, setPending] = useState(false);
   const [confirmOpen, setConfirmOpen] = useState(false);
+  const [collectOpen, setCollectOpen] = useState(false);
   const order = orderFor(kind);
   const idx = order.indexOf(status);
   const prev = order[idx - 1];
@@ -86,7 +91,7 @@ export function StatusControl({
               variant="brand"
               disabled={pending || Boolean(blocker)}
               className={cn(inHeader && "-mr-4 h-auto! gap-2 rounded-none! border-0! bg-clip-border! px-5")}
-              onClick={() => (next === "in_progress" ? setConfirmOpen(true) : go(next))}
+              onClick={() => (next === "in_progress" ? setConfirmOpen(true) : next === "paid" && collect ? setCollectOpen(true) : go(next))}
             >
               {label(next)}
               <HugeiconsIcon icon={next === "finished" || (kind === "credit" && next === "invoiced") ? CheckmarkCircle02Icon : ArrowRight01Icon} className="size-4" />
@@ -106,6 +111,17 @@ export function StatusControl({
         >
           {error}
         </p>
+      )}
+
+      {collect && (
+        <CollectDialog
+          org={org}
+          contractId={contractId}
+          code={summary?.code ?? ""}
+          info={collect}
+          open={collectOpen}
+          onOpenChange={setCollectOpen}
+        />
       )}
 
       <AlertDialog open={confirmOpen} onOpenChange={setConfirmOpen}>

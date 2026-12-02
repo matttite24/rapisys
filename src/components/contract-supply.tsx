@@ -130,6 +130,7 @@ async function Supply({ params, searchParams }: { params: IdParams; searchParams
     identifier: l.asset?.identifier ?? "",
     other: (l.asset_id && extras.get(l.asset_id)?.other) || "",
     plate: (l.asset_id && extras.get(l.asset_id)?.plate) || "",
+    unitNumber: (l.asset_id && extras.get(l.asset_id)?.unitNumber) || "",
   }));
 
   // Lo asignado ya llegó junto con los datos adicionales de los activos.

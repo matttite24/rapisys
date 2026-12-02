@@ -6,6 +6,7 @@ import {
   Calendar03Icon,
   Car01Icon,
   EngineIcon,
+  HashtagIcon,
   IdentityCardIcon,
   InformationCircleIcon,
   Tag01Icon,
@@ -24,6 +25,7 @@ export type AssetData = {
   year: string;
   identifier: string;
   other: string;
+  unitNumber?: string;
 };
 
 export type AssetFact = { icon: IconSvgElement; label: string; value: string };
@@ -33,6 +35,7 @@ export type AssetFact = { icon: IconSvgElement; label: string; value: string };
 export function assetFactList(asset: AssetData): AssetFact[] {
   return [
     { icon: Tag01Icon, label: "Tipo", value: ASSET_KIND_LABEL[asset.kind as AssetKind] ?? "" },
+    { icon: HashtagIcon, label: "N.º de unidad", value: asset.unitNumber ?? "" },
     { icon: Building03Icon, label: "Marca", value: asset.brand },
     { icon: Car01Icon, label: "Modelo", value: asset.model },
     { icon: BarCode01Icon, label: "Serie", value: asset.serial },

@@ -102,6 +102,7 @@ export function NewListDialog({
       const res = await quickCreateAsset(org, {
         name: get("asset_name"),
         kind: get("asset_kind"),
+        unit_number: get("asset_unit_number"),
         brand: get("asset_brand"),
         model: get("asset_model"),
         serial: get("asset_serial"),
@@ -232,6 +233,9 @@ export function NewListDialog({
                 {(a11y) => <Input {...a11y} autoComplete="off" maxLength={100} className="font-mono" />}
               </FormField>
               <FormField name="asset_engine" label="Serie del motor" error={errors.engine}>
+                {(a11y) => <Input {...a11y} autoComplete="off" maxLength={100} className="font-mono" />}
+              </FormField>
+              <FormField name="asset_unit_number" label="N.º de unidad" error={errors.unit_number}>
                 {(a11y) => <Input {...a11y} autoComplete="off" maxLength={100} className="font-mono" />}
               </FormField>
               <FormField name="asset_year" label="Año de fabricación" error={errors.year}>

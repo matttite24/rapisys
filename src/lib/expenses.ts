@@ -12,6 +12,8 @@ export type Expense = {
   id: string; spent_on: string; concept: string; category: ExpenseCategory; amount_cents: number;
   lines: ExpenseLine[];
   payee: string; payment_method: PaymentMethod; document_ref: string; document_url: string; notes: string;
+  // Cuenta de Bancos desde la que se pagó (solo si el pago no fue en efectivo).
+  bank_account_id?: string | null;
 };
 export type ExpenseValues = Omit<Expense, "id" | "concept" | "category" | "amount_cents">;
 export const MAX_EXPENSE_LINES = 100;
@@ -24,6 +26,8 @@ export function parseExpense(form: FormData): { values?: ExpenseValues; fields?:
   const fields: Record<string, string> = {};
   if (!/^\d{4}-\d{2}-\d{2}$/.test(spent_on) || !Number.isFinite(Date.parse(`${spent_on}T00:00:00Z`)) || new Date(`${spent_on}T00:00:00Z`).toISOString().slice(0, 10) !== spent_on) fields.spent_on = "Elige una fecha válida.";
   if (!Object.hasOwn(PAYMENT_METHODS, payment_method)) fields.payment_method = "Elige un método de pago.";
+  const bank = text("bank_account_id");
+  if (bank && !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(bank)) fields.bank_account_id = "Elige una cuenta de la lista.";
   if (payee.length > 200) fields.payee = "Máximo 200 caracteres.";
   if (document_ref.length > 100) fields.document_ref = "Máximo 100 caracteres.";
   if (notes.length > 2000) fields.notes = "Máximo 2000 caracteres.";
@@ -53,7 +57,8 @@ export function parseExpense(form: FormData): { values?: ExpenseValues; fields?:
     if (lines.reduce((sum, row) => sum + row.amount_cents, 0) > MAX_CENTS) fields.lines = "El total del documento es demasiado grande.";
   }
   if (Object.keys(fields).length) return { fields };
-  return { values: { spent_on, payment_method: payment_method as PaymentMethod, lines, payee, document_ref, document_url, notes } };
+  // En efectivo no hay cuenta.
+  return { values: { spent_on, payment_method: payment_method as PaymentMethod, lines, payee, document_ref, document_url, notes, bank_account_id: payment_method === "cash" || !bank ? null : bank } };
 }
 
 export type ExpensePage = {

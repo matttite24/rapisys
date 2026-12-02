@@ -86,6 +86,8 @@ export async function setMovementsReconciled(
   const { data, error } = await supabase.rpc("bank_movements_set_reconciled", {
     p_payments: items.filter((i) => i.kind === "payment").map((i) => i.id),
     p_advances: items.filter((i) => i.kind === "advance").map((i) => i.id),
+    p_expenses: items.filter((i) => i.kind === "expense").map((i) => i.id),
+    p_collections: items.filter((i) => i.kind === "collection").map((i) => i.id),
     p_transfers_out: items.filter((i) => i.kind === "transfer_out").map((i) => i.id),
     p_transfers_in: items.filter((i) => i.kind === "transfer_in").map((i) => i.id),
     p_value: value,

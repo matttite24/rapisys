@@ -17,8 +17,8 @@ import { centsToInput, formatCents, parseCents } from "@/lib/money";
 import { saveExpense } from "@/lib/expense-actions";
 
 type LineDraft = { key: number; concept: string; category: ExpenseCategory; amount: string };
-export function ExpenseForm({ org, contractId, expense, onClose }: {
-  org: string; contractId: string; expense?: Expense; onClose: () => void;
+export function ExpenseForm({ org, contractId, expense, banks = [], onClose }: {
+  org: string; contractId: string; expense?: Expense; banks?: { id: string; label: string }[]; onClose: () => void;
 }) {
   const router = useRouter();
   const [date, setDate] = useState(() => expense?.spent_on ?? toIsoDate(new Date()));
@@ -27,6 +27,7 @@ export function ExpenseForm({ org, contractId, expense, onClose }: {
     : [{ key: 0, concept: "", category: "other", amount: "" }]);
   const nextKey = useRef(lines.length);
   const [saving, setSaving] = useState(false);
+  const [method, setMethod] = useState<string>(expense?.payment_method ?? "");
   const [fields, setFields] = useState<Record<string, string>>({});
   const [error, setError] = useState("");
   const amounts = lines.map((line) => parseCents(line.amount));
@@ -65,8 +66,12 @@ export function ExpenseForm({ org, contractId, expense, onClose }: {
         <fieldset disabled={saving} className="min-h-0 flex-1 space-y-5 overflow-y-auto p-6">
           <div className="grid grid-cols-2 gap-4">
             <FormField name="spent_on" label="Fecha" error={fields.spent_on}>{(props) => <DatePicker {...props} name="spent_on" value={date} onChange={setDate} />}</FormField>
-            <FormField name="payment_method" label="Método de pago" error={fields.payment_method}>{(props) => <NativeSelect {...props} className="w-full" defaultValue={expense?.payment_method ?? ""}><option value="" disabled>Seleccionar…</option>{Object.entries(PAYMENT_METHODS).map(([key, label]) => <option key={key} value={key}>{label}</option>)}</NativeSelect>}</FormField>
+            <FormField name="payment_method" label="Método de pago" error={fields.payment_method}>{(props) => <NativeSelect {...props} className="w-full" value={method} onChange={(event) => setMethod(event.target.value)}><option value="" disabled>Seleccionar…</option>{Object.entries(PAYMENT_METHODS).map(([key, label]) => <option key={key} value={key}>{label}</option>)}</NativeSelect>}</FormField>
           </div>
+          {/* Un pago que no es en efectivo sale de una cuenta: así aparece en sus movimientos para conciliarlo. */}
+          {banks.length > 0 && method && method !== "cash" && (
+            <FormField name="bank_account_id" label="Cuenta de Bancos (opcional)" error={fields.bank_account_id}>{(props) => <NativeSelect {...props} className="w-full" defaultValue={expense?.bank_account_id ?? ""}><option value="">Sin cuenta</option>{banks.map((b) => <option key={b.id} value={b.id}>{b.label}</option>)}</NativeSelect>}</FormField>
+          )}
           <FormField name="payee" label="Pagado a (opcional)" error={fields.payee}>{(props) => <Input {...props} maxLength={200} defaultValue={expense?.payee} placeholder="Persona o empresa" />}</FormField>
           <FormField name="document_ref" label="N.º de comprobante (opcional)" error={fields.document_ref}>{(props) => <Input {...props} maxLength={100} defaultValue={expense?.document_ref} placeholder="Factura, recibo o referencia" />}</FormField>
           <FormField name="document_url" label="Enlace al comprobante (opcional)" error={fields.document_url}>{(props) => <Input {...props} type="url" maxLength={2000} defaultValue={expense?.document_url} placeholder="https://…" />}</FormField>

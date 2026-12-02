@@ -47,13 +47,16 @@ async function ContractChrome({ params }: { params: LayoutProps<"/[org]/contrato
   const { c } = found;
 
   const supabase = await createClient();
-  const [{ data: client }, { count: deliveryCount }, blocker, { data: billing }] = await Promise.all([
+  const readyToCollect = c.status === (c.kind === "credit" ? "invoiced" : "pending_payment");
+  const [{ data: client }, { count: deliveryCount }, blocker, { data: billing }, { data: bankRows }] = await Promise.all([
     supabase.from("clients").select("name").eq("id", c.client_id).maybeSingle(),
     // Solo el crédito necesita las entregas hechas (su estado y su tarjeta); los demás contadores del menú llegan aparte, al final.
     c.kind === "credit" ? supabase.from("deliveries").select("id", { count: "exact", head: true }).eq("contract_id", id) : Promise.resolve({ count: 0 }),
     c.status === "in_progress" ? finishBlocker(supabase, id) : Promise.resolve(null),
     // Proceso a crédito: no tiene monto de contrato; su monto es el valor final de lo entregado.
     c.kind === "credit" ? supabase.rpc("contract_billing_totals", { p_contract_id: id }) : Promise.resolve({ data: null }),
+    // Cuentas de Bancos para registrar el cobro (solo cuando el proceso está a punto de cobrarse).
+    readyToCollect ? supabase.from("bank_accounts").select("id, bank, account_number").eq("organization_id", c.organization_id).order("bank").limit(200) : Promise.resolve({ data: [] }),
   ]);
 
   const deliveries = Number(deliveryCount ?? 0);
@@ -65,6 +68,11 @@ async function ContractChrome({ params }: { params: LayoutProps<"/[org]/contrato
     delivery: deliveryIso ? formatIso(deliveryIso) : "—",
   };
   // Monto que muestra la columna de opciones: en un proceso a crédito, lo entregado (valor final de las entregas).
+  // Cobro: el monto del proceso (en crédito, el valor final de lo entregado) y las cuentas donde pudo entrar.
+  const collect = {
+    amountCents: credit ? Number((billing as { final_cents?: number } | null)?.final_cents ?? 0) : Number(c.total_cents),
+    banks: ((bankRows ?? []) as { id: string; bank: string; account_number: string }[]).map((b) => ({ id: b.id, label: `${b.bank} · ${b.account_number}` })),
+  };
   const amount = credit ? formatCents(Number((billing as { final_cents?: number } | null)?.final_cents ?? 0)) : summary.total;
 
   return (
@@ -86,7 +94,7 @@ async function ContractChrome({ params }: { params: LayoutProps<"/[org]/contrato
             </div>
           )}
           <div className="hidden self-stretch md:flex">
-            <StatusControl org={org} contractId={id} status={c.status} kind={c.kind} deliveries={deliveries} summary={summary} blocker={blocker} inHeader />
+            <StatusControl org={org} contractId={id} status={c.status} kind={c.kind} deliveries={deliveries} summary={summary} blocker={blocker} collect={collect} inHeader />
           </div>
         </OnlyAtDetail>
       </HeaderSlot>
@@ -105,7 +113,7 @@ async function ContractChrome({ params }: { params: LayoutProps<"/[org]/contrato
       </PanelTop>
       <OnlyAtDetail>
         <div className="border-b p-4 md:hidden print:hidden">
-          <StatusControl org={org} contractId={id} status={c.status} kind={c.kind} deliveries={deliveries} summary={summary} blocker={blocker} />
+          <StatusControl org={org} contractId={id} status={c.status} kind={c.kind} deliveries={deliveries} summary={summary} blocker={blocker} collect={collect} />
         </div>
       </OnlyAtDetail>
     </>

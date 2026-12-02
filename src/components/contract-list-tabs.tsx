@@ -29,7 +29,7 @@ export function AllLists({
   const term = q.trim().toLowerCase();
   const shown = term
     ? lists.filter((l) =>
-        [l.name, l.brand, l.model, l.serial, l.identifier].some((v) => v.toLowerCase().includes(term)),
+        [l.name, l.unitNumber, l.brand, l.model, l.serial, l.identifier].some((v) => v.toLowerCase().includes(term)),
       )
     : lists;
 

@@ -8,7 +8,7 @@ export const embeddedName = (x: { name: string } | { name: string }[] | null | u
   (Array.isArray(x) ? x[0]?.name : x?.name) ?? "";
 
 // Qué es cada movimiento de una cuenta: pago de factura, anticipo, o un lado de una transferencia entre cuentas.
-export type MovementKind = "payment" | "advance" | "transfer_out" | "transfer_in";
+export type MovementKind = "payment" | "advance" | "expense" | "collection" | "transfer_out" | "transfer_in";
 
 export type BankAccount = {
   id: string;

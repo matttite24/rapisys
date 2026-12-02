@@ -13,7 +13,6 @@ import { ReconcileAll, ReconcileCheck, ReconcileProvider, type ReconcileRow } fr
 import { PageSection } from "@/components/page-section";
 import { PagePagination } from "@/components/page-shortcuts";
 import { PanelCard } from "@/components/panel-slots";
-import { Pager } from "@/components/pager";
 import { Badge } from "@/components/ui/badge";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { SearchBar, UrlSearch } from "@/components/url-search";
@@ -75,10 +74,12 @@ const money = (c: number) => (c < 0 ? `−${formatCents(-c)}` : formatCents(c));
 const KIND_LABEL: Record<MovementKind, string> = {
   payment: "Pago de factura",
   advance: "Anticipo",
+  expense: "Gasto",
+  collection: "Cobro de proceso",
   transfer_out: "Transferencia enviada",
   transfer_in: "Transferencia recibida",
 };
-const KIND_TONE = { payment: "stock", advance: "running", transfer_out: "partial", transfer_in: "partial" } as const;
+const KIND_TONE = { payment: "stock", advance: "running", expense: "pending", collection: "stock", transfer_out: "partial", transfer_in: "partial" } as const;
 
 function Stat({ label, value, hint, strong }: { label: string; value: string; hint?: string; strong?: boolean }) {
   return (
@@ -247,7 +248,7 @@ async function Movements({ params, searchParams }: Props) {
             <EmptyState fill image={NO_RESULTS_IMAGE}>Ningún movimiento coincide con los filtros.</EmptyState>
           ) : (
             <EmptyState fill image="File Cabinet ">
-              Esta cuenta todavía no tiene movimientos. Aparecen aquí los pagos de facturas, los anticipos y las transferencias que registres con esta cuenta.
+              Esta cuenta todavía no tiene movimientos. Aparecen aquí los pagos de facturas, los anticipos, los gastos, los cobros de procesos y las transferencias que registres con esta cuenta.
             </EmptyState>
           )
         ) : (
@@ -259,7 +260,7 @@ async function Movements({ params, searchParams }: Props) {
                   <TableHead>Fecha</TableHead>
                   <TableHead>Tipo</TableHead>
                   <TableHead>Detalle</TableHead>
-                  <TableHead>Proveedor</TableHead>
+                  <TableHead>Proveedor / cliente</TableHead>
                   <TableHead>Proceso</TableHead>
                   <TableHead>Forma de pago</TableHead>
                   <TableHead className="text-right">Monto</TableHead>
@@ -281,6 +282,10 @@ async function Movements({ params, searchParams }: Props) {
                     <TableCell className="min-w-48">
                       {r.purchase_id ? (
                         <Link href={`/${org}/contratos/${r.contract_id}/compras/${r.purchase_id}`} className="underline-offset-4 hover:underline">{r.concept}</Link>
+                      ) : r.kind === "collection" && r.contract_id ? (
+                        <Link href={`/${org}/contratos/${r.contract_id}`} className="underline-offset-4 hover:underline">{r.concept}</Link>
+                      ) : r.kind === "expense" && r.contract_id ? (
+                        <Link href={`/${org}/contratos/${r.contract_id}/gastos?${new URLSearchParams({ q: r.concept })}`} className="underline-offset-4 hover:underline">{r.concept}</Link>
                       ) : (
                         r.concept
                       )}
@@ -309,12 +314,11 @@ async function Movements({ params, searchParams }: Props) {
           </div>
         )}
         </ReconcileProvider>
-        {/* La paginación va en la barra inferior; en móvil, que no la tiene, se queda aquí. */}
+        {/* La paginación va en la barra inferior (y, en móvil, al final de la página). */}
         <PagePagination basePath={base} page={page} total={count} params={keep} />
-        <Pager basePath={base} page={page} total={count} params={keep} className="md:hidden" />
       </PageSection>
       <p className="px-6 py-3 text-xs text-muted-foreground">
-        Aquí se ven los pagos de facturas, los anticipos y las transferencias de esta cuenta. El saldo parte del saldo inicial, resta cada salida y suma cada entrada,
+        Aquí se ven los pagos de facturas, los anticipos, los gastos, los cobros de procesos y las transferencias de esta cuenta. El saldo parte del saldo inicial, resta cada salida y suma cada entrada,
         en orden de fecha; no cambia al filtrar. «Sin conciliar» es el efecto neto de lo del rango de fechas que todavía no marcaste. Los pagos en efectivo o sin cuenta no aparecen.
       </p>
     </>

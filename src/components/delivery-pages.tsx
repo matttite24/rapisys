@@ -126,7 +126,7 @@ async function loadDelivery(params: DeliveryParams) {
           .limit(1000)
       : { data: [] },
     list?.asset_id
-      ? supabase.from("assets").select("name, kind, brand, model, serial, engine, identifier, year, other").eq("id", list.asset_id).maybeSingle()
+      ? supabase.from("assets").select("name, kind, unit_number, brand, model, serial, engine, identifier, year, other").eq("id", list.asset_id).maybeSingle()
       : { data: null },
   ]);
   const qtyByItem = new Map(dl.map((l) => [l.contract_item_id, Number(l.quantity)]));
@@ -149,6 +149,7 @@ async function loadDelivery(params: DeliveryParams) {
   const asset = assetRes.data as {
     name?: string;
     kind: string;
+    unit_number: string | null;
     brand: string | null;
     model: string | null;
     serial: string | null;
@@ -166,6 +167,7 @@ async function loadDelivery(params: DeliveryParams) {
   const info: [string, string | null | undefined][] = asset
     ? [
         ["Tipo", ASSET_KIND_LABEL[asset.kind as AssetKind]],
+        ["N.º de unidad", asset.unit_number],
         ["Marca", asset.brand],
         ["Modelo", asset.model],
         ["Serie", asset.serial],

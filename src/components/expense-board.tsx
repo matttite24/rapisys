@@ -27,9 +27,11 @@ import { formatCents } from "@/lib/money";
 
 const HEADINGS = ["Fecha", "Detalle de gastos", "Categorías", "Pago / comprobante", "Total", ""];
 
-export function ExpenseBoard({ org, contractId, rows: serverRows, count: serverCount, totalCents: serverTotal, allCount: serverAllCount, allTotalCents: serverAllTotal, q, category: serverCategory, page: serverPage, fileCounts = {} }: {
+export function ExpenseBoard({ org, contractId, rows: serverRows, count: serverCount, totalCents: serverTotal, allCount: serverAllCount, allTotalCents: serverAllTotal, q, category: serverCategory, page: serverPage, fileCounts = {}, banks = [] }: {
   org: string; contractId: string; rows: Expense[]; count: number; totalCents: number; allCount: number; allTotalCents: number;
   q: string; category: string; page: number; fileCounts?: Record<string, number>;
+  // Cuentas de Bancos para asociar el pago de un gasto.
+  banks?: { id: string; label: string }[];
 }) {
   const router = useRouter();
   const [editing, setEditing] = useState<Expense | null | undefined>(undefined);
@@ -145,7 +147,7 @@ export function ExpenseBoard({ org, contractId, rows: serverRows, count: serverC
       {!pending && !categoryView.error && <Pager basePath={basePath} page={page} total={count} size={EXPENSE_PAGE_SIZE} params={params} />}
       <Sheet open={editing !== undefined} onOpenChange={(open) => { if (!open) close(); }}>
         <SheetContent side="right" className="data-[side=right]:w-full data-[side=right]:sm:max-w-2xl gap-0">
-          {editing !== undefined && <ExpenseForm key={editing?.id ?? "new"} org={org} contractId={contractId} expense={editing ?? undefined} onClose={close} />}
+          {editing !== undefined && <ExpenseForm key={editing?.id ?? "new"} org={org} contractId={contractId} expense={editing ?? undefined} banks={banks} onClose={close} />}
         </SheetContent>
       </Sheet>
     </PageSection>

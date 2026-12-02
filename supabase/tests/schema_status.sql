@@ -40,4 +40,8 @@ select
     and to_regproc('public.bank_movements_set_reconciled') is not null      as "bank_movements",
   to_regclass('public.bank_transfers') is not null
     and to_regproc('public.bank_transfer_create') is not null               as "bank_transfers",
-  to_regproc('public.purchase_update_info') is not null                     as "purchase_update_info";
+  to_regproc('public.purchase_update_info') is not null                     as "purchase_update_info",
+  exists (select 1 from information_schema.columns
+          where table_schema = 'public' and table_name = 'contract_expenses' and column_name = 'bank_account_id') as "expense_bank_account",
+  to_regclass('public.contract_collections') is not null
+    and to_regproc('public.contract_collect') is not null                   as "contract_collections";

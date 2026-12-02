@@ -74,6 +74,7 @@ export async function updateList(
   else if (name.length > LIMITS.name) fields.name = `Máximo ${LIMITS.name} caracteres.`;
 
   const asset = {
+    unit_number: text(formData, "unit_number"),
     brand: text(formData, "brand"),
     model: text(formData, "model"),
     serial: text(formData, "serial"),
@@ -107,6 +108,7 @@ export async function updateList(
       .update({
         kind: kind as AssetKind,
         name,
+        unit_number: asset.unit_number || null,
         brand: asset.brand || null,
         model: asset.model || null,
         serial: asset.serial || null,
@@ -195,7 +197,7 @@ export async function searchAssets(org: string, q: string): Promise<AssetResult[
     .eq("organization_id", orgId)
     .order("name").order("id")
     .limit(12); // el selector avisa cuando llega a este tope
-  if (term) query = query.or(`name.ilike.%${term}%,brand.ilike.%${term}%,model.ilike.%${term}%,serial.ilike.%${term}%,identifier.ilike.%${term}%,plate.ilike.%${term}%`);
+  if (term) query = query.or(`name.ilike.%${term}%,brand.ilike.%${term}%,model.ilike.%${term}%,serial.ilike.%${term}%,unit_number.ilike.%${term}%,identifier.ilike.%${term}%,plate.ilike.%${term}%`);
   const { data, error } = await query;
   if (error) throw new Error(friendly(error));
   return (data ?? []) as AssetResult[];
@@ -207,6 +209,7 @@ export type QuickAssetState = { error?: string; fields?: Record<string, string>;
 export type NewAsset = {
   name: string;
   kind: string;
+  unit_number: string;
   brand: string;
   model: string;
   serial: string;
@@ -225,7 +228,7 @@ export async function quickCreateAsset(org: string, input: NewAsset): Promise<Qu
   if (!v.name) fields.name = "Escribe el nombre del activo.";
   else if (v.name.length > 200) fields.name = "Máximo 200 caracteres.";
   if (!(v.kind in ASSET_KIND_LABEL)) fields.kind = "Elige el tipo de activo.";
-  for (const key of ["brand", "model", "serial", "engine", "identifier"] as const) {
+  for (const key of ["unit_number", "brand", "model", "serial", "engine", "identifier"] as const) {
     if (v[key].length > 100) fields[key] = "Máximo 100 caracteres.";
   }
   if (v.other.length > 200) fields.other = "Máximo 200 caracteres.";
@@ -254,6 +257,7 @@ export async function quickCreateAsset(org: string, input: NewAsset): Promise<Qu
       organization_id: orgId,
       kind: v.kind as AssetKind,
       name: v.name,
+      unit_number: v.unit_number || null,
       brand: v.brand || null,
       model: v.model || null,
       serial: v.serial || null,
