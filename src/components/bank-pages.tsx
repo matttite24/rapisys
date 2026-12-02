@@ -12,7 +12,7 @@ import { Pager } from "@/components/pager";
 import { buttonVariants } from "@/components/ui/button";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { SearchBar, UrlSearch } from "@/components/url-search";
-import { ACCOUNT_TYPES, type BankAccount } from "@/lib/banks";
+import { ACCOUNT_TYPES, embeddedName, type BankAccount } from "@/lib/banks";
 import { SCHEMA_MESSAGE, isSchemaError, logDbError } from "@/lib/db-error";
 import { formatCents } from "@/lib/money";
 import { getMyRole, getOrgId } from "@/lib/orgs";
@@ -36,7 +36,7 @@ async function List({ params, searchParams }: { params: Params; searchParams: Se
   const supabase = await createClient();
   let query = supabase
     .from("bank_accounts")
-    .select("id, bank, account_type, account_number, initial_cents, manager_id", { count: "exact" })
+    .select("id, bank, account_type, account_number, initial_cents, manager_id, contract_managers(name)", { count: "exact" })
     .eq("organization_id", orgId)
     .order("bank")
     .order("account_number")
@@ -47,13 +47,8 @@ async function List({ params, searchParams }: { params: Params; searchParams: Se
     logDbError("bancos: listado", error);
     return <p role="alert" className="p-6 text-sm text-destructive">{isSchemaError(error) ? SCHEMA_MESSAGE : "No se pudieron cargar las cuentas."}</p>;
   }
-  const rows = (data ?? []) as BankAccount[];
+  const rows = (data ?? []) as unknown as (BankAccount & { contract_managers: { name: string } | { name: string }[] | null })[];
   const total = count ?? 0;
-
-  // Nombre del responsable asociado a cada cuenta.
-  const ids = [...new Set(rows.map((r) => r.manager_id).filter((x): x is string => !!x))];
-  const { data: ms } = ids.length ? await supabase.from("contract_managers").select("id, name").in("id", ids) : { data: [] };
-  const managerName = new Map(((ms ?? []) as { id: string; name: string }[]).map((m) => [m.id, m.name]));
   const newHref = `/${org}/bancos/nuevo`;
 
   return (
@@ -79,8 +74,8 @@ async function List({ params, searchParams }: { params: Params; searchParams: Se
                   <TableHead>Banco</TableHead>
                   <TableHead>Tipo de cuenta</TableHead>
                   <TableHead>Número de cuenta</TableHead>
-                  <TableHead>Responsable</TableHead>
-                  <TableHead className="text-right">Monto inicial</TableHead>
+                  <TableHead>Dueño</TableHead>
+                  <TableHead className="text-right">Saldo inicial</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
@@ -91,7 +86,7 @@ async function List({ params, searchParams }: { params: Params; searchParams: Se
                     </TableCell>
                     <TableCell>{ACCOUNT_TYPES[r.account_type] ?? r.account_type}</TableCell>
                     <TableCell className="num">{r.account_number}</TableCell>
-                    <TableCell>{(r.manager_id && managerName.get(r.manager_id)) || "—"}</TableCell>
+                    <TableCell>{embeddedName(r.contract_managers) || "—"}</TableCell>
                     <TableCell className="num text-right">{formatCents(Number(r.initial_cents))}</TableCell>
                   </TableRow>
                 ))}
@@ -165,9 +160,7 @@ async function EditForm({ params }: { params: IdParams }) {
 export function BankEditPage({ params }: { params: IdParams }) {
   return (
     <>
-      <PageSection>
-        <h1 className="text-2xl font-semibold tracking-tight">Editar cuenta</h1>
-      </PageSection>
+      <h1 className="sr-only">Editar cuenta</h1>
       <Suspense>
         <EditForm params={params} />
       </Suspense>

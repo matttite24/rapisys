@@ -1,5 +1,5 @@
-import { BankEditPage } from "@/components/bank-pages";
+import { BankMovementsPage } from "@/components/bank-movements";
 
-export default function Page({ params }: PageProps<"/[org]/bancos/[id]">) {
-  return <BankEditPage params={params} />;
+export default function Page({ params, searchParams }: PageProps<"/[org]/bancos/[id]">) {
+  return <BankMovementsPage params={params} searchParams={searchParams} />;
 }

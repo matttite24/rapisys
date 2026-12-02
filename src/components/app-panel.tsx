@@ -32,6 +32,8 @@ export function Panel({
   // La pantalla de Gastos cuelga de Pagos: allí también se marca esa opción.
   // Dentro de un proceso la tarjeta llega del servidor un momento después: mientras tanto se ve su esqueleto, del mismo alto.
   const inContract = Boolean(contract) && !preview;
+  // Fuera de un proceso, una pantalla puede poner su propia tarjeta (por ejemplo, la cuenta bancaria abierta): sin ella no se ve nada extra.
+  const ownCard = !preview && !inContract && card ? card : null;
   // Al pasar de un módulo a un proceso (o a otro) el contenido cambia de golpe: se renueva con una entrada suave.
   const view = preview ? preview.href : (path.match(/^\/contratos\/[0-9a-f-]{36}/i)?.[0] ?? active.href);
   const current = activeNavigationHref(path.replace(/^(\/contratos\/[^/]+)\/gastos(?=\/|$)/, "$1/pagos"), groups.flatMap((g) => g.items.map((i) => i.href)), search);
@@ -43,12 +45,15 @@ export function Panel({
       <div className={cn(ROW, "border-foreground/10")}>
         {inContract ? (
           <div className="h-full min-w-0 flex-1">{card ? card.head : <ProcessHeadSkeleton />}</div>
+        ) : ownCard?.head ? (
+          <div className="h-full min-w-0 flex-1">{ownCard.head}</div>
         ) : (
           <h2 className="min-w-0 flex-1 truncate pl-5 text-base font-semibold">{(preview ?? active).title}</h2>
         )}
       </div>
 
       {inContract && <div className="shrink-0">{card ? card.body : <ProcessCardSkeleton />}</div>}
+      {ownCard && <div className="shrink-0">{ownCard.body}</div>}
 
       <nav key={view} className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto py-3 motion-safe:animate-in motion-safe:fade-in-0 motion-safe:slide-in-from-right-2 motion-safe:duration-200">
         {groups.map((g, i) => (

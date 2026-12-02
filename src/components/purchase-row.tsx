@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { ArrowLeft01Icon, Cancel01Icon, Search01Icon } from "@hugeicons/core-free-icons";
+import { ArrowLeft01Icon, Cancel01Icon, DeliveryTruck01Icon, Search01Icon } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
 import { NativeSelect } from "@/components/ui/native-select";
 import { MoneyInput } from "@/components/money-input";
@@ -39,7 +39,7 @@ export function PurchaseRow({
     <li data-row-key={row.key} className="relative px-4 py-3 lg:py-1.5">
       <div className={ROW_GRID}>
         <span className="num text-muted-foreground max-lg:hidden">{n}</span>
-        {row.item ? (
+        {row.item && !row.freight ? (
           <span className="truncate font-mono text-xs text-muted-foreground max-sm:col-span-2 sm:max-lg:col-span-2" title={row.code}>
             {row.code || "—"}
           </span>
@@ -57,7 +57,7 @@ export function PurchaseRow({
         )}
         <div className="min-w-0 max-sm:col-span-2 sm:max-lg:col-span-5">
         <div className="flex min-w-0 items-center gap-2">
-        {row.item || searching ? (
+        {!row.freight && (row.item || searching) ? (
           <ItemPicker
             org={org}
             item={row.item}
@@ -76,12 +76,12 @@ export function PurchaseRow({
             className="h-9 min-w-0 flex-1 max-sm:col-span-2 sm:max-lg:col-span-5 lg:h-8"
             autoComplete="off"
             maxLength={300}
-            placeholder="Nombre del producto"
+            placeholder={row.freight ? "Descripción del transporte" : "Nombre del producto"}
             value={row.name}
             onChange={(e) => onPatch({ name: e.target.value })}
           />
         )}
-        {!row.item && (
+        {!row.item && !row.freight && (
           <Button
             type="button"
             variant="ghost"
@@ -94,6 +94,21 @@ export function PurchaseRow({
             <HugeiconsIcon icon={searching ? ArrowLeft01Icon : Search01Icon} className="size-4" />
           </Button>
         )}
+        <Button
+          type="button"
+          variant={row.freight ? "secondary" : "ghost"}
+          size="icon"
+          className={`size-8 shrink-0 ${row.freight ? "" : "text-muted-foreground"}`}
+          aria-pressed={row.freight}
+          aria-label={row.freight ? "Esta línea es transporte: volver a producto" : "Marcar la línea como transporte o logística"}
+          title={row.freight ? "Es transporte: su valor se reparte en el costo de los productos. Clic para volver a producto." : "Marcar como transporte / logística"}
+          onClick={() => {
+            setSearching(false);
+            onPatch(row.freight ? { freight: false } : { freight: true, item: null, create: false, verified: false });
+          }}
+        >
+          <HugeiconsIcon icon={DeliveryTruck01Icon} className="size-4" />
+        </Button>
         </div>
         </div>
         <label className="flex min-w-0 flex-col gap-1">
@@ -144,7 +159,9 @@ export function PurchaseRow({
           </span>
         </label>
         <div className="flex min-w-0 items-center gap-2 max-sm:col-span-2 max-lg:border-t max-lg:border-border max-lg:pt-2 sm:max-lg:col-span-2 sm:max-lg:justify-end sm:max-lg:border-t-0 sm:max-lg:pt-0">
-          {row.item ? (
+          {row.freight ? (
+            <span className="text-sm text-muted-foreground" title="Su valor se reparte en el costo de los productos">Transporte</span>
+          ) : row.item ? (
             row.verified ? (
               <span className="text-sm text-muted-foreground">✓ Verificado</span>
             ) : (

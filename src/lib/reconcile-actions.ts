@@ -42,7 +42,7 @@ export async function getInvoiceLines(org: string, contractId: string, invoiceId
   for (let offset = 0; ; offset += batchSize) {
     const { data, error } = await supabase.from("purchase_lines")
       .select("id, item_id, quantity, unit_cost_cents, received_qty, xml_code, new_part_number, purchases!inner(contract_id, status)")
-      .eq("organization_id", orgId).eq("purchase_id", invoiceId)
+      .eq("organization_id", orgId).eq("purchase_id", invoiceId).eq("is_freight", false)
       .eq("purchases.contract_id", contractId).eq("purchases.status", "complete")
       .order("position").order("id").range(offset, offset + batchSize - 1);
     if (error) { logDbError("productos de factura", error); throw new Error("No se pudieron cargar los productos."); }

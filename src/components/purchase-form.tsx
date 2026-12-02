@@ -21,7 +21,8 @@ import { XmlInfoList } from "@/components/xml-info";
 import { PartyDrawer } from "@/components/party-drawer";
 import { XmlLoadDialog, type XmlLoaded } from "@/components/purchase-xml-dialog";
 import { cn } from "@/lib/utils";
-import { DraftData, ROW_GRID, Row, XmlReview, blank, rowSubtotal } from "@/components/purchase-form-model";
+import { DraftData, ROW_GRID, Row, XmlReview, blank, looksLikeFreight, rowSubtotal } from "@/components/purchase-form-model";
+import { FreightRow } from "@/components/purchase-freight";
 import { PurchaseRow } from "@/components/purchase-row";
 import { XmlReviewBar } from "@/components/xml-review-bar";
 import { SupplierPicker } from "@/components/purchase-pickers";
@@ -46,6 +47,9 @@ export function PurchaseForm({
   const [number, setNumber] = useState(draft?.number ?? "");
   const [date, setDate] = useState(() => draft?.date ?? toIsoDate(new Date()));
   const [notes, setNotes] = useState(draft?.notes ?? "");
+  // Transporte que no vino en la factura (sin IVA) y su IVA %: se reparte entre los productos.
+  const [freightCost, setFreightCost] = useState(draft?.freightCost ?? "");
+  const [freightVat, setFreightVat] = useState(draft?.freightVat ?? "0");
   const [rows, setRows] = useState<Row[]>(() =>
     draft?.rows.length ? draft.rows.map((r) => ({ ...r, key: crypto.randomUUID() })) : [blank()],
   );
@@ -61,17 +65,18 @@ export function PurchaseForm({
   }, [error]);
   // Lo que falta para poder completar; mientras algo falte, Completar está desactivado y se dice qué.
   const filled = rows.filter((r) => r.item || r.cost || r.xml || r.name.trim() || r.code.trim());
-  const noProduct = filled.filter((r) => !r.item && !(r.create && r.name.trim())).length;
+  const products = filled.filter((r) => !r.freight);
+  const noProduct = products.filter((r) => !r.item && !(r.create && r.name.trim())).length;
   const blockers = [
     !supplierId && "elige el proveedor",
     !number.trim() && "escribe el número de factura",
-    filled.length === 0 && "agrega líneas",
+    products.length === 0 && "agrega líneas de productos",
     noProduct > 0 && `${noProduct} ${noProduct === 1 ? "línea sin producto" : "líneas sin producto"} (elígelo o marca «Crear»)`,
   ].filter(Boolean) as string[];
   const [leaving, setLeaving] = useState(false);
   const listUrl = `/${org}/contratos/${contractId}/compras`;
   // Cambios sin guardar: lo que hay en pantalla contra lo último guardado (o cargado).
-  const snapshot = JSON.stringify([supplierId, number, date, notes, xmlInfo, rows.map((r) => ({ ...r, key: undefined }))]);
+  const snapshot = JSON.stringify([supplierId, number, date, notes, freightCost, freightVat, xmlInfo, rows.map((r) => ({ ...r, key: undefined }))]);
   const [saved, setSaved] = useState(snapshot);
   const dirty = snapshot !== saved;
   const [supplierList, setSupplierList] = useState(suppliers);
@@ -101,9 +106,13 @@ export function PurchaseForm({
       totalCents: inv.totalCents,
     });
     setRows(
-      inv.lines.map((l, i) => ({
+      inv.lines.map((l, i) => {
+        // Una línea que parece transporte se propone como tal (sin producto); la persona la confirma o la cambia.
+        const freight = looksLikeFreight(l.description);
+        return {
         key: crypto.randomUUID(),
-        item: matches[i].item,
+        freight,
+        item: freight ? null : matches[i].item,
         quantity: String(l.quantity),
         cost: centsToInput(l.unitCents),
         vat: String(l.vat),
@@ -113,7 +122,8 @@ export function PurchaseForm({
         name: l.description,
         create: false,
         verified: false,
-      })),
+      };
+      }),
     );
     setReview({ invoice: inv, fileName, supplierFound: !!supplier });
   }
@@ -142,6 +152,16 @@ export function PurchaseForm({
     },
     { subtotal: 0, vat: 0, total: 0 },
   );
+
+  // Transporte que se reparte en el costo de los productos, ya con IVA: las líneas de transporte de la factura más el transporte aparte.
+  const extra = freightCost.trim() ? parseCents(freightCost) : null;
+  const extraNet = extra?.ok ? extra.cents : 0;
+  const extraGross = extraNet + vatOf(extraNet, Number(freightVat) || 0);
+  const lineFreight = rows.reduce((t, r) => {
+    const sub = r.freight ? rowSubtotal(r) : null;
+    return sub === null ? t : t + sub + vatOf(sub, Number(r.vat) || 0);
+  }, 0);
+  const freightTotal = lineFreight + extraGross;
 
   // ---- Teclado ----
   // Ctrl/⌘+S guarda, Ctrl/⌘+Enter completa, Alt+N agrega una línea, Alt+X abre el XML y Alt+Enter confirma la
@@ -205,7 +225,7 @@ export function PurchaseForm({
         if (!key) return;
         e.preventDefault();
         setRows((rs) =>
-          rs.map((r) => (r.key !== key ? r : r.item ? { ...r, verified: true } : r.name.trim() ? { ...r, create: !r.create } : r)),
+          rs.map((r) => (r.key !== key || r.freight ? r : r.item ? { ...r, verified: true } : r.name.trim() ? { ...r, create: !r.create } : r)),
         );
       }
     }
@@ -222,7 +242,7 @@ export function PurchaseForm({
     for (const [i, r] of rows.entries()) {
       if (!r.item && !r.cost && !r.xml && !r.name.trim() && !r.code.trim()) continue; // fila en blanco
       const cost = parseCents(r.cost);
-      if (complete && !r.item && !(r.create && r.name.trim())) missing.push(i + 1);
+      if (complete && !r.freight && !r.item && !(r.create && r.name.trim())) missing.push(i + 1);
       // Un borrador admite costos sin llenar (quedan en 0); para completar deben estar.
       if (!cost.ok && complete) return setError(`Línea ${i + 1}: ${cost.error}`);
       lines.push({
@@ -237,8 +257,11 @@ export function PurchaseForm({
         newPartNumber: r.code,
         newName: r.name,
         verified: r.verified,
+        isFreight: r.freight,
       });
     }
+    const extra = freightCost.trim() ? parseCents(freightCost) : { ok: true as const, cents: 0 };
+    if (!extra.ok) return setError(`Transporte aparte: ${extra.error}`);
     if (missing.length) {
       const list = missing.length > 8 ? `${missing.slice(0, 8).join(", ")}…` : missing.join(", ");
       return setError(
@@ -247,7 +270,9 @@ export function PurchaseForm({
     }
     setSaving(true);
     startTransition(async () => {
-      const res = await savePurchaseDraft(org, contractId, draftId, { supplierId, number, date, notes, lines, xml: xmlInfo });
+      const res = await savePurchaseDraft(org, contractId, draftId, {
+        supplierId, number, date, notes, lines, xml: xmlInfo, freightCents: extra.cents, freightVat,
+      });
       if (!res?.id) {
         setError(res?.error);
         return setSaving(false);
@@ -432,6 +457,7 @@ export function PurchaseForm({
             }} />}
           </FormField>
         </div>
+        <FreightRow value={freightCost} rate={freightVat} onValue={setFreightCost} onRate={setFreightVat} readOnly={saving} />
       </PageSection>
 
       <PageSection className="p-0">
@@ -443,11 +469,11 @@ export function PurchaseForm({
           <span className="text-right">P. unitario</span>
           <span className="text-right">IVA %</span>
           <span className="text-right">Subtotal</span>
-          {rows.some((r) => !r.item && !r.create && r.name.trim()) ? (
+          {rows.some((r) => !r.freight && !r.item && !r.create && r.name.trim()) ? (
             <button
               type="button"
               className="text-left caps text-foreground underline underline-offset-4"
-              onClick={() => setRows((rs) => rs.map((r) => (!r.item && r.name.trim() ? { ...r, create: true } : r)))}
+              onClick={() => setRows((rs) => rs.map((r) => (!r.freight && !r.item && r.name.trim() ? { ...r, create: true } : r)))}
             >
               Crear todas
             </button>
@@ -496,6 +522,12 @@ export function PurchaseForm({
           <dd className="num text-right">{formatCents(totals.vat)}</dd>
           <dt className="font-medium">Total</dt>
           <dd className="num text-right font-medium">{formatCents(totals.total)}</dd>
+          {freightTotal > 0 && (
+            <>
+              <dt className="text-muted-foreground">Transporte en el costo (con IVA)</dt>
+              <dd className="num text-right">{formatCents(freightTotal)}</dd>
+            </>
+          )}
         </dl>
       </div>
       <div className="border-t px-6 py-4">

@@ -33,4 +33,10 @@ select
   to_regclass('public.contract_expenses') is not null
     and to_regproc('public.contract_expenses_view') is not null             as "contract_expenses",
   to_regclass('public.contract_expense_lines') is not null
-    and to_regproc('public.contract_expense_save') is not null              as "expense_document_lines";
+    and to_regproc('public.contract_expense_save') is not null              as "expense_document_lines",
+  to_regproc('public.purchase_set_freight') is not null
+    and to_regproc('public.purchase_allocate_freight') is not null          as "purchase_freight",
+  to_regproc('public.bank_account_movements') is not null
+    and to_regproc('public.bank_movements_set_reconciled') is not null      as "bank_movements",
+  to_regclass('public.bank_transfers') is not null
+    and to_regproc('public.bank_transfer_create') is not null               as "bank_transfers";

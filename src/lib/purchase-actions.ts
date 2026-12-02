@@ -191,6 +191,9 @@ export type XmlInfo = {
 
 export type PurchaseInput = {
   xml?: XmlInfo | null;
+  // Transporte que no vino en la factura (sin IVA) y su IVA %: se reparte entre los productos y suma a su costo.
+  freightCents?: number;
+  freightVat?: string;
   supplierId: string;
   number: string;
   date: string;
@@ -211,6 +214,8 @@ export type PurchaseInput = {
     newName?: string;
     // La persona confirmó el producto emparejado.
     verified?: boolean;
+    // Línea de transporte / logística: no es un producto; su valor se reparte entre los demás.
+    isFreight?: boolean;
   }[];
 };
 export type PurchaseResult = { error?: string; id?: string } | undefined;
@@ -227,6 +232,10 @@ export async function savePurchaseDraft(
   if (!/^\d{4}-\d{2}-\d{2}$/.test(input.date)) return { error: "Elige la fecha de la factura." };
   if (input.notes.length > 500) return { error: "Las notas admiten máximo 500 caracteres." };
   if (input.lines.length > 1000) return { error: "Una factura admite hasta 1.000 líneas." };
+  const freightCents = input.freightCents ?? 0;
+  const freightVat = parseDecimal(input.freightVat ?? "0");
+  if (!Number.isInteger(freightCents) || freightCents < 0 || freightCents > MAX_CENTS) return { error: "Revisa el valor del transporte." };
+  if (freightVat === null || freightVat < 0 || freightVat > 100) return { error: "El IVA del transporte debe estar entre 0 y 100." };
 
   const lines = [];
   for (const [i, l] of input.lines.entries()) {
@@ -252,6 +261,7 @@ export async function savePurchaseDraft(
       new_part_number: l.newPartNumber?.trim().slice(0, 60) || null,
       new_name: l.newName?.trim().slice(0, 300) || null,
       verified: !!l.verified && !!l.itemId,
+      is_freight: !!l.isFreight,
     });
   }
 
@@ -280,6 +290,8 @@ export async function savePurchaseDraft(
     p_notes: input.notes,
     p_lines: lines,
     p_xml: xml,
+    p_freight_cents: freightCents,
+    p_freight_vat: freightVat,
   });
   if (error) return { error: friendly(error) };
   refresh(org, contractId);
@@ -291,6 +303,25 @@ export async function completePurchase(org: string, contractId: string, purchase
   await requireUser();
   const supabase = await createClient();
   const { error } = await supabase.rpc("purchase_complete", { p_purchase_id: purchaseId });
+  if (error) return { error: friendly(error) };
+  refresh(org, contractId);
+  return { id: purchaseId };
+}
+
+// Cambia el transporte aparte de una compra ya hecha: el costo de todo lo que salió de ella se recalcula.
+export async function setPurchaseFreight(
+  org: string,
+  contractId: string,
+  purchaseId: string,
+  freightCents: number,
+  rawVat: string,
+): Promise<PurchaseResult> {
+  await requireUser();
+  const vat = parseDecimal(rawVat);
+  if (!Number.isInteger(freightCents) || freightCents < 0 || freightCents > MAX_CENTS) return { error: "Revisa el valor del transporte." };
+  if (vat === null || vat < 0 || vat > 100) return { error: "El IVA del transporte debe estar entre 0 y 100." };
+  const supabase = await createClient();
+  const { error } = await supabase.rpc("purchase_set_freight", { p_purchase_id: purchaseId, p_cents: freightCents, p_vat: vat });
   if (error) return { error: friendly(error) };
   refresh(org, contractId);
   return { id: purchaseId };
@@ -332,6 +363,7 @@ export async function listContractInvoices(contractId: string): Promise<Contract
     .from("purchase_lines")
     .select("id, purchase_id, quantity, received_qty")
     .in("purchase_id", ids)
+    .eq("is_freight", false)
     .limit(5000);
   if (lineError) throw new Error(friendly(lineError));
   const lines = (lineRows ?? []) as { id: string; purchase_id: string; quantity: number; received_qty: number }[];

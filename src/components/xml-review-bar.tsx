@@ -14,6 +14,8 @@ export function XmlReviewBar({
   rows: Row[];
 }) {
   const { invoice: inv } = review;
+  const freight = rows.filter((r) => r.freight).length;
+  rows = rows.filter((r) => !r.freight); // el transporte no es un producto
   const unmatched = rows.filter((r) => !r.item && !r.create).length;
   const toCreate = rows.filter((r) => !r.item && r.create).length;
   const unverified = rows.filter((r) => r.item && !r.verified).length;
@@ -49,6 +51,7 @@ export function XmlReviewBar({
           )}
           {toCreate > 0 && <span className="text-muted-foreground">{toCreate} productos nuevos se crean al completar.</span>}
           {unverified > 0 && <span className="text-muted-foreground">{unverified} por verificar.</span>}
+          {freight > 0 && <span className="text-muted-foreground">{freight === 1 ? "1 línea de transporte" : `${freight} líneas de transporte`}: se reparte en el costo.</span>}
         </li>
       </ul>
     </PageSection>

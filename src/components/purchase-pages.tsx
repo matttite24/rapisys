@@ -10,6 +10,7 @@ import { PageSection } from "@/components/page-section";
 import { PageFigures } from "@/components/page-shortcuts";
 import { AttachFiles } from "@/components/attach-files";
 import { DeletePurchase } from "@/components/purchase-actions-ui";
+import { PurchaseFreight } from "@/components/purchase-freight";
 import { NewPurchaseForm, PurchaseForm } from "@/components/purchase-form";
 import type { DraftData } from "@/components/purchase-form-model";
 import { XmlInfoList } from "@/components/xml-info";
@@ -53,7 +54,7 @@ async function List({ params }: { params: IdParams }) {
       .limit(200),
     supabase
       .from("purchase_totals")
-      .select("purchase_id, lines, units, subtotal_cents, vat_cents, unassigned, received")
+      .select("purchase_id, lines, units, subtotal_cents, vat_cents, payable_cents, unassigned, received")
       .eq("contract_id", id)
       .limit(200),
   ]);
@@ -72,6 +73,7 @@ async function List({ params }: { params: IdParams }) {
       units: number;
       subtotal_cents: number;
       vat_cents: number;
+      payable_cents: number;
       unassigned: number;
       received: number;
     }[]).map((t) => [t.purchase_id, t]),
@@ -125,7 +127,7 @@ async function List({ params }: { params: IdParams }) {
               {purchases.map((p) => {
                 const t = totals.get(p.id);
                 const draft = p.status === "draft";
-                const total = t ? Number(t.subtotal_cents) + Number(t.vat_cents) : 0;
+                const total = t ? Number(t.payable_cents) : 0;
                 const pay = draft || !t ? null : paymentState(total, byPurchase.get(p.id) ?? [], today);
                 return (
                   <TableRow key={p.id} className="border-b last:border-b-0 hover:bg-accent/60">
@@ -151,7 +153,7 @@ async function List({ params }: { params: IdParams }) {
                       {draft ? "—" : t ? Number(t.unassigned) : 0}
                     </TableCell>
                     <TableCell className="num text-right">
-                      {t ? formatCents(Number(t.subtotal_cents) + Number(t.vat_cents)) : "—"}
+                      {t ? formatCents(Number(t.payable_cents)) : "—"}
                     </TableCell>
                     <TableCell className="whitespace-nowrap">
                       {pay ? (
@@ -227,18 +229,18 @@ async function Detail({ params }: { params: PurchaseParams }) {
 
   const { data: purchase } = await supabase
     .from("purchases")
-    .select("id, number, supplier_id, purchased_on, notes, status, xml_info, list_id")
+    .select("id, number, supplier_id, purchased_on, notes, status, xml_info, list_id, freight_cents, freight_vat_rate")
     .eq("id", purchaseId)
     .eq("contract_id", id)
     .maybeSingle();
   if (!purchase) notFound();
-  const p = purchase as { list_id: string | null; id: string; number: string; supplier_id: string; purchased_on: string; notes: string | null; status: string; xml_info: Record<string, unknown> | null };
+  const p = purchase as { freight_cents: number; freight_vat_rate: number; list_id: string | null; id: string; number: string; supplier_id: string; purchased_on: string; notes: string | null; status: string; xml_info: Record<string, unknown> | null };
   if (p.status === "draft") redirect(`/${org}/contratos/${id}/compras/${purchaseId}/editar`);
 
   const [linesRes, supRes, filesRes] = await Promise.all([
     supabase
       .from("purchase_lines")
-      .select("id, item_id, quantity, unit_cost_cents, line_total_cents, vat_rate, received_qty, xml_code, new_part_number")
+      .select("id, item_id, quantity, unit_cost_cents, line_total_cents, vat_rate, received_qty, xml_code, xml_description, new_part_number, is_freight")
       .eq("purchase_id", purchaseId)
       .order("position")
       .order("id"),
@@ -247,18 +249,21 @@ async function Detail({ params }: { params: PurchaseParams }) {
   ]);
   const lines = (linesRes.data ?? []) as {
     id: string;
-    item_id: string;
+    item_id: string | null;
     quantity: number;
     unit_cost_cents: number;
     line_total_cents: number | null;
     vat_rate: number;
     received_qty: number;
     xml_code: string | null;
+    xml_description: string | null;
     new_part_number: string | null;
+    is_freight: boolean;
   }[];
 
-  const { data: itemRows } = lines.length
-    ? await supabase.from("items").select("id, name, sku, part_numbers").in("id", [...new Set(lines.map((l) => l.item_id))])
+  const itemIds = [...new Set(lines.flatMap((l) => (l.item_id ? [l.item_id] : [])))];
+  const { data: itemRows } = itemIds.length
+    ? await supabase.from("items").select("id, name, sku, part_numbers").in("id", itemIds)
     : { data: [] };
   const itemById = new Map(
     ((itemRows ?? []) as { id: string; name: string; sku: string | null; part_numbers: string[] }[]).map((i) => [i.id, i]),
@@ -271,15 +276,21 @@ async function Detail({ params }: { params: PurchaseParams }) {
       l.line_total_cents === null
         ? base
         : { subtotal: Number(l.line_total_cents), vat: vatOf(Number(l.line_total_cents), Number(l.vat_rate)), total: Number(l.line_total_cents) + vatOf(Number(l.line_total_cents), Number(l.vat_rate)) };
-    const item = itemById.get(l.item_id);
+    const item = l.item_id ? itemById.get(l.item_id) : undefined;
     // Código tal como vino en la factura; si no hay, el del producto.
     const code = l.new_part_number || l.xml_code || item?.part_numbers?.[0] || item?.sku || "";
     return { l, a, item, code };
   });
   const subtotal = rows.reduce((s, r) => s + r.a.subtotal, 0);
   const vat = rows.reduce((s, r) => s + r.a.vat, 0);
-  const received = lines.some((l) => Number(l.received_qty) > 0);
-  const pendingUnits = lines.reduce((s, l) => s + Number(l.quantity) - Number(l.received_qty), 0);
+  // Las líneas de transporte no son mercadería: no se reciben ni cuentan como productos.
+  const productLines = lines.filter((l) => !l.is_freight);
+  const received = productLines.some((l) => Number(l.received_qty) > 0);
+  const pendingUnits = productLines.reduce((s, l) => s + Number(l.quantity) - Number(l.received_qty), 0);
+  // Transporte que se reparte en el costo, con IVA: líneas de transporte de la factura + transporte aparte.
+  const freightLines = rows.filter((r) => r.l.is_freight).reduce((t, r) => t + r.a.subtotal + r.a.vat, 0);
+  const freightExtra = Number(p.freight_cents) + vatOf(Number(p.freight_cents), Number(p.freight_vat_rate));
+  const freightTotal = freightLines + freightExtra;
   const canAct = found.c.status === "in_progress";
   const xml = p.xml_info
     ? {
@@ -338,7 +349,7 @@ async function Detail({ params }: { params: PurchaseParams }) {
     <>
       <ReceiveShortcuts canReceive={canAct && pendingUnits > 0} />
       {/* La cantidad de líneas va en la barra inferior. */}
-      <PageFigures figures={[{ label: lines.length === 1 ? "Línea" : "Líneas", value: String(lines.length) }]} />
+      <PageFigures figures={[{ label: productLines.length === 1 ? "Línea" : "Líneas", value: String(productLines.length) }]} />
       <PageSection
         label={`Factura ${p.number}`}
         meta={<AttachFiles org={org} contractId={id} source="purchase" sourceId={purchaseId} label={`Factura ${p.number}`} count={filesRes.count ?? 0} variant="ghost" />}
@@ -366,6 +377,15 @@ async function Detail({ params }: { params: PurchaseParams }) {
             <Info label="Fecha" value={<span className="num">{formatIso(p.purchased_on)}</span>} />
           </div>
         </div>
+        <PurchaseFreight
+          key={`${p.freight_cents}:${p.freight_vat_rate}`}
+          org={org}
+          contractId={id}
+          purchaseId={purchaseId}
+          cost={Number(p.freight_cents) > 0 ? centsToInput(Number(p.freight_cents)) : ""}
+          vat={String(Number(p.freight_vat_rate))}
+          canEdit={canAct}
+        />
       </PageSection>
 
       <PurchaseTabs
@@ -374,7 +394,7 @@ async function Detail({ params }: { params: PurchaseParams }) {
         actions={
           canAct && pendingUnits > 0 ? (
             <ReceiveAll org={org} contractId={id} purchaseId={purchaseId} />
-          ) : canAct && found.c.kind === "credit" && lines.length > 0 ? (
+          ) : canAct && found.c.kind === "credit" && productLines.length > 0 ? (
             <CreateListFromPurchase org={org} contractId={id} purchaseId={purchaseId} listId={p.list_id} />
           ) : undefined
         }
@@ -393,7 +413,7 @@ async function Detail({ params }: { params: PurchaseParams }) {
         </div>
         <ul className="divide-y">
           {rows.map(({ l, a, item, code }, i) => {
-            const pending = Number(l.quantity) - Number(l.received_qty);
+            const pending = l.is_freight ? 0 : Number(l.quantity) - Number(l.received_qty);
             return (
               <li key={l.id} className="px-4 py-1">
                 <div className={DETAIL_GRID}>
@@ -403,7 +423,14 @@ async function Detail({ params }: { params: PurchaseParams }) {
                   </span>
                   <span className="min-w-0 truncate max-lg:col-span-2" title={item?.name}>
                     <span className="lg:hidden caps text-muted-foreground">Producto: </span>
-                    {item?.name ?? "Producto eliminado"}
+                    {l.is_freight ? (
+                      <>
+                        {l.xml_description || "Transporte / logística"}
+                        <Badge variant="secondary" className="ml-2">Transporte</Badge>
+                      </>
+                    ) : (
+                      (item?.name ?? "Producto eliminado")
+                    )}
                   </span>
                   <span className="num text-right"><span className={hint}>Cant. </span>{Number(l.quantity)}</span>
                   <span className="num text-right"><span className={hint}>P. unit. </span>{formatCents(Number(l.unit_cost_cents))}</span>
@@ -411,8 +438,12 @@ async function Detail({ params }: { params: PurchaseParams }) {
                   <span className="num text-right"><span className={hint}>Subtotal </span>{formatCents(a.subtotal)}</span>
                   <div className="flex items-center justify-end gap-2 max-lg:col-span-2">
                     <span className={cn("num whitespace-nowrap", pending === 0 ? "text-foreground" : "text-muted-foreground")}>
-                      {pending === 0 && "✓ "}
-                      {Number(l.received_qty)} de {Number(l.quantity)}
+                      {l.is_freight ? "En el costo" : (
+                        <>
+                          {pending === 0 && "✓ "}
+                          {Number(l.received_qty)} de {Number(l.quantity)}
+                        </>
+                      )}
                     </span>
                     {canAct && pending > 0 && (
                       <ReceiveLine
@@ -443,6 +474,21 @@ async function Detail({ params }: { params: PurchaseParams }) {
             <dd className="num text-right">{formatCents(vat)}</dd>
             <dt className="font-medium">Total</dt>
             <dd className="num text-right font-medium">{formatCents(subtotal + vat)}</dd>
+            {freightExtra > 0 && (
+              <>
+                <dt className="text-muted-foreground">Transporte aparte (con IVA)</dt>
+                <dd className="num text-right">{formatCents(freightExtra)}</dd>
+                <dt className="font-medium">Total a pagar</dt>
+                <dd className="num text-right font-medium">{formatCents(subtotal + vat + freightExtra)}</dd>
+              </>
+            )}
+            {/* Solo si hay líneas de transporte en la factura: si todo es transporte aparte, ya se vio arriba. */}
+            {freightLines > 0 && (
+              <>
+                <dt className="text-muted-foreground">Transporte en el costo (con IVA)</dt>
+                <dd className="num text-right">{formatCents(freightTotal)}</dd>
+              </>
+            )}
           </dl>
         </div>
       </PageSection>
@@ -461,7 +507,9 @@ async function Detail({ params }: { params: PurchaseParams }) {
           org={org}
           contractId={id}
           purchaseId={purchaseId}
-          totalCents={subtotal + vat}
+          totalCents={subtotal + vat + freightExtra}
+          invoiceCents={subtotal + vat}
+          freightCents={freightExtra}
           movements={movements}
           advances={advances}
           banks={banks}
@@ -502,12 +550,12 @@ async function Edit({ params }: { params: PurchaseParams }) {
 
   const { data: purchase } = await supabase
     .from("purchases")
-    .select("id, number, supplier_id, purchased_on, notes, status, xml_info")
+    .select("id, number, supplier_id, purchased_on, notes, status, xml_info, freight_cents, freight_vat_rate")
     .eq("id", purchaseId)
     .eq("contract_id", id)
     .maybeSingle();
   if (!purchase) notFound();
-  const p = purchase as { xml_info: Record<string, unknown> | null; id: string; number: string | null; supplier_id: string | null; purchased_on: string; notes: string | null; status: string };
+  const p = purchase as { freight_cents: number; freight_vat_rate: number; xml_info: Record<string, unknown> | null; id: string; number: string | null; supplier_id: string | null; purchased_on: string; notes: string | null; status: string };
   if (p.status !== "draft") redirect(`/${org}/contratos/${id}/compras/${purchaseId}`);
   if (found.c.status !== "in_progress") {
     return (
@@ -522,7 +570,7 @@ async function Edit({ params }: { params: PurchaseParams }) {
   const [linesRes, supRes] = await Promise.all([
     supabase
       .from("purchase_lines")
-      .select("item_id, quantity, unit_cost_cents, line_total_cents, vat_rate, xml_code, xml_description, create_item, new_part_number, new_name, verified")
+      .select("item_id, quantity, unit_cost_cents, line_total_cents, vat_rate, xml_code, xml_description, create_item, new_part_number, new_name, verified, is_freight")
       .eq("purchase_id", purchaseId)
       .order("position"),
     supabase.from("suppliers").select("id, name").eq("organization_id", found.orgId).order("name"),
@@ -539,6 +587,7 @@ async function Edit({ params }: { params: PurchaseParams }) {
     new_part_number: string | null;
     new_name: string | null;
     verified: boolean;
+    is_freight: boolean;
   }[];
   const itemIds = [...new Set(lines.flatMap((l) => (l.item_id ? [l.item_id] : [])))];
   const { data: itemRows } = itemIds.length
@@ -557,6 +606,8 @@ async function Edit({ params }: { params: PurchaseParams }) {
     number: p.number ?? "",
     date: p.purchased_on,
     notes: p.notes ?? "",
+    freightCost: Number(p.freight_cents) > 0 ? centsToInput(Number(p.freight_cents)) : "",
+    freightVat: String(Number(p.freight_vat_rate)),
     xmlInfo: p.xml_info
       ? {
           fileName: String(p.xml_info.file_name ?? ""),
@@ -580,6 +631,7 @@ async function Edit({ params }: { params: PurchaseParams }) {
       name: l.new_name ?? l.xml_description ?? "",
       create: l.create_item,
       verified: l.verified,
+      freight: l.is_freight,
     })),
   };
   return <PurchaseForm org={org} contractId={id} suppliers={(supRes.data ?? []) as { id: string; name: string }[]} draft={draft} />;

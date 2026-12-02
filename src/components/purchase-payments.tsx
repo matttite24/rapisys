@@ -21,6 +21,9 @@ export function PurchasePayments({
   contractId,
   purchaseId,
   totalCents,
+  invoiceCents,
+  freightCents = 0,
+  freightEditor,
   movements,
   advances,
   banks,
@@ -30,6 +33,11 @@ export function PurchasePayments({
   contractId: string;
   purchaseId: string;
   totalCents: number;
+  // Total de la factura sola y transporte aparte (con IVA): totalCents = invoiceCents + freightCents.
+  invoiceCents?: number;
+  freightCents?: number;
+  // Editor del transporte aparte (para registrarlo aquí mismo cuando se paga junto con la factura).
+  freightEditor?: React.ReactNode;
   movements: Movement[];
   advances: AdvanceOption[];
   banks: BankOption[];
@@ -50,6 +58,15 @@ export function PurchasePayments({
           <dd className={cn("num font-mono text-lg", bal.pending > 0 && "font-semibold")}>{formatCents(bal.pending)}</dd>
         </div>
       </dl>
+
+      {freightCents > 0 && invoiceCents !== undefined && (
+        <p className="border-b px-4 py-2 text-sm text-muted-foreground">
+          Factura <span className="num font-mono text-foreground">{formatCents(invoiceCents)}</span> + transporte aparte{" "}
+          <span className="num font-mono text-foreground">{formatCents(freightCents)}</span> ={" "}
+          <span className="num font-mono text-foreground">{formatCents(totalCents)}</span>. Una sola transferencia puede cubrir todo.
+        </p>
+      )}
+      {freightEditor && <div className="border-b p-4">{freightEditor}</div>}
 
       {movements.length === 0 ? (
         <p className="px-4 py-4 text-sm text-muted-foreground">Todavía no hay pagos, créditos ni anticipos en esta factura.</p>

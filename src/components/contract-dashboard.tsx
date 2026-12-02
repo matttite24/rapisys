@@ -94,7 +94,7 @@ export async function ContractDashboard({
       .order("purchased_on", { ascending: false })
       .order("created_at", { ascending: false })
       .limit(500),
-    supabase.from("purchase_totals").select("purchase_id, units, subtotal_cents, vat_cents, received").eq("contract_id", id).limit(500),
+    supabase.from("purchase_totals").select("purchase_id, units, subtotal_cents, vat_cents, payable_cents, received").eq("contract_id", id).limit(500),
     supabase
       .from("deliveries")
       .select("id, list_id, number, delivered_on, received_by")
@@ -131,12 +131,12 @@ export async function ContractDashboard({
   // Compras
   const purchases = (purchasesRes.data ?? []) as { id: string; number: string | null; supplier_id: string | null; purchased_on: string; status: "draft" | "complete" }[];
   const totals = new Map(
-    ((totalsRes.data ?? []) as { purchase_id: string; units: number; subtotal_cents: number; vat_cents: number; received: number }[]).map((t) => [t.purchase_id, t]),
+    ((totalsRes.data ?? []) as { purchase_id: string; units: number; subtotal_cents: number; vat_cents: number; payable_cents: number; received: number }[]).map((t) => [t.purchase_id, t]),
   );
   const supplier = await supplierNames(supabase, purchases.map((p) => p.supplier_id));
   const purchaseTotal = (pid: string) => {
     const t = totals.get(pid);
-    return t ? Number(t.subtotal_cents) + Number(t.vat_cents) : 0;
+    return t ? Number(t.payable_cents) : 0;
   };
   const spent = purchases.filter((p) => p.status === "complete").reduce((a, p) => a + purchaseTotal(p.id), 0);
   const drafts = purchases.filter((p) => p.status === "draft").length;

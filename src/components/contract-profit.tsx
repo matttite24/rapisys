@@ -316,10 +316,10 @@ function ConsolidatedPanel({ rows, base }: { rows: ConsolidatedRow[]; base: stri
 async function listPurchases(supabase: Supabase, contractId: string) {
   const [p, t] = await Promise.all([
     supabase.from("purchases").select("id, number, supplier_id, purchased_on, status").eq("contract_id", contractId).order("purchased_on", { ascending: false }).limit(500),
-    supabase.from("purchase_totals").select("purchase_id, subtotal_cents, vat_cents").eq("contract_id", contractId).limit(500),
+    supabase.from("purchase_totals").select("purchase_id, subtotal_cents, vat_cents, payable_cents").eq("contract_id", contractId).limit(500),
   ]);
   const purchases = (p.data ?? []) as { id: string; number: string | null; supplier_id: string | null; purchased_on: string; status: string }[];
-  const totals = new Map(((t.data ?? []) as { purchase_id: string; subtotal_cents: number; vat_cents: number }[]).map((x) => [x.purchase_id, x]));
+  const totals = new Map(((t.data ?? []) as { purchase_id: string; subtotal_cents: number; vat_cents: number; payable_cents: number }[]).map((x) => [x.purchase_id, x]));
   const supplier = await supplierNames(supabase, purchases.map((x) => x.supplier_id));
   // Pagos, créditos y anticipos de cada factura, para su estado de pago.
   const { data: payRows } = purchases.length
@@ -333,7 +333,7 @@ async function listPurchases(supabase: Supabase, contractId: string) {
   const rows = purchases.map((x) => {
     const subtotal = totals.has(x.id) ? Number(totals.get(x.id)!.subtotal_cents) : null;
     const vat = totals.has(x.id) ? Number(totals.get(x.id)!.vat_cents) : null;
-    const total = subtotal === null || vat === null ? null : subtotal + vat;
+    const total = subtotal === null || vat === null ? null : Number(totals.get(x.id)!.payable_cents);
     const pay: PaymentState | null = x.status === "draft" || total === null ? null : paymentState(total, moves.get(x.id) ?? [], today);
     return { ...x, supplier: x.supplier_id ? (supplier.get(x.supplier_id) ?? "—") : "—", subtotal, vat, total, pay };
   });
