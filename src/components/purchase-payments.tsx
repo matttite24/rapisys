@@ -45,19 +45,52 @@ export function PurchasePayments({
 }) {
   const [mode, setMode] = useState<MovementKind | null>(null);
   const bal = invoiceBalance(totalCents, movements);
-  const stat = "flex min-w-0 flex-col gap-1";
+  const part = "inline-flex items-baseline gap-1.5";
 
   return (
     <div className="flex flex-col">
-      <dl className="grid grid-cols-2 gap-px border-b bg-border sm:grid-cols-4 [&>div]:bg-background [&>div]:p-4">
-        <div className={stat}><dt className="caps text-muted-foreground">Total con IVA</dt><dd className="num font-mono text-lg">{formatCents(bal.total)}</dd></div>
-        <div className={stat}><dt className="caps text-muted-foreground">Pagado</dt><dd className="num font-mono text-lg">{formatCents(bal.paid)}</dd></div>
-        <div className={stat}><dt className="caps text-muted-foreground">A crédito</dt><dd className="num font-mono text-lg">{formatCents(bal.credit)}</dd></div>
-        <div className={stat}>
-          <dt className="caps text-muted-foreground">Por registrar</dt>
-          <dd className={cn("num font-mono text-lg", bal.pending > 0 && "font-semibold")}>{formatCents(bal.pending)}</dd>
+      {/* Resumen y acciones en una sola barra: el total y lo que falta por pagar ya están arriba, en el resumen de la factura. */}
+      <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3 border-b px-4 py-3">
+        <p className="flex flex-wrap items-baseline gap-x-5 gap-y-1 text-sm">
+          <span className={part}><span className="text-muted-foreground">Pagado</span><span className="num font-mono font-medium">{formatCents(bal.paid)}</span></span>
+          <span className={part}><span className="text-muted-foreground">A crédito</span><span className="num font-mono font-medium">{formatCents(bal.credit)}</span></span>
+          <span className={part}>
+            <span className="text-muted-foreground">Por registrar</span>
+            <span className={cn("num font-mono", bal.pending > 0 ? "font-semibold" : "font-medium")}>{formatCents(bal.pending)}</span>
+          </span>
+        </p>
+        {canAct && (
+          <div className="flex flex-wrap gap-2">
+            <Button size="sm" variant={mode === "payment" ? "secondary" : "outline"} onClick={() => setMode(mode === "payment" ? null : "payment")}>Registrar pago</Button>
+            <Button size="sm" variant={mode === "credit" ? "secondary" : "outline"} onClick={() => setMode(mode === "credit" ? null : "credit")}>Registrar a crédito</Button>
+            <Button
+              size="sm"
+              variant={mode === "advance" ? "secondary" : "outline"}
+              disabled={advances.length === 0}
+              title={advances.length === 0 ? "No hay anticipos disponibles de este proveedor en el proceso" : undefined}
+              onClick={() => setMode(mode === "advance" ? null : "advance")}
+            >
+              Aplicar anticipo
+            </Button>
+          </div>
+        )}
+      </div>
+
+      {canAct && mode && (
+        <div className="border-b p-4">
+          <MovementForm
+            key={mode}
+            org={org}
+            contractId={contractId}
+            purchaseId={purchaseId}
+            kind={mode}
+            pendingCents={bal.pending}
+            advances={advances}
+            banks={banks}
+            onDone={() => setMode(null)}
+          />
         </div>
-      </dl>
+      )}
 
       {freightCents > 0 && invoiceCents !== undefined && (
         <p className="border-b px-4 py-2 text-sm text-muted-foreground">
@@ -69,7 +102,7 @@ export function PurchasePayments({
       {freightEditor && <div className="border-b p-4">{freightEditor}</div>}
 
       {movements.length === 0 ? (
-        <p className="px-4 py-4 text-sm text-muted-foreground">Todavía no hay pagos, créditos ni anticipos en esta factura.</p>
+        <p className="px-4 py-4 text-sm text-muted-foreground">Todavía no hay pagos, créditos ni anticipos.</p>
       ) : (
         <ul className="divide-y">
           {movements.map((m) => (
@@ -97,37 +130,6 @@ export function PurchasePayments({
             </li>
           ))}
         </ul>
-      )}
-
-      {canAct && (
-        <div className="flex flex-col gap-4 border-t p-4">
-          <div className="flex flex-wrap gap-2">
-            <Button size="sm" variant={mode === "payment" ? "secondary" : "outline"} onClick={() => setMode(mode === "payment" ? null : "payment")}>Registrar pago</Button>
-            <Button size="sm" variant={mode === "credit" ? "secondary" : "outline"} onClick={() => setMode(mode === "credit" ? null : "credit")}>Registrar a crédito</Button>
-            <Button
-              size="sm"
-              variant={mode === "advance" ? "secondary" : "outline"}
-              disabled={advances.length === 0}
-              title={advances.length === 0 ? "No hay anticipos disponibles de este proveedor en el proceso" : undefined}
-              onClick={() => setMode(mode === "advance" ? null : "advance")}
-            >
-              Aplicar anticipo
-            </Button>
-          </div>
-          {mode && (
-            <MovementForm
-              key={mode}
-              org={org}
-              contractId={contractId}
-              purchaseId={purchaseId}
-              kind={mode}
-              pendingCents={bal.pending}
-              advances={advances}
-              banks={banks}
-              onDone={() => setMode(null)}
-            />
-          )}
-        </div>
       )}
     </div>
   );

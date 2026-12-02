@@ -605,7 +605,7 @@ async function Detail({ params }: { params: PurchaseParams }) {
         }
         payments={
         <>
-      <PageSection label="Pagos de la factura" className="p-0">
+      <PageSection className="p-0">
         <PurchasePayments
           org={org}
           contractId={id}
