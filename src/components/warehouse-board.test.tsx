@@ -11,7 +11,7 @@ vi.mock("next/navigation", () => ({ useRouter: () => router }));
 vi.mock("next/link", () => ({ default: ({ href, onNavigate, children, ...props }: { href: string; onNavigate?: (event: { preventDefault: () => void }) => void; children: React.ReactNode }) => <a {...props} href={href} onClick={(event) => { onNavigate?.({ preventDefault: () => event.preventDefault() }); if (!event.defaultPrevented) { event.preventDefault(); router.push(href); } }}>{children}</a> }));
 vi.mock("@/lib/warehouse-data", () => ({ loadWarehouse: vi.fn() }));
 const items: WarehouseView = { kind: "items", q: "CAT", page: 1, total: 1, rows: [{ id: "i", name: "CAT Correa", sku: "SKU-A", line: null, category: "Motor", part_numbers: ["377-9087"], margin_percent: 40, is_active: true, costCents: 100, stock: 2 }] };
-const assets: WarehouseView = { kind: "activos", q: "CAT", page: 1, total: 1, rows: [{ id: "a", kind: "machinery", name: "CAT 320", brand: "CAT", model: "320", year: 2020, plate: "P", serial: "S", identifier: "I" }] };
+const assets: WarehouseView = { kind: "activos", q: "CAT", page: 1, total: 1, rows: [{ id: "a", kind: "machinery", name: "CAT 320", unit_number: "U-2", brand: "CAT", model: "320", year: 2020, plate: "P", serial: "S", identifier: "I" }] };
 function view(initial = items) {
   return render(<ListFilterNavigationProvider><nav><ListFilterLink href="/org/bodega">Items</ListFilterLink><ListFilterLink href="/org/bodega?vista=activos">Activos</ListFilterLink></nav><WarehouseBoard org="org" initial={initial} /></ListFilterNavigationProvider>);
 }

@@ -10,7 +10,7 @@ import { NumericInput } from "@/components/numeric-input";
 import { PageSection } from "@/components/page-section";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { FieldError } from "@/components/ui/field";
+import { FieldError, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { NativeSelect } from "@/components/ui/native-select";
 import { adjustLot, addStock, type StockState } from "@/lib/stock-actions";
@@ -45,22 +45,20 @@ export function StockPanel({
   canEdit: boolean;
 }) {
   const total = lots.reduce((s, l) => s + l.remaining, 0);
+  const withUnits = lots.filter((l) => l.remaining > 0).length;
   const [adjusting, setAdjusting] = useState<LotView | null>(null);
 
   return (
     <>
       <PageSection
         label="Existencias"
-        meta={<span className="num">{lots.filter((l) => l.remaining > 0).length} lotes con unidades</span>}
+        meta={
+          <span className="num">
+            {total} {total === 1 ? "unidad" : "unidades"} · {withUnits} {withUnits === 1 ? "lote" : "lotes"}
+          </span>
+        }
         className="p-0"
       >
-        <div className="flex items-baseline gap-3 border-b px-6 py-4">
-          <span className="num text-2xl font-medium">{total}</span>
-          <span className="caps-md text-muted-foreground">
-            {total === 0 ? "sin existencias" : total === 1 ? "unidad disponible" : "unidades disponibles"}
-          </span>
-        </div>
-
         {canEdit && (
           <div className="border-b bg-surface-strong px-6 py-4">
             <EntryForm org={org} itemId={itemId} suppliers={suppliers} />
@@ -68,9 +66,7 @@ export function StockPanel({
         )}
 
         {lots.length === 0 ? (
-          <p className="p-6 text-muted-foreground">
-            Este producto aún no tiene existencias. La ficha se conserva aunque estén en 0.
-          </p>
+          <p className="px-6 py-4 text-sm text-muted-foreground">Todavía no hay entradas.</p>
         ) : (
           <div className="overflow-x-auto">
             <Table>
@@ -142,7 +138,7 @@ function EntryForm({
     <form
       ref={formRef}
       noValidate
-      className="grid gap-4 md:grid-cols-[8rem_1fr_11rem_1fr_auto] md:items-start [&_input]:bg-background [&_select]:bg-background"
+      className="grid gap-x-4 gap-y-3 md:grid-cols-[7rem_minmax(0,1fr)_10rem_minmax(0,1.2fr)_auto] md:items-start [&_input]:bg-background [&_select]:bg-background"
       onSubmit={(e) => {
         e.preventDefault();
         if (saving) return;
@@ -163,7 +159,7 @@ function EntryForm({
       <FormField name="quantity" label="Cantidad" error={errors.quantity}>
         {(a11y) => <NumericInput {...a11y} kind="decimal" className="font-mono" />}
       </FormField>
-      <FormField name="supplier_id" label="Proveedor (opcional)">
+      <FormField name="supplier_id" label="Proveedor">
         {(a11y) => (
           <NativeSelect {...a11y} className="w-full" defaultValue="">
             <option value="">Sin proveedor</option>
@@ -175,19 +171,21 @@ function EntryForm({
           </NativeSelect>
         )}
       </FormField>
-      <FormField name="unit_cost" label="Costo unitario s/IVA (opcional)" error={errors.unit_cost}>
+      <FormField name="unit_cost" label="Costo unit. s/IVA" error={errors.unit_cost}>
         {(a11y) => <MoneyInput {...a11y} name="unit_cost" value={cost} onChange={setCost} />}
       </FormField>
-      <FormField name="note" label="Nota (opcional)" error={errors.note}>
+      <FormField name="note" label="Nota" error={errors.note}>
         {(a11y) => <Input {...a11y} autoComplete="off" maxLength={300} placeholder="Inventario inicial, reposición…" />}
       </FormField>
-      <div className="flex flex-col gap-2">
-        <span aria-hidden className="max-md:hidden font-mono text-2xs leading-4">&nbsp;</span>
+      {/* Mismo alto que una etiqueta, para que el botón quede a la altura de los campos. */}
+      <div className="flex flex-col gap-3">
+        <FieldLabel aria-hidden className="invisible max-md:hidden">.</FieldLabel>
         <Button type="submit" disabled={saving} className="h-9 gap-2">
           <HugeiconsIcon icon={Add01Icon} className="size-5" />
           {saving ? "Guardando…" : "Registrar entrada"}
         </Button>
       </div>
+      <p className="text-xs text-muted-foreground md:col-span-5">Proveedor, costo y nota son opcionales: el inventario que ya tienes puede no tenerlos.</p>
       {state?.error && (
         <div className="md:col-span-5">
           <FieldError>{state.error}</FieldError>

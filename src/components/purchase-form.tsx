@@ -17,6 +17,7 @@ import { centsToInput, formatCents, parseCents, vatOf } from "@/lib/money";
 import { completePurchase, savePurchaseDraft, type ItemOption, type PurchaseInput, type XmlInfo } from "@/lib/purchase-actions";
 import { DeletePurchase } from "@/components/purchase-actions-ui";
 import { PageShortcuts, useModKey } from "@/components/page-shortcuts";
+import { FormError } from "@/components/form-page";
 import { XmlInfoList } from "@/components/xml-info";
 import { PartyDrawer } from "@/components/party-drawer";
 import { XmlLoadDialog, type XmlLoaded } from "@/components/purchase-xml-dialog";
@@ -58,6 +59,9 @@ export function PurchaseForm({
   const [error, setError] = useState<string>();
   const [saving, setSaving] = useState(false);
   const [review, setReview] = useState<XmlReview>();
+  const [reviewHidden, setReviewHidden] = useState(false);
+  // Qué le falta a cada línea (por clave de fila); se marca la fila y se limpia al corregirla.
+  const [rowErrors, setRowErrors] = useState<Record<string, string>>({});
   // Los avisos salen arriba y se traen a la vista: en una factura larga el final de la página no lo ve nadie.
   const errorBox = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -126,10 +130,20 @@ export function PurchaseForm({
       }),
     );
     setReview({ invoice: inv, fileName, supplierFound: !!supplier });
+    setReviewHidden(false);
+    setRowErrors({});
   }
 
-  const patch = (key: string, change: Partial<Row>) =>
+  const patch = (key: string, change: Partial<Row>) => {
     setRows((rs) => rs.map((r) => (r.key === key ? { ...r, ...change } : r)));
+    setRowErrors((e) => (key in e ? Object.fromEntries(Object.entries(e).filter(([k]) => k !== key)) : e));
+  };
+
+  // Acciones en lote sobre las líneas: crear todas las que no tienen producto y verificar todas las emparejadas.
+  const pendingCreate = rows.filter((r) => !r.freight && !r.item && !r.create && r.name.trim()).length;
+  const pendingVerify = rows.filter((r) => !r.freight && r.item && !r.verified).length;
+  const createAll = () => setRows((rs) => rs.map((r) => (!r.freight && !r.item && !r.create && r.name.trim() ? { ...r, create: true } : r)));
+  const verifyAll = () => setRows((rs) => rs.map((r) => (!r.freight && r.item && !r.verified ? { ...r, verified: true } : r)));
 
   // Al elegir el producto, se propone el costo que ese proveedor tiene registrado.
   function pickItem(key: string, item: ItemOption) {
@@ -217,6 +231,9 @@ export function PurchaseForm({
       } else if (e.altKey && !mod && e.code === "KeyN") {
         e.preventDefault();
         addRow("code");
+      } else if (e.altKey && !mod && e.code === "KeyV") {
+        e.preventDefault();
+        verifyAll();
       } else if (e.altKey && !mod && e.code === "KeyX") {
         e.preventDefault();
         if (!saving && !xmlInfo) setXmlOpen(true);
@@ -238,13 +255,19 @@ export function PurchaseForm({
     if (saving) return;
     setError(undefined);
     const lines: PurchaseInput["lines"] = [];
-    const missing: number[] = []; // líneas sin producto ni "Crear" (solo importan al completar)
+    const found: Record<string, string> = {}; // lo que le falta a cada línea (solo importa al completar)
+    const order: string[] = [];
     for (const [i, r] of rows.entries()) {
       if (!r.item && !r.cost && !r.xml && !r.name.trim() && !r.code.trim()) continue; // fila en blanco
       const cost = parseCents(r.cost);
-      if (complete && !r.freight && !r.item && !(r.create && r.name.trim())) missing.push(i + 1);
       // Un borrador admite costos sin llenar (quedan en 0); para completar deben estar.
-      if (!cost.ok && complete) return setError(`Línea ${i + 1}: ${cost.error}`);
+      if (complete && !cost.ok) {
+        found[r.key] = `Línea ${i + 1}: ${cost.error}`;
+        order.push(r.key);
+      } else if (complete && !r.freight && !r.item && !(r.create && r.name.trim())) {
+        found[r.key] = `Línea ${i + 1}: elige el producto o marca «Crear» (con nombre).`;
+        order.push(r.key);
+      }
       lines.push({
         itemId: r.item?.id,
         quantity: r.quantity,
@@ -262,11 +285,12 @@ export function PurchaseForm({
     }
     const extra = freightCost.trim() ? parseCents(freightCost) : { ok: true as const, cents: 0 };
     if (!extra.ok) return setError(`Transporte aparte: ${extra.error}`);
-    if (missing.length) {
-      const list = missing.length > 8 ? `${missing.slice(0, 8).join(", ")}…` : missing.join(", ");
-      return setError(
-        `${missing.length === 1 ? "Falta el producto en la línea" : `Faltan productos en ${missing.length} líneas`}: ${list}. Elige el producto o marca «Crear» (con nombre).`,
-      );
+    setRowErrors(found);
+    if (order.length) {
+      setError(order.length === 1 ? "Hay 1 línea por corregir; está marcada en la lista." : `Hay ${order.length} líneas por corregir; están marcadas en la lista.`);
+      // Se lleva la primera línea con problema a la vista.
+      requestAnimationFrame(() => listRef.current?.querySelector(`li[data-row-key="${order[0]}"]`)?.scrollIntoView({ block: "center", behavior: "smooth" }));
+      return;
     }
     setSaving(true);
     startTransition(async () => {
@@ -341,15 +365,11 @@ export function PurchaseForm({
         </div>
       </HeaderSlot>
       {draftId && blockers.length > 0 && !error && (
-        <div className="border-b bg-accent/40 px-4 py-2 text-sm text-muted-foreground">
-          Para completar: {blockers.join("; ")}.
-        </div>
+        <div className="border-b bg-accent/40 px-4 py-3 text-sm text-muted-foreground">Para completar: {blockers.join("; ")}.</div>
       )}
-      {error && (
-        <div ref={errorBox} role="alert" className="border-b border-destructive/40 bg-destructive/10 px-6 py-3 text-sm text-destructive">
-          {error}
-        </div>
-      )}
+      <div ref={errorBox}>
+        <FormError error={error} />
+      </div>
       <PageShortcuts
         shortcuts={[
           { keys: [modKey, "S"], label: "Guardar" },
@@ -357,6 +377,7 @@ export function PurchaseForm({
           { keys: ["Alt", "N"], label: "Línea nueva" },
           { keys: ["Alt", "X"], label: "Cargar XML" },
           { keys: ["Alt", "↵"], label: "Verificar / crear" },
+          { keys: ["Alt", "V"], label: "Verificar todas" },
           { keys: ["↑", "↓"], label: "Cambiar de fila" },
         ]}
       />
@@ -367,7 +388,7 @@ export function PurchaseForm({
           replacing={rows.filter((r) => r.item || r.xml || r.cost).length}
           onApply={applyXml}
       />
-      {review && <XmlReviewBar review={review} rows={rows} onCreateSupplier={() => {
+      {review && !reviewHidden && <XmlReviewBar review={review} rows={rows} onHide={() => setReviewHidden(true)} onCreateSupplier={() => {
           setDrawerFromXml(true);
           setSupplierDrawer(true);
         }}
@@ -461,6 +482,26 @@ export function PurchaseForm({
       </PageSection>
 
       <PageSection className="p-0">
+        {(pendingCreate > 0 || pendingVerify > 0) && (
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-2 border-b px-4 py-2 text-sm text-muted-foreground">
+            <span className="mr-auto">
+              {[
+                pendingCreate > 0 && `${pendingCreate} ${pendingCreate === 1 ? "línea sin producto" : "líneas sin producto"}`,
+                pendingVerify > 0 && `${pendingVerify} por verificar`,
+              ].filter(Boolean).join(" · ")}
+            </span>
+            {pendingCreate > 0 && (
+              <Button type="button" variant="outline" size="sm" disabled={saving} onClick={createAll}>
+                Crear todas las nuevas
+              </Button>
+            )}
+            {pendingVerify > 0 && (
+              <Button type="button" variant="outline" size="sm" disabled={saving} onClick={verifyAll} title="Alt V">
+                Verificar todas ({pendingVerify})
+              </Button>
+            )}
+          </div>
+        )}
         <div className={`${ROW_GRID} border-b bg-surface-strong px-4 py-2 caps font-medium text-muted-foreground max-lg:hidden`}>
           <span>N.º</span>
           <span>Código</span>
@@ -469,17 +510,8 @@ export function PurchaseForm({
           <span className="text-right">P. unitario</span>
           <span className="text-right">IVA %</span>
           <span className="text-right">Subtotal</span>
-          {rows.some((r) => !r.freight && !r.item && !r.create && r.name.trim()) ? (
-            <button
-              type="button"
-              className="text-left caps text-foreground underline underline-offset-4"
-              onClick={() => setRows((rs) => rs.map((r) => (!r.freight && !r.item && r.name.trim() ? { ...r, create: true } : r)))}
-            >
-              Crear todas
-            </button>
-          ) : (
-            <span>Producto</span>
-          )}
+          <span className="text-right">Total c/IVA</span>
+          <span>Producto</span>
           <span />
         </div>
         <ul ref={listRef} className="divide-y" onKeyDown={onGridKey}>
@@ -493,6 +525,7 @@ export function PurchaseForm({
               onPatch={(change) => patch(r.key, change)}
               onPick={(item) => pickItem(r.key, item)}
               onRemove={() => setRows((rs) => rs.filter((x) => x.key !== r.key))}
+              error={rowErrors[r.key]}
             />
           ))}
         </ul>
@@ -506,43 +539,47 @@ export function PurchaseForm({
         </button>
       </PageSection>
 
-      <div className="grid items-start gap-4 p-4 lg:grid-cols-[1fr_auto]">
-        <div className="flex min-w-0 flex-col gap-4">
-          {xmlInfo && <XmlInfoList info={xmlInfo} subtotalCents={totals.subtotal} totalCents={totals.total} />}
-          {draftId && (
-            <div>
-              <DeletePurchase org={org} contractId={contractId} purchaseId={draftId} invoice={number.trim() || "sin número"} draft />
-            </div>
-          )}
+      <PageSection className="p-0">
+        <div className="grid items-start gap-4 p-4 lg:grid-cols-[1fr_auto]">
+          <div className="flex min-w-0 flex-col gap-4">
+            {xmlInfo && <XmlInfoList info={xmlInfo} subtotalCents={totals.subtotal} totalCents={totals.total} />}
+            {draftId && (
+              <div>
+                <DeletePurchase org={org} contractId={contractId} purchaseId={draftId} invoice={number.trim() || "sin número"} draft />
+              </div>
+            )}
+          </div>
+          <dl className="grid w-full min-w-72 grid-cols-[1fr_auto] gap-x-8 gap-y-1.5 border bg-card p-4 font-mono text-sm lg:w-auto">
+            <dt className="text-muted-foreground">Subtotal</dt>
+            <dd className="num text-right">{formatCents(totals.subtotal)}</dd>
+            <dt className="text-muted-foreground">IVA</dt>
+            <dd className="num text-right">{formatCents(totals.vat)}</dd>
+            <dt className="border-t pt-1.5 font-medium">Total</dt>
+            <dd className="num border-t pt-1.5 text-right font-medium">{formatCents(totals.total)}</dd>
+            {extraGross > 0 && (
+              <>
+                <dt className="text-muted-foreground">Transporte aparte (con IVA)</dt>
+                <dd className="num text-right">{formatCents(extraGross)}</dd>
+                <dt className="font-medium">Total a pagar</dt>
+                <dd className="num text-right font-medium">{formatCents(totals.total + extraGross)}</dd>
+              </>
+            )}
+            {/* Solo si la factura trae líneas de transporte: si todo es transporte aparte, ya se vio arriba. */}
+            {lineFreight > 0 && (
+              <>
+                <dt className="text-muted-foreground">Transporte en el costo (con IVA)</dt>
+                <dd className="num text-right">{formatCents(freightTotal)}</dd>
+              </>
+            )}
+          </dl>
         </div>
-        <dl className="grid w-full min-w-64 grid-cols-[1fr_auto] gap-x-8 gap-y-1 font-mono text-sm lg:w-auto">
-          <dt className="text-muted-foreground">Subtotal</dt>
-          <dd className="num text-right">{formatCents(totals.subtotal)}</dd>
-          <dt className="text-muted-foreground">IVA</dt>
-          <dd className="num text-right">{formatCents(totals.vat)}</dd>
-          <dt className="font-medium">Total</dt>
-          <dd className="num text-right font-medium">{formatCents(totals.total)}</dd>
-          {freightTotal > 0 && (
-            <>
-              <dt className="text-muted-foreground">Transporte en el costo (con IVA)</dt>
-              <dd className="num text-right">{formatCents(freightTotal)}</dd>
-            </>
-          )}
-        </dl>
-      </div>
-      <div className="border-t px-6 py-4">
-        <FormField name="notes" label="Notas (opcional)">
-          {(a11y) => (
-            <Textarea
-              {...a11y}
-              rows={2}
-              maxLength={500}
-              value={notes}
-              onChange={(e) => setNotes(e.target.value)}
-            />
-          )}
-        </FormField>
-      </div>
+      </PageSection>
+
+      <PageSection label="Notas (opcional)" className="p-0">
+        <div className="p-4">
+          <Textarea aria-label="Notas de la factura" rows={2} maxLength={500} value={notes} onChange={(e) => setNotes(e.target.value)} />
+        </div>
+      </PageSection>
     </>
   );
 }

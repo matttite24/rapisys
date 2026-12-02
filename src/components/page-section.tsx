@@ -48,7 +48,8 @@ export function PageSection({
   );
 }
 
-// Cuadrícula de celdas: las líneas salen del `gap-px` sobre el fondo del borde.
+// Cuadrícula de campos de un formulario: los campos van sueltos sobre el fondo, con aire entre ellos y sin líneas ni celdas
+// (el campo ya tiene su propio borde; una celda más alrededor era doble borde). Las secciones se separan por su barra de título.
 export function CellGrid({
   className,
   children,
@@ -56,11 +57,7 @@ export function CellGrid({
   className?: string;
   children: React.ReactNode;
 }) {
-  return (
-    <div className={cn("grid gap-px border bg-border [&>*]:bg-background [&>*]:p-4", className)}>
-      {children}
-    </div>
-  );
+  return <div className={cn("grid items-start gap-x-6 gap-y-5 p-6", className)}>{children}</div>;
 }
 
 // Clases de las tablas: una sola definición para todas las pantallas.

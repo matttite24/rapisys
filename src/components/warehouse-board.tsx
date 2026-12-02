@@ -17,7 +17,8 @@ import { ItemImport } from "@/components/item-import";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { useWarehouseView } from "@/components/use-warehouse-view";
 import { WarehouseAssetsTable, WarehouseItemsTable, WarehouseSuppliersTable } from "@/components/warehouse-tables";
-import type { WarehouseKind, WarehouseView } from "@/lib/warehouse";
+import { STOCK_FILTERS, type WarehouseKind, type WarehouseView } from "@/lib/warehouse";
+import { cn } from "@/lib/utils";
 
 // Textos de cada catálogo de la bodega.
 const COPY = {
@@ -39,21 +40,42 @@ export function WarehouseError({ message, onRetry }: { message: string; onRetry?
 export function WarehouseBoard({ org, initial }: { org: string; initial: WarehouseView }) {
   const { view, loading, error, select, retry } = useWarehouseView(org, initial);
   const { kind, q, total, page } = view;
+  const stock = view.stock ?? "";
+  const stockLabel = STOCK_FILTERS.find((f) => f.key === stock)?.label.toLowerCase() ?? "";
   const copy = COPY[kind], noun = copy.noun;
   const newHref = `/${org}/bodega/${copy.newPath}`;
-  const params = { ...(q ? { q } : {}), ...(kind !== "items" ? { vista: kind } : {}) };
+  const params = { ...(q ? { q } : {}), ...(kind !== "items" ? { vista: kind } : {}), ...(stock ? { existencias: stock } : {}) };
   const shownTotal = loading || error ? 0 : total;
   return <>
     <h1 className="sr-only">{copy.title}</h1>
     {kind === "activos" ? <AssetImport org={org} /> : kind === "items" ? <ItemImport org={org} /> : null}
     <HeaderAction icon={Add01Icon} label={copy.newLabel} href={newHref} />
-    <PageFigures figures={[{ label: total === 1 ? copy.figure[0] : copy.figure[1], value: loading || error ? "—" : String(total), ...(q ? { note: "Resultados de búsqueda" } : {}) }]} />
+    <PageFigures figures={[{ label: total === 1 ? copy.figure[0] : copy.figure[1], value: loading || error ? "—" : String(total), ...(q ? { note: "Resultados de búsqueda" } : stock ? { note: stockLabel[0].toUpperCase() + stockLabel.slice(1) } : {}) }]} />
     <SearchBar><WarehouseSearch key={kind} kind={kind} q={q} onSearch={(text) => void select(kind, 1, text)} /></SearchBar>
     <PageSection className="p-0">
+      {/* Solo en Items: ver todos, los que tienen unidades en bodega o los que no. */}
+      {kind === "items" && (
+        <div role="group" aria-label="Filtrar por existencias" className="flex overflow-x-auto border-b bg-surface-strong/60 [scrollbar-width:none]">
+          {STOCK_FILTERS.map((f) => (
+            <button
+              key={f.key || "todos"}
+              type="button"
+              aria-pressed={f.key === stock}
+              onClick={() => void select(kind, 1, q, true, false, f.key)}
+              className={cn(
+                "-mb-px flex h-11 shrink-0 items-center border-b-2 px-4 text-sm transition-colors",
+                f.key === stock ? "border-b-brand font-bold text-foreground" : "border-b-transparent text-muted-foreground hover:text-foreground",
+              )}
+            >
+              {f.label}
+            </button>
+          ))}
+        </div>
+      )}
       {loading ? <PageLoading /> : error ? <WarehouseError message={error} onRetry={() => void retry()} /> : view.rows.length === 0 ? (
-        <EmptyState fill image={q ? NO_RESULTS_IMAGE : copy.image}
-          action={!q && <Link href={newHref} className={buttonVariants({ variant: "brand" })}>Crear el primero</Link>}>
-          {q ? `Ningún ${noun} coincide con la búsqueda.` : copy.empty}
+        <EmptyState fill image={q || stock ? NO_RESULTS_IMAGE : copy.image}
+          action={!q && !stock && <Link href={newHref} className={buttonVariants({ variant: "brand" })}>Crear el primero</Link>}>
+          {q ? `Ningún ${noun} coincide con la búsqueda.` : stock ? `No hay items ${stock === "con" ? "con" : "sin"} existencias.` : copy.empty}
         </EmptyState>
       ) : view.kind === "items" ? <WarehouseItemsTable org={org} rows={view.rows} /> : view.kind === "activos" ? <WarehouseAssetsTable org={org} rows={view.rows} /> : <WarehouseSuppliersTable org={org} rows={view.rows} />}
       <PagePagination basePath={`/${org}/bodega`} page={page} total={shownTotal} params={params} />

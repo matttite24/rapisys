@@ -30,11 +30,23 @@ export function FreightRow({
   error?: string;
   readOnly?: boolean;
 }) {
+  // Sin transporte aparte, la fila se queda en una línea con un botón para agregarlo (casi ninguna factura lo usa).
+  const [open, setOpen] = useState(value.trim() !== "");
   const parsed = value.trim() ? parseCents(value) : null;
   const net = parsed?.ok ? parsed.cents : 0;
   const gross = net + vatOf(net, Number(rate) || 0);
   const rates = ["0", ...IVA_OPTIONS.filter((v) => v !== "0")];
   if (!rates.includes(rate)) rates.unshift(rate);
+  if (!open) {
+    return (
+      <div className="border-t px-6 py-2">
+        <Button type="button" variant="ghost" size="sm" disabled={readOnly} className="-ml-2 gap-2 text-muted-foreground" onClick={() => setOpen(true)}>
+          <HugeiconsIcon icon={DeliveryTruck01Icon} className="size-4" />
+          Agregar transporte aparte (opcional)
+        </Button>
+      </div>
+    );
+  }
   return (
     <div className="border-t px-6 py-3 [&_input]:bg-background">
       <div className="flex flex-wrap items-end gap-x-4 gap-y-3">
@@ -110,6 +122,8 @@ export function PurchaseFreight({
     });
   }
 
+  // Sin permiso y sin transporte aparte no hay nada que mostrar.
+  if (!canEdit && !cost.trim()) return null;
   return (
     <FreightRow
       value={value}

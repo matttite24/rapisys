@@ -65,6 +65,7 @@ export function WarehouseAssetsTable({ org, rows }: { org: string; rows: Warehou
               <TableRow className="bg-muted/50 hover:bg-transparent">
                 <TableHead>Tipo</TableHead>
                 <TableHead>Nombre</TableHead>
+                <TableHead>N.º unidad</TableHead>
                 <TableHead>Marca / modelo</TableHead>
                 <TableHead className="text-right">Año</TableHead>
                 <TableHead>Placa / código</TableHead>
@@ -82,6 +83,7 @@ export function WarehouseAssetsTable({ org, rows }: { org: string; rows: Warehou
                       {r.name}
                     </Link>
                   </TableCell>
+                  <TableCell className="num">{r.unit_number ?? "—"}</TableCell>
                   <TableCell>{[r.brand, r.model].filter(Boolean).join(" ") || "—"}</TableCell>
                   <TableCell className="num text-right">{r.year ?? "—"}</TableCell>
                   <TableCell className="num">{r.plate ?? "—"}</TableCell>

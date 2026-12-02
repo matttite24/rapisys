@@ -9,10 +9,10 @@ import { createClient } from "@/lib/supabase/server";
 import { cleanSearch } from "@/lib/search";
 import { pageRange } from "@/lib/pagination";
 import { isSchemaError, logDbError, SCHEMA_MESSAGE, type DbError } from "@/lib/db-error";
-import { warehouseKind, type WarehouseView, type WarehouseItem, type WarehouseAsset, type WarehouseSupplier } from "@/lib/warehouse";
+import { stockFilter, warehouseKind, type WarehouseView, type WarehouseItem, type WarehouseAsset, type WarehouseSupplier } from "@/lib/warehouse";
 
 function message(error: DbError) { logDbError("bodega", error); return isSchemaError(error) ? SCHEMA_MESSAGE : "No se pudo cargar el catálogo. Inténtalo de nuevo."; }
-export async function loadWarehouse(org: string, selected: string, search: string, requestedPage = 1): Promise<{ view?: WarehouseView; error?: string }> {
+export async function loadWarehouse(org: string, selected: string, search: string, requestedPage = 1, stockSelected = ""): Promise<{ view?: WarehouseView; error?: string }> {
   await requireUser();
   const orgId = await getOrgId(org);
   if (!orgId) return { error: "Organización no disponible." };
@@ -28,15 +28,19 @@ export async function loadWarehouse(org: string, selected: string, search: strin
     return { view: { kind, q, page, total: count ?? 0, rows: (data ?? []) as WarehouseSupplier[] } };
   }
   if (kind === "activos") {
-    let query = db.from("assets").select("id, kind, name, brand, model, year, plate, serial, identifier", { count: "exact" })
+    let query = db.from("assets").select("id, kind, name, unit_number, brand, model, year, plate, serial, identifier", { count: "exact" })
       .eq("organization_id", orgId).order("kind").order("name").order("id").range(...pageRange(page));
-    if (q) query = query.or(`name.ilike.%${q}%,brand.ilike.%${q}%,model.ilike.%${q}%,plate.ilike.%${q}%,serial.ilike.%${q}%,identifier.ilike.%${q}%`);
+    if (q) query = query.or(`name.ilike.%${q}%,unit_number.ilike.%${q}%,brand.ilike.%${q}%,model.ilike.%${q}%,plate.ilike.%${q}%,serial.ilike.%${q}%,identifier.ilike.%${q}%`);
     const { data, count, error } = await query;
     if (error) return { error: message(error) };
     return { view: { kind, q, page, total: count ?? 0, rows: (data ?? []) as WarehouseAsset[] } };
   }
-  let query = db.from("items").select("id, sku, name, line, category_id, part_numbers, margin_percent, is_active", { count: "exact" })
+  // Con filtro de existencias se lee la vista que trae las unidades de cada item; sin filtro, la tabla de siempre.
+  const stockMode = stockFilter(stockSelected);
+  let query = db.from(stockMode ? "items_with_stock" : "items").select("id, sku, name, line, category_id, part_numbers, margin_percent, is_active", { count: "exact" })
     .eq("organization_id", orgId).order("name").order("id").range(...pageRange(page));
+  if (stockMode === "con") query = query.gt("on_hand", 0);
+  else if (stockMode === "sin") query = query.lte("on_hand", 0);
   if (q) query = query.or(`name.ilike.%${q}%,tdr_name.ilike.%${q}%,internal_code.ilike.%${q}%,barcode.ilike.%${q}%,sku.ilike.%${q}%,part_numbers.cs.{${q}}`);
   const [items, categories] = await Promise.all([query, db.from("item_categories").select("id, name").eq("organization_id", orgId)]);
   if (items.error) return { error: message(items.error) };
@@ -63,5 +67,5 @@ export async function loadWarehouse(org: string, selected: string, search: strin
     part_numbers: row.part_numbers, margin_percent: Number(row.margin_percent), is_active: row.is_active,
     costCents: best.get(row.id) ?? null, stock: onHand.get(row.id) ?? 0,
   }));
-  return { view: { kind, q, page, total: items.count ?? 0, rows: result } };
+  return { view: { kind, q, page, total: items.count ?? 0, rows: result, ...(stockMode ? { stock: stockMode } : {}) } };
 }

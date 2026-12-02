@@ -17,6 +17,7 @@ export type AssetData = {
   id: string;
   kind: AssetKind;
   name: string;
+  unit_number: string | null;
   brand: string | null;
   model: string | null;
   year: number | null;
@@ -64,7 +65,7 @@ export function AssetForm({
       <FormError error={state?.error} />
 
       <PageSection index="01" label="Identificación" className="p-0">
-        <CellGrid className="border-0 md:grid-cols-3">
+        <CellGrid className="border-0 md:grid-cols-2 xl:grid-cols-4">
           <FormField name="kind" label="Tipo" error={errors.kind}>
             {(a11y) => (
               <NativeSelect {...a11y} className="w-full" required defaultValue={asset?.kind ?? ""}>
@@ -79,6 +80,9 @@ export function AssetForm({
           </FormField>
           <FormField name="name" label="Nombre" error={errors.name}>
             {(a11y) => <Input {...a11y} required autoFocus defaultValue={asset?.name} />}
+          </FormField>
+          <FormField name="unit_number" label="N.º de unidad (opcional)" error={errors.unit_number}>
+            {(a11y) => <Input {...a11y} maxLength={100} className="font-mono" defaultValue={asset?.unit_number ?? ""} />}
           </FormField>
           <FormField name="plate" label="Placa o código (opcional)">
             {(a11y) => <Input {...a11y} className="font-mono uppercase" defaultValue={asset?.plate ?? ""} />}

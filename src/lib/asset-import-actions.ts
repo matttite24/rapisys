@@ -22,8 +22,8 @@ export async function importAssets(org: string, rows: AssetImportRow[]): Promise
   // El servidor vuelve a validar con las mismas reglas del archivo (no confía en lo que manda el navegador).
   const str = (v: unknown) => String(v ?? "");
   const checked = buildAssetRows(
-    rows.map((r) => ({ kind: str(r.kind), name: str(r.name), brand: str(r.brand), model: str(r.model), year: str(r.year), plate: str(r.plate), serial: str(r.serial), engine: str(r.engine), identifier: str(r.identifier), other: str(r.other) })),
-    new Set(["kind", "name", "brand", "model", "year", "plate", "serial", "engine", "identifier", "other"]),
+    rows.map((r) => ({ kind: str(r.kind), name: str(r.name), unit_number: str(r.unit_number), brand: str(r.brand), model: str(r.model), year: str(r.year), plate: str(r.plate), serial: str(r.serial), engine: str(r.engine), identifier: str(r.identifier), other: str(r.other) })),
+    new Set(["kind", "name", "unit_number", "brand", "model", "year", "plate", "serial", "engine", "identifier", "other"]),
   );
   // El tipo llega ya normalizado (light_vehicle…): se acepta tal cual o por su nombre.
   const rowErrors: Record<number, string> = {};
@@ -34,6 +34,7 @@ export async function importAssets(org: string, rows: AssetImportRow[]): Promise
     organization_id: orgId,
     kind: r.kind as keyof typeof ASSET_KIND_LABEL,
     name: r.name,
+    unit_number: r.unit_number || null,
     brand: r.brand.slice(0, 100) || null,
     model: r.model.slice(0, 100) || null,
     year: r.year ? Number(r.year) : null,

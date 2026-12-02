@@ -32,7 +32,7 @@ export async function saveAsset(
   if (year !== null && (!Number.isInteger(year) || year < 1950 || year > 2100)) {
     fields.year = "Escribe un año entre 1950 y 2100.";
   }
-  for (const key of ["serial", "engine", "identifier"]) {
+  for (const key of ["unit_number", "serial", "engine", "identifier"]) {
     if (text(formData, key).length > 100) fields[key] = "Máximo 100 caracteres.";
   }
   if (text(formData, "other").length > 200) fields.other = "Máximo 200 caracteres.";
@@ -44,6 +44,7 @@ export async function saveAsset(
   const values = {
     kind: kind as AssetKind,
     name,
+    unit_number: text(formData, "unit_number") || null,
     brand: text(formData, "brand") || null,
     model: text(formData, "model") || null,
     year,

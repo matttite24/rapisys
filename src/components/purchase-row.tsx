@@ -9,7 +9,8 @@ import { NumericInput } from "@/components/numeric-input";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
-import { formatCents } from "@/lib/money";
+import { formatCents, vatOf } from "@/lib/money";
+import { cn } from "@/lib/utils";
 import { type ItemOption } from "@/lib/purchase-actions";
 import { IVA_OPTIONS, ROW_GRID, Row, rowSubtotal } from "@/components/purchase-form-model";
 import { ItemPicker } from "@/components/purchase-pickers";
@@ -22,6 +23,7 @@ export function PurchaseRow({
   onPatch,
   onPick,
   onRemove,
+  error,
 }: {
   n: number;
   row: Row;
@@ -30,13 +32,22 @@ export function PurchaseRow({
   onPatch: (change: Partial<Row>) => void;
   onPick: (item: ItemOption) => void;
   onRemove: () => void;
+  // Qué le falta a esta línea (se marca la fila y se dice aquí, no solo en la banda de arriba).
+  error?: string;
 }) {
   const hint = "caps text-muted-foreground lg:hidden";
   const [searching, setSearching] = useState(false);
   const [confirmChange, setConfirmChange] = useState(false);
   const subtotal = rowSubtotal(row);
   return (
-    <li data-row-key={row.key} className="relative px-4 py-3 lg:py-1.5">
+    <li
+      data-row-key={row.key}
+      className={cn(
+        "relative px-4 py-3 lg:py-1.5",
+        row.freight && "bg-accent/40",
+        error && "bg-destructive/5 shadow-[inset_3px_0_0_var(--destructive)]",
+      )}
+    >
       <div className={ROW_GRID}>
         <span className="num text-muted-foreground max-lg:hidden">{n}</span>
         {row.item && !row.freight ? (
@@ -158,6 +169,16 @@ export function PurchaseRow({
             {subtotal === null ? "—" : formatCents(subtotal)}
           </span>
         </label>
+        <label className="flex min-w-0 flex-col gap-1 sm:max-lg:hidden">
+          <span className={hint}>Total c/IVA</span>
+          <span
+            className="num flex h-9 items-center justify-end px-2 font-mono text-sm text-muted-foreground lg:h-8"
+            aria-label={`Total con IVA de la línea ${n}`}
+            aria-readonly="true"
+          >
+            {subtotal === null ? "—" : formatCents(subtotal + vatOf(subtotal, Number(row.vat) || 0))}
+          </span>
+        </label>
         <div className="flex min-w-0 items-center gap-2 max-sm:col-span-2 max-lg:border-t max-lg:border-border max-lg:pt-2 sm:max-lg:col-span-2 sm:max-lg:justify-end sm:max-lg:border-t-0 sm:max-lg:pt-0">
           {row.freight ? (
             <span className="text-sm text-muted-foreground" title="Su valor se reparte en el costo de los productos">Transporte</span>
@@ -223,6 +244,7 @@ export function PurchaseRow({
           </DialogFooter>
         </DialogContent>
       </Dialog>
+      {error && <p role="alert" className="pb-1 pl-8 text-xs text-destructive max-lg:pl-0">{error}</p>}
       {row.xml && row.item && (
         <p className="truncate pb-1 pl-8 font-mono text-2xs text-muted-foreground max-lg:pl-0" title={row.xml.description}>
           XML: {[row.xml.code, row.xml.description].filter(Boolean).join(" · ")}

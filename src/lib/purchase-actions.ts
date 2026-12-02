@@ -457,3 +457,28 @@ export async function createListFromPurchase(org: string, contractId: string, pu
   refresh(org, contractId);
   return { listId: data as string };
 }
+
+// Corrige el número, la fecha y las notas de una factura ya completa.
+export async function updatePurchaseInfo(
+  org: string,
+  contractId: string,
+  purchaseId: string,
+  input: { number: string; date: string; notes: string },
+): Promise<PurchaseResult> {
+  await requireUser();
+  const number = input.number.trim();
+  if (!number) return { error: "Escribe el número de la factura." };
+  if (number.length > 60) return { error: "El número de la factura admite máximo 60 caracteres." };
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(input.date)) return { error: "Elige la fecha de la factura." };
+  if (input.notes.length > 500) return { error: "Las notas admiten máximo 500 caracteres." };
+  const supabase = await createClient();
+  const { error } = await supabase.rpc("purchase_update_info", {
+    p_purchase_id: purchaseId,
+    p_number: number,
+    p_date: input.date,
+    p_notes: input.notes,
+  });
+  if (error) return { error: friendly(error) };
+  refresh(org, contractId);
+  return { id: purchaseId };
+}

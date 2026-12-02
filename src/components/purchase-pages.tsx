@@ -7,10 +7,11 @@ import { connection } from "next/server";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { PageSection } from "@/components/page-section";
-import { PageFigures } from "@/components/page-shortcuts";
+import { PageFigures, PageFooterActions } from "@/components/page-shortcuts";
 import { AttachFiles } from "@/components/attach-files";
 import { DeletePurchase } from "@/components/purchase-actions-ui";
 import { PurchaseFreight } from "@/components/purchase-freight";
+import { EditPurchaseInfo } from "@/components/purchase-info-edit";
 import { NewPurchaseForm, PurchaseForm } from "@/components/purchase-form";
 import type { DraftData } from "@/components/purchase-form-model";
 import { XmlInfoList } from "@/components/xml-info";
@@ -20,7 +21,8 @@ import { PurchasePayments } from "@/components/purchase-payments";
 import { PurchaseTabs } from "@/components/purchase-tabs";
 import { paymentState, type AdvanceOption, type BankOption, type Movement } from "@/lib/payments";
 import { buttonVariants } from "@/components/ui/button";
-import { ArrowLeft01Icon, Upload01Icon } from "@hugeicons/core-free-icons";
+import { ArrowLeft01Icon, ArrowRight01Icon, Upload01Icon } from "@hugeicons/core-free-icons";
+import { HugeiconsIcon } from "@hugeicons/react";
 import { HeaderAction } from "@/components/header-action";
 import { getContract } from "@/lib/contract-data";
 import { formatIso, todayEcuador } from "@/lib/dates";
@@ -218,7 +220,9 @@ export function PurchaseNewPage({ params }: { params: IdParams }) {
 
 // Detalle de una factura completa: sus líneas y la recepción de cada una. Asignarla a líneas del proceso se hace
 // desde Abastecimiento, no aquí.
-const DETAIL_GRID = "grid grid-cols-2 items-center gap-1.5 lg:grid-cols-[1.5rem_8rem_minmax(14rem,1fr)_3.5rem_5.5rem_3rem_6rem_15rem]";
+const DETAIL_GRID = "grid grid-cols-2 items-center gap-1.5 lg:grid-cols-[1.5rem_8rem_minmax(14rem,1fr)_3.5rem_5.5rem_3rem_6rem_6rem_15rem]";
+// Con transporte repartido, una columna más: el costo real por unidad (con IVA y transporte).
+const DETAIL_GRID_REAL = "grid grid-cols-2 items-center gap-1.5 lg:grid-cols-[1.5rem_8rem_minmax(14rem,1fr)_3.5rem_5.5rem_3rem_6rem_6rem_6.5rem_15rem]";
 
 async function Detail({ params }: { params: PurchaseParams }) {
   await connection();
@@ -240,7 +244,7 @@ async function Detail({ params }: { params: PurchaseParams }) {
   const [linesRes, supRes, filesRes] = await Promise.all([
     supabase
       .from("purchase_lines")
-      .select("id, item_id, quantity, unit_cost_cents, line_total_cents, vat_rate, received_qty, xml_code, xml_description, new_part_number, is_freight")
+      .select("id, item_id, quantity, unit_cost_cents, line_total_cents, vat_rate, received_qty, xml_code, xml_description, new_part_number, is_freight, unit_freight_cents")
       .eq("purchase_id", purchaseId)
       .order("position")
       .order("id"),
@@ -259,12 +263,30 @@ async function Detail({ params }: { params: PurchaseParams }) {
     xml_description: string | null;
     new_part_number: string | null;
     is_freight: boolean;
+    unit_freight_cents: number;
   }[];
 
   const itemIds = [...new Set(lines.flatMap((l) => (l.item_id ? [l.item_id] : [])))];
-  const { data: itemRows } = itemIds.length
-    ? await supabase.from("items").select("id, name, sku, part_numbers").in("id", itemIds)
-    : { data: [] };
+  const productIds = lines.filter((l) => !l.is_freight).map((l) => l.id);
+  // Dónde quedó lo que trae cada línea: asignado a líneas del proceso, por llegar sin reservar y libre en la bodega.
+  const [{ data: itemRows }, { data: sourceRows }, { data: lotRows }] = await Promise.all([
+    itemIds.length ? supabase.from("items").select("id, name, sku, part_numbers").in("id", itemIds) : { data: [] },
+    productIds.length ? supabase.from("supply_sources").select("purchase_line_id, kind, quantity").in("purchase_line_id", productIds).limit(5000) : { data: [] },
+    productIds.length ? supabase.from("stock_lots").select("purchase_line_id, remaining_qty").in("purchase_line_id", productIds).gt("remaining_qty", 0).limit(5000) : { data: [] },
+  ]);
+  const placed = new Map<string, { assigned: number; reserved: number; inStock: number }>();
+  const slot = (id: string) => placed.get(id) ?? { assigned: 0, reserved: 0, inStock: 0 };
+  for (const r of (sourceRows ?? []) as { purchase_line_id: string; kind: string; quantity: number }[]) {
+    const t = slot(r.purchase_line_id);
+    t.assigned += Number(r.quantity);
+    if (r.kind === "compra") t.reserved += Number(r.quantity);
+    placed.set(r.purchase_line_id, t);
+  }
+  for (const r of (lotRows ?? []) as { purchase_line_id: string; remaining_qty: number }[]) {
+    const t = slot(r.purchase_line_id);
+    t.inStock += Number(r.remaining_qty);
+    placed.set(r.purchase_line_id, t);
+  }
   const itemById = new Map(
     ((itemRows ?? []) as { id: string; name: string; sku: string | null; part_numbers: string[] }[]).map((i) => [i.id, i]),
   );
@@ -279,7 +301,11 @@ async function Detail({ params }: { params: PurchaseParams }) {
     const item = l.item_id ? itemById.get(l.item_id) : undefined;
     // Código tal como vino en la factura; si no hay, el del producto.
     const code = l.new_part_number || l.xml_code || item?.part_numbers?.[0] || item?.sku || "";
-    return { l, a, item, code };
+    // Costo real por unidad: precio con IVA más el transporte que le tocó (ya trae su IVA).
+    const real = Math.round(Number(l.unit_cost_cents) * (1 + Number(l.vat_rate) / 100) + Number(l.unit_freight_cents));
+    const t = slot(l.id);
+    const free = Math.max(0, Number(l.quantity) - Number(l.received_qty) - t.reserved) + t.inStock;
+    return { l, a, item, code, real, assigned: t.assigned, free };
   });
   const subtotal = rows.reduce((s, r) => s + r.a.subtotal, 0);
   const vat = rows.reduce((s, r) => s + r.a.vat, 0);
@@ -345,11 +371,32 @@ async function Detail({ params }: { params: PurchaseParams }) {
     reference: m.reference, notes: m.notes,
   }));
 
+  // Lo que se paga por la compra (factura + transporte aparte) y cómo va: estado de pago, lo que falta y la recepción.
+  const payable = subtotal + vat + freightExtra;
+  const pay = paymentState(payable, movements.map((m) => ({ kind: m.kind, amount_cents: m.amount_cents, due_on: m.due_on })), todayEcuador());
+  const totalUnits = productLines.reduce((s, l) => s + Number(l.quantity), 0);
+  const receivedUnits = productLines.reduce((s, l) => s + Number(l.received_qty), 0);
+  const receptionDone = totalUnits > 0 && receivedUnits >= totalUnits;
+  const grid = freightTotal > 0 ? DETAIL_GRID_REAL : DETAIL_GRID;
+  // Acción de la recepción, junto a la tabla: recibir lo pendiente o, en un proceso a crédito con todo recibido, crear la lista y abastecer.
+  const tableAction =
+    canAct && pendingUnits > 0 ? (
+      <ReceiveAll org={org} contractId={id} purchaseId={purchaseId} />
+    ) : canAct && found.c.kind === "credit" && productLines.length > 0 ? (
+      <CreateListFromPurchase org={org} contractId={id} purchaseId={purchaseId} listId={p.list_id} />
+    ) : undefined;
+
   return (
     <>
       <ReceiveShortcuts canReceive={canAct && pendingUnits > 0} />
-      {/* La cantidad de líneas va en la barra inferior. */}
-      <PageFigures figures={[{ label: productLines.length === 1 ? "Línea" : "Líneas", value: String(productLines.length) }]} />
+      {/* Barra inferior: líneas, total y lo que falta por pagar, siempre a la vista aunque la tabla sea larga. */}
+      <PageFigures
+        figures={[
+          { label: productLines.length === 1 ? "Línea" : "Líneas", value: String(productLines.length) },
+          { label: "Total", value: formatCents(payable) },
+          { label: "Por pagar", value: formatCents(pay.owedCents), ...(pay.owedCents > 0 ? { tone: "warn" as const } : {}) },
+        ]}
+      />
       <PageSection
         label={`Factura ${p.number}`}
         meta={<AttachFiles org={org} contractId={id} source="purchase" sourceId={purchaseId} label={`Factura ${p.number}`} count={filesRes.count ?? 0} variant="ghost" />}
@@ -357,6 +404,9 @@ async function Detail({ params }: { params: PurchaseParams }) {
       >
         {/* Volver a la lista, en el encabezado de la página. */}
         <HeaderAction icon={ArrowLeft01Icon} label="Volver" href={`/${org}/contratos/${id}/compras`} secondary />
+        {canAct && (
+          <EditPurchaseInfo org={org} contractId={id} purchaseId={purchaseId} number={p.number} date={p.purchased_on} notes={p.notes ?? ""} />
+        )}
         {/* Una sola fila: comprador (el de la factura electrónica; sin XML, la organización), proveedor y fecha. */}
         <div className="px-4 py-3">
           <div className="grid min-w-0 grid-cols-2 gap-x-8 gap-y-3 sm:flex sm:flex-wrap">
@@ -377,6 +427,33 @@ async function Detail({ params }: { params: PurchaseParams }) {
             <Info label="Fecha" value={<span className="num">{formatIso(p.purchased_on)}</span>} />
           </div>
         </div>
+        {/* El estado de la factura de un vistazo: pago, lo que falta, recepción y total. */}
+        <dl className="grid grid-cols-2 gap-px border-t bg-border sm:grid-cols-4 [&>div]:bg-background [&>div]:px-4 [&>div]:py-3">
+          <div className="flex min-w-0 flex-col gap-1">
+            <dt className="caps text-muted-foreground">Pago</dt>
+            <dd className="flex flex-wrap items-center gap-x-2 gap-y-1">
+              <Link href={`/${org}/contratos/${id}/compras/${purchaseId}?vista=pagos`} className="inline-flex">
+                <Badge variant={pay.variant}>{pay.label}</Badge>
+              </Link>
+              {pay.dueOn && <span className="text-xs text-muted-foreground">vence {formatIso(pay.dueOn)}</span>}
+            </dd>
+          </div>
+          <div className="flex min-w-0 flex-col gap-1">
+            <dt className="caps text-muted-foreground">Por pagar</dt>
+            <dd className={cn("num font-mono text-base", pay.owedCents > 0 && "font-semibold")}>{formatCents(pay.owedCents)}</dd>
+          </div>
+          <div className="flex min-w-0 flex-col gap-1">
+            <dt className="caps text-muted-foreground">Recepción</dt>
+            <dd className="flex items-center gap-2">
+              <span className="num font-mono text-base">{receivedUnits} de {totalUnits}</span>
+              <span className="text-xs text-muted-foreground">{receptionDone ? "✓ completa" : "unidades"}</span>
+            </dd>
+          </div>
+          <div className="flex min-w-0 flex-col gap-1">
+            <dt className="caps text-muted-foreground">{freightExtra > 0 ? "Total a pagar" : "Total con IVA"}</dt>
+            <dd className="num font-mono text-base font-semibold">{formatCents(payable)}</dd>
+          </div>
+        </dl>
         <PurchaseFreight
           key={`${p.freight_cents}:${p.freight_vat_rate}`}
           org={org}
@@ -390,18 +467,20 @@ async function Detail({ params }: { params: PurchaseParams }) {
 
       <PurchaseTabs
         paymentsCount={movements.length}
-        // En la fila de pestañas: recibir lo pendiente o, en un proceso a crédito con todo recibido, crear la lista y abastecer.
-        actions={
-          canAct && pendingUnits > 0 ? (
-            <ReceiveAll org={org} contractId={id} purchaseId={purchaseId} />
-          ) : canAct && found.c.kind === "credit" && productLines.length > 0 ? (
-            <CreateListFromPurchase org={org} contractId={id} purchaseId={purchaseId} listId={p.list_id} />
-          ) : undefined
-        }
         invoice={
         <>
       <PageSection className="p-0">
-        <div className={`${DETAIL_GRID} border-b bg-surface-strong/60 px-4 py-2 caps font-medium text-muted-foreground max-lg:hidden`}>
+        {/* La recepción y su acción, pegadas a la tabla. */}
+        {(totalUnits > 0 || tableAction) && (
+          <div className="flex flex-wrap items-center justify-between gap-3 border-b px-4 py-2">
+            <p className="text-sm text-muted-foreground">
+              Recepción: <span className="num font-medium text-foreground">{receivedUnits} de {totalUnits}</span> unidades
+              {pendingUnits > 0 && <> · faltan <span className="num font-medium text-foreground">{pendingUnits}</span></>}
+            </p>
+            {tableAction && <div className="flex items-center">{tableAction}</div>}
+          </div>
+        )}
+        <div className={`${grid} border-b bg-surface-strong/60 px-4 py-2 caps font-medium text-muted-foreground max-lg:hidden`}>
           <span>N.º</span>
           <span>Código</span>
           <span>Producto</span>
@@ -409,33 +488,50 @@ async function Detail({ params }: { params: PurchaseParams }) {
           <span className="text-right">Costo s/IVA</span>
           <span className="text-right">IVA %</span>
           <span className="text-right">Subtotal</span>
+          <span className="text-right">Total c/IVA</span>
+          {freightTotal > 0 && <span className="text-right" title="Precio con IVA más el transporte repartido, por unidad">Costo real/u</span>}
           <span className="text-right">Recepción</span>
         </div>
         <ul className="divide-y">
-          {rows.map(({ l, a, item, code }, i) => {
+          {rows.map(({ l, a, item, code, real, assigned, free }, i) => {
             const pending = l.is_freight ? 0 : Number(l.quantity) - Number(l.received_qty);
             return (
               <li key={l.id} className="px-4 py-1">
-                <div className={DETAIL_GRID}>
+                <div className={grid}>
                   <span className="num text-muted-foreground max-lg:hidden">{i + 1}</span>
                   <span className="truncate font-mono text-xs text-muted-foreground max-lg:col-span-2" title={code}>
                     <span className="lg:hidden">Código: </span>{code || "—"}
                   </span>
-                  <span className="min-w-0 truncate max-lg:col-span-2" title={item?.name}>
-                    <span className="lg:hidden caps text-muted-foreground">Producto: </span>
-                    {l.is_freight ? (
-                      <>
-                        {l.xml_description || "Transporte / logística"}
-                        <Badge variant="secondary" className="ml-2">Transporte</Badge>
-                      </>
-                    ) : (
-                      (item?.name ?? "Producto eliminado")
+                  <div className="min-w-0 max-lg:col-span-2">
+                    <span className="block truncate" title={item?.name}>
+                      <span className="lg:hidden caps text-muted-foreground">Producto: </span>
+                      {l.is_freight ? (
+                        <>
+                          {l.xml_description || "Transporte / logística"}
+                          <Badge variant="secondary" className="ml-2">Transporte</Badge>
+                        </>
+                      ) : (
+                        (item?.name ?? "Producto eliminado")
+                      )}
+                    </span>
+                    {/* Dónde quedó: asignado a líneas del proceso y libre (por llegar sin reservar o ya en la bodega). */}
+                    {!l.is_freight && (
+                      <span className="block text-xs text-muted-foreground">
+                        Asignadas <span className="num">{assigned}</span> · Libres <span className="num">{free}</span>
+                      </span>
                     )}
-                  </span>
+                  </div>
                   <span className="num text-right"><span className={hint}>Cant. </span>{Number(l.quantity)}</span>
                   <span className="num text-right"><span className={hint}>P. unit. </span>{formatCents(Number(l.unit_cost_cents))}</span>
                   <span className="num text-right"><span className={hint}>IVA </span>{Number(l.vat_rate)}%</span>
                   <span className="num text-right"><span className={hint}>Subtotal </span>{formatCents(a.subtotal)}</span>
+                  <span className="num text-right"><span className={hint}>Total c/IVA </span>{formatCents(a.total)}</span>
+                  {freightTotal > 0 && (
+                    <span className="num text-right font-medium" title="Precio con IVA más el transporte repartido, por unidad">
+                      <span className={hint}>Costo real/u </span>
+                      {l.is_freight ? "—" : formatCents(real)}
+                    </span>
+                  )}
                   <div className="flex items-center justify-end gap-2 max-lg:col-span-2">
                     <span className={cn("num whitespace-nowrap", pending === 0 ? "text-foreground" : "text-muted-foreground")}>
                       {l.is_freight ? "En el costo" : (
@@ -463,9 +559,12 @@ async function Detail({ params }: { params: PurchaseParams }) {
         <div className="grid items-start gap-4 border-t p-4 lg:grid-cols-[1fr_auto]">
           <div className="flex min-w-0 flex-col gap-4">
             {xml && <XmlInfoList info={xml} subtotalCents={subtotal} totalCents={subtotal + vat} />}
-            <div className="flex flex-wrap items-center gap-2">
-              {canAct && !received && <DeletePurchase org={org} contractId={id} purchaseId={purchaseId} invoice={p.number} />}
-            </div>
+            {/* Eliminar va en la barra inferior, lejos de las acciones del día a día. */}
+            {canAct && !received && (
+              <PageFooterActions>
+                <DeletePurchase org={org} contractId={id} purchaseId={purchaseId} invoice={p.number} />
+              </PageFooterActions>
+            )}
           </div>
           <dl className="grid w-full min-w-64 grid-cols-[1fr_auto] gap-x-8 gap-y-1 font-mono text-sm lg:w-auto">
             <dt className="text-muted-foreground">Subtotal</dt>
@@ -492,11 +591,15 @@ async function Detail({ params }: { params: PurchaseParams }) {
           </dl>
         </div>
       </PageSection>
-      {/* Las notas van al final de la factura. */}
+      {/* Las notas van al final, plegadas: arriba ocupan mucho alto. */}
       {p.notes && (
-        <PageSection label="Notas" className="p-0">
-          <p className="whitespace-pre-wrap break-words px-4 py-3 text-sm">{p.notes}</p>
-        </PageSection>
+        <details className="group border-b">
+          <summary className="flex h-11 cursor-pointer list-none items-center gap-2 px-4 text-sm text-muted-foreground transition-colors hover:text-foreground [&::-webkit-details-marker]:hidden">
+            <HugeiconsIcon icon={ArrowRight01Icon} className="size-4 transition-transform group-open:rotate-90" aria-hidden />
+            <span className="caps font-medium">Notas</span>
+          </summary>
+          <p className="whitespace-pre-wrap break-words px-4 pb-4 pl-10 text-sm">{p.notes}</p>
+        </details>
       )}
         </>
         }

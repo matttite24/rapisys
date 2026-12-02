@@ -1,6 +1,7 @@
 "use client";
 
 import { PageSection } from "@/components/page-section";
+import { Button } from "@/components/ui/button";
 import { Row, XmlReview } from "@/components/purchase-form-model";
 
 // Lo que hay que revisar tras cargar un XML: proveedor, productos sin emparejar y cuadre contra la factura.
@@ -8,8 +9,10 @@ export function XmlReviewBar({
   review,
   rows,
   onCreateSupplier,
+  onHide,
 }: {
   review: XmlReview;
+  onHide?: () => void;
   onCreateSupplier: () => void;
   rows: Row[];
 }) {
@@ -22,7 +25,17 @@ export function XmlReviewBar({
   const item = "flex items-baseline gap-2";
   const bad = "text-destructive";
   return (
-    <PageSection label={`Revisión del XML · ${review.fileName}`} className="p-0">
+    <PageSection
+      label={`Revisión del XML · ${review.fileName}`}
+      meta={
+        onHide && (
+          <Button type="button" variant="ghost" size="sm" onClick={onHide}>
+            Ocultar
+          </Button>
+        )
+      }
+      className="p-0"
+    >
       <ul className="grid gap-2 p-6 text-sm md:grid-cols-2">
         <li className={item}>
           <span className="font-mono text-xs text-muted-foreground">Proveedor</span>

@@ -6,7 +6,7 @@ import { loadWarehouse } from "@/lib/warehouse-data";
 import type { WarehouseView } from "@/lib/warehouse";
 vi.mock("@/lib/warehouse-data", () => ({ loadWarehouse: vi.fn() }));
 const items: WarehouseView = { kind: "items", q: "", page: 1, total: 1, rows: [{ id: "i", name: "Correa", sku: "SKU-A", line: null, category: null, part_numbers: ["377-9087"], margin_percent: 40, is_active: true, costCents: 100, stock: 2 }] };
-const assets: WarehouseView = { kind: "activos", q: "", page: 1, total: 1, rows: [{ id: "a", name: "Excavadora", kind: "machinery", brand: "CAT", model: "320", serial: "SERIE-1", identifier: "ID-1", plate: "P-1", year: 2020 }] };
+const assets: WarehouseView = { kind: "activos", q: "", page: 1, total: 1, rows: [{ id: "a", name: "Excavadora", unit_number: "U-1", kind: "machinery", brand: "CAT", model: "320", serial: "SERIE-1", identifier: "ID-1", plate: "P-1", year: 2020 }] };
 beforeEach(() => { vi.clearAllMocks(); window.history.replaceState(null, "", "/org/bodega"); });
 afterEach(() => { cleanup(); vi.useRealTimers(); });
 it("carga cada catálogo por separado y reutiliza ambos al volver", async () => {
@@ -27,7 +27,7 @@ it("filtra búsquedas del catálogo completo sin llamadas y no deduce Activos de
   expect(result.current.view.total).toBe(1);
   expect(loadWarehouse).not.toHaveBeenCalled();
   await act(async () => { await result.current.select("activos"); });
-  expect(loadWarehouse).toHaveBeenCalledWith("org", "activos", "Correa", 1);
+  expect(loadWarehouse).toHaveBeenCalledWith("org", "activos", "Correa", 1, "");
   expect(window.location.search).toBe("?q=Correa&vista=activos");
   expect(result.current.view.total).toBe(0);
 });
@@ -77,4 +77,19 @@ it("cambia a Proveedores sin salir de la pantalla, pone vista en la dirección y
   await act(async () => { await result.current.select("items"); });
   await act(async () => { await result.current.select("proveedores"); });
   expect(loadWarehouse).toHaveBeenCalledOnce();
+});
+
+it("filtra Items por existencias, lo escribe en la dirección y lo quita al cambiar de catálogo", async () => {
+  window.history.replaceState(null, "", "/org/bodega");
+  vi.mocked(loadWarehouse).mockResolvedValue({ view: { kind: "items", q: "", page: 1, total: 0, rows: [], stock: "con" } });
+  const initial: WarehouseView = { kind: "items", q: "", page: 1, total: 5, rows: [] };
+  const { result } = renderHook(() => useWarehouseView("org", initial));
+  await act(async () => { await result.current.select("items", 1, "", true, false, "con"); });
+  expect(loadWarehouse).toHaveBeenCalledWith("org", "items", "", 1, "con");
+  expect(window.location.search).toBe("?existencias=con");
+  expect(result.current.view.stock).toBe("con");
+  vi.mocked(loadWarehouse).mockResolvedValue({ view: { kind: "activos", q: "", page: 1, total: 0, rows: [] } });
+  await act(async () => { await result.current.select("activos"); });
+  expect(loadWarehouse).toHaveBeenLastCalledWith("org", "activos", "", 1, "");
+  expect(window.location.search).toBe("?vista=activos");
 });
