@@ -10,7 +10,6 @@ import { HugeiconsIcon } from "@hugeicons/react";
 import { PowerServiceIcon } from "@hugeicons/core-free-icons";
 
 type Props = {
-  mode: "login" | "signup";
   next?: string;
   action: (state: AuthState, formData: FormData) => Promise<AuthState>;
 };
@@ -61,10 +60,9 @@ export function AuthFrame({ children }: { children: React.ReactNode }) {
   );
 }
 
-export function AuthForm({ mode, action, next }: Props) {
+export function AuthForm({ action, next }: Props) {
   const [state, formAction, pending] = useActionState(action, undefined);
   const [googleState, googleAction, googlePending] = useActionState(loginWithGoogle, undefined);
-  const isLogin = mode === "login";
 
   return (
     <AuthFrame>
@@ -75,7 +73,7 @@ export function AuthForm({ mode, action, next }: Props) {
           </span>
           <div className="flex flex-col items-center gap-1 text-center">
             <p className="font-mono text-sm font-medium text-muted-foreground">Rapisys</p>
-            <h1 className="text-2xl font-semibold tracking-tight">{isLogin ? "Iniciar sesión" : "Crear cuenta"}</h1>
+            <h1 className="text-2xl font-semibold tracking-tight">Iniciar sesión</h1>
           </div>
         </div>
 
@@ -107,36 +105,21 @@ export function AuthForm({ mode, action, next }: Props) {
                 name="password"
                 type="password"
                 minLength={6}
-                autoComplete={isLogin ? "current-password" : "new-password"}
+                autoComplete="current-password"
                 required
                 className="h-11"
               />
-              {isLogin && (
-                <Link href="/recuperar" className="self-end text-sm text-muted-foreground underline-offset-4 hover:text-foreground hover:underline">
-                  ¿Olvidaste tu contraseña?
-                </Link>
-              )}
+              <Link href="/recuperar" className="self-end text-sm text-muted-foreground underline-offset-4 hover:text-foreground hover:underline">
+                ¿Olvidaste tu contraseña?
+              </Link>
             </Field>
             {state?.error && <FieldError>{state.error}</FieldError>}
             {state?.message && <p className="text-sm text-muted-foreground">{state.message}</p>}
           </FieldGroup>
           <Button type="submit" variant="brand" size="lg" disabled={pending} className="w-full">
-            {pending ? "Procesando…" : isLogin ? "Iniciar sesión" : "Registrarme"}
+            {pending ? "Procesando…" : "Iniciar sesión"}
           </Button>
         </form>
-
-        {/* Es un sistema interno: el inicio de sesión no ofrece registro. La página de registro sigue existiendo por dirección (primer usuario o invitación). */}
-        {!isLogin && (
-          <p className="text-center text-sm text-muted-foreground">
-            ¿Ya tienes cuenta?{" "}
-            <Link
-              href={`/login${next ? `?next=${encodeURIComponent(next)}` : ""}`}
-              className="font-medium text-foreground underline underline-offset-4"
-            >
-              Inicia sesión
-            </Link>
-          </p>
-        )}
       </div>
     </AuthFrame>
   );

@@ -14,8 +14,6 @@ function authMessage(error: { code?: string }) {
       return "Correo o contraseña incorrectos.";
     case "email_not_confirmed":
       return "Confirma tu correo antes de entrar: revisa tu bandeja de entrada.";
-    case "user_already_exists":
-      return "Ese correo ya tiene una cuenta. Inicia sesión.";
     case "weak_password":
       return "La contraseña es muy débil. Usa al menos 8 caracteres, con letras y números.";
     case "over_request_rate_limit":
@@ -34,31 +32,6 @@ export async function login(_: AuthState, formData: FormData): Promise<AuthState
   });
   if (error) return { error: authMessage(error) };
   redirect(safeNext(formData.get("next")));
-}
-
-export async function signup(_: AuthState, formData: FormData): Promise<AuthState> {
-  const next = safeNext(formData.get("next"));
-  // El enlace del correo vuelve a la dirección propia del sitio (NEXT_PUBLIC_SITE_URL), nunca a una que mande el
-  // navegador: en producción, sin esa variable, Supabase usa el "Site URL" configurado. En desarrollo sí se usa el origen.
-  const origin =
-    process.env.NEXT_PUBLIC_SITE_URL?.replace(/\/$/, "") ??
-    (process.env.NODE_ENV !== "production" ? (await headers()).get("origin") : null);
-
-  const supabase = await createClient();
-  const { data, error } = await supabase.auth.signUp({
-    email: String(formData.get("email") ?? ""),
-    password: String(formData.get("password") ?? ""),
-    // El enlace del correo vuelve a donde iba la persona (p. ej. su invitación).
-    options: origin
-      ? { emailRedirectTo: `${origin}/auth/callback?next=${encodeURIComponent(next)}` }
-      : undefined,
-  });
-  if (error) return { error: authMessage(error) };
-  // Con confirmación de email activa no hay sesión hasta confirmar.
-  if (!data.session) {
-    return { message: "Revisa tu correo para confirmar la cuenta." };
-  }
-  redirect(next);
 }
 
 // Entrar con Google: Supabase manda a Google y vuelve a /auth/callback, que cierra la sesión y lleva a `next`.

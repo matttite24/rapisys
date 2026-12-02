@@ -18,7 +18,7 @@ export default function AuthLayout({ children }: { children: React.ReactNode }) 
 
       {children}
 
-      <p className="caps absolute bottom-5 left-6 text-muted-foreground max-sm:hidden">Gestión de procesos de proceso</p>
+      <p className="caps absolute bottom-5 left-6 text-muted-foreground max-sm:hidden">Gestión de procesos</p>
     </main>
   );
 }

@@ -71,5 +71,5 @@ El transporte por unidad se guarda ya con IVA. Si se cambia el transporte de una
 1. ~~**Gastos del proceso sin cuenta bancaria**~~ — resuelto (migración `20261117180000`): un gasto no pagado en efectivo se asocia a una cuenta, aparece en sus movimientos como «Gasto» y se concilia.
 2. ~~**Cobros a clientes**~~ — resuelto (migración `20261117190000`): el cobro es **total** y se registra al pasar el proceso a «Cobrado» (monto sugerido = monto del proceso o, en crédito, lo entregado; fecha, forma de pago, cuenta de Bancos y comprobante). Entra a la cuenta como ingreso conciliable. Volver a «Por cobrar» deshace el cobro (no si ya está conciliado).
 3. ~~**N.º de unidad** sin aparecer en listas y entregas~~ — resuelto: aparece en la ficha de la lista del proceso, su formulario, el alta rápida de activos, la búsqueda y el documento de entrega.
-4. **Responsable de la cuenta:** viaja embebido en la consulta de cuentas; si falla, se vuelve a una consulta aparte.
+4. ~~**Responsable de la cuenta**~~ — resuelto: si la consulta embebida falla, se vuelve a una consulta aparte.
 5. **Móvil:** la barra de contexto no se ha visto en un teléfono.

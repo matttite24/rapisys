@@ -120,6 +120,16 @@ async function Movements({ params, searchParams }: Props) {
     supabase.from("bank_accounts").select("id, bank, account_number").order("bank").order("account_number").limit(200),
   ]);
   const canEdit = role === "admin" || role === "operator";
+  // Respaldo: si falla la consulta con el responsable embebido, se pide la cuenta sola y el nombre aparte.
+  if (accountRes.error && !isSchemaError(accountRes.error)) {
+    logDbError("bancos: cuenta con responsable", accountRes.error);
+    const plain = await supabase.from("bank_accounts").select("id, bank, account_type, account_number, initial_cents, manager_id").eq("id", id).maybeSingle();
+    if (!plain.error && plain.data) {
+      const m = plain.data.manager_id ? (await supabase.from("contract_managers").select("name").eq("id", plain.data.manager_id).maybeSingle()).data : null;
+      (accountRes as { data: unknown; error: unknown }).data = { ...plain.data, contract_managers: m ? { name: m.name } : null };
+      (accountRes as { error: unknown }).error = null;
+    }
+  }
   if (accountRes.error) {
     logDbError("bancos: cuenta", accountRes.error);
     return <p role="alert" className="p-6 text-sm text-destructive">{isSchemaError(accountRes.error) ? SCHEMA_MESSAGE : "No se pudo cargar la cuenta."}</p>;

@@ -28,7 +28,7 @@ export async function updateSession(request: NextRequest) {
   const user = data?.claims ?? null;
 
   const { pathname } = request.nextUrl;
-  const isAuthPage = pathname === "/login" || pathname === "/signup" || pathname === "/recuperar";
+  const isAuthPage = pathname === "/login" || pathname === "/recuperar";
   const isPublic = isAuthPage || pathname.startsWith("/auth/");
 
   if (!user && !isPublic) {

@@ -42,7 +42,28 @@ async function List({ params, searchParams }: { params: Params; searchParams: Se
     .order("account_number")
     .range(...pageRange(page));
   if (q) query = query.or(`bank.ilike.%${q}%,account_number.ilike.%${q}%`);
-  const { data, count, error } = await query;
+  let { data, count, error } = await query;
+  // Respaldo: si la consulta con el responsable embebido falla, se piden las cuentas solas y los nombres aparte.
+  if (error && !isSchemaError(error)) {
+    logDbError("bancos: listado con responsable", error);
+    let plain = supabase
+      .from("bank_accounts")
+      .select("id, bank, account_type, account_number, initial_cents, manager_id", { count: "exact" })
+      .eq("organization_id", orgId)
+      .order("bank")
+      .order("account_number")
+      .range(...pageRange(page));
+    if (q) plain = plain.or(`bank.ilike.%${q}%,account_number.ilike.%${q}%`);
+    const res = await plain;
+    if (!res.error) {
+      const ids = [...new Set(res.data.map((r) => r.manager_id).filter(Boolean))] as string[];
+      const names = ids.length ? (await supabase.from("contract_managers").select("id, name").in("id", ids)).data ?? [] : [];
+      const byId = new Map(names.map((n) => [n.id, n.name]));
+      data = res.data.map((r) => ({ ...r, contract_managers: r.manager_id ? { name: byId.get(r.manager_id) ?? "" } : null })) as unknown as typeof data;
+      count = res.count;
+      error = null;
+    }
+  }
   if (error) {
     logDbError("bancos: listado", error);
     return <p role="alert" className="p-6 text-sm text-destructive">{isSchemaError(error) ? SCHEMA_MESSAGE : "No se pudieron cargar las cuentas."}</p>;
