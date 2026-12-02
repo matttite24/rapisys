@@ -1,5 +1,5 @@
 // Rutas de primer nivel que una organización no puede usar como slug.
-const RESERVED = new Set(["login", "signup", "auth", "onboarding", "invitacion", "api"]);
+const RESERVED = new Set(["login", "signup", "recuperar", "restablecer", "auth", "onboarding", "invitacion", "api"]);
 
 export function slugify(name: string) {
   const base = name

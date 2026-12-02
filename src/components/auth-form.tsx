@@ -40,13 +40,10 @@ function GoogleMark() {
   );
 }
 
-export function AuthForm({ mode, action, next }: Props) {
-  const [state, formAction, pending] = useActionState(action, undefined);
-  const [googleState, googleAction, googlePending] = useActionState(loginWithGoogle, undefined);
-  const isLogin = mode === "login";
-
+// El marco de las pantallas de acceso: el formulario es la celda donde se cruzan las cuatro líneas que llegan a los bordes.
+export function AuthFrame({ children }: { children: React.ReactNode }) {
   return (
-    <div className="relative w-full max-w-sm bg-background">
+    <div className="relative w-full max-w-lg bg-background">
       {/* Los cuatro bordes se prolongan hasta el borde de la pantalla: el formulario es la celda donde se cruzan. */}
       <span aria-hidden className={`${LINE} -inset-y-[100svh] left-0 w-px`} />
       <span aria-hidden className={`${LINE} -inset-y-[100svh] right-0 w-px`} />
@@ -59,14 +56,26 @@ export function AuthForm({ mode, action, next }: Props) {
       <Cross className="-bottom-[5px] -left-[5px]" />
       <Cross className="-right-[5px] -bottom-[5px]" />
 
-      <div className="relative flex flex-col gap-8 px-8 py-10">
+      {children}
+    </div>
+  );
+}
+
+export function AuthForm({ mode, action, next }: Props) {
+  const [state, formAction, pending] = useActionState(action, undefined);
+  const [googleState, googleAction, googlePending] = useActionState(loginWithGoogle, undefined);
+  const isLogin = mode === "login";
+
+  return (
+    <AuthFrame>
+      <div className="relative flex flex-col gap-8 px-6 py-10 sm:gap-9 sm:px-14 sm:py-14">
         <div className="flex flex-col items-center gap-5">
           <span className="grid size-12 place-items-center bg-brand text-brand-foreground">
             <HugeiconsIcon icon={PowerServiceIcon} aria-hidden className="size-7" strokeWidth={2} />
           </span>
           <div className="flex flex-col items-center gap-1 text-center">
             <p className="font-mono text-sm font-medium text-muted-foreground">Rapisys</p>
-            <h1 className="text-2xl font-semibold tracking-tight">{isLogin ? "Entrar" : "Crear cuenta"}</h1>
+            <h1 className="text-2xl font-semibold tracking-tight">{isLogin ? "Iniciar sesión" : "Crear cuenta"}</h1>
           </div>
         </div>
 
@@ -89,7 +98,7 @@ export function AuthForm({ mode, action, next }: Props) {
           <FieldGroup>
             <Field>
               <FieldLabel htmlFor="email">Correo</FieldLabel>
-              <Input id="email" name="email" type="email" autoComplete="email" required />
+              <Input id="email" name="email" type="email" autoComplete="email" required className="h-11" />
             </Field>
             <Field>
               <FieldLabel htmlFor="password">Contraseña</FieldLabel>
@@ -100,26 +109,35 @@ export function AuthForm({ mode, action, next }: Props) {
                 minLength={6}
                 autoComplete={isLogin ? "current-password" : "new-password"}
                 required
+                className="h-11"
               />
+              {isLogin && (
+                <Link href="/recuperar" className="self-end text-sm text-muted-foreground underline-offset-4 hover:text-foreground hover:underline">
+                  ¿Olvidaste tu contraseña?
+                </Link>
+              )}
             </Field>
             {state?.error && <FieldError>{state.error}</FieldError>}
             {state?.message && <p className="text-sm text-muted-foreground">{state.message}</p>}
           </FieldGroup>
           <Button type="submit" variant="brand" size="lg" disabled={pending} className="w-full">
-            {pending ? "Procesando…" : isLogin ? "Entrar" : "Registrarme"}
+            {pending ? "Procesando…" : isLogin ? "Iniciar sesión" : "Registrarme"}
           </Button>
         </form>
 
-        <p className="text-center text-sm text-muted-foreground">
-          {isLogin ? "¿No tienes cuenta? " : "¿Ya tienes cuenta? "}
-          <Link
-            href={`${isLogin ? "/signup" : "/login"}${next ? `?next=${encodeURIComponent(next)}` : ""}`}
-            className="font-medium text-foreground underline underline-offset-4"
-          >
-            {isLogin ? "Regístrate" : "Inicia sesión"}
-          </Link>
-        </p>
+        {/* Es un sistema interno: el inicio de sesión no ofrece registro. La página de registro sigue existiendo por dirección (primer usuario o invitación). */}
+        {!isLogin && (
+          <p className="text-center text-sm text-muted-foreground">
+            ¿Ya tienes cuenta?{" "}
+            <Link
+              href={`/login${next ? `?next=${encodeURIComponent(next)}` : ""}`}
+              className="font-medium text-foreground underline underline-offset-4"
+            >
+              Inicia sesión
+            </Link>
+          </p>
+        )}
       </div>
-    </div>
+    </AuthFrame>
   );
 }

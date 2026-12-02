@@ -78,6 +78,37 @@ export async function loginWithGoogle(_: AuthState, formData: FormData): Promise
   redirect(data.url);
 }
 
+// Recuperar la contraseña: se envía un enlace al correo que lleva a «Restablecer». La respuesta es siempre la misma, exista o no
+// la cuenta, para no revelar qué correos están registrados.
+export async function requestPasswordReset(_: AuthState, formData: FormData): Promise<AuthState> {
+  const email = String(formData.get("email") ?? "").trim();
+  if (!email) return { error: "Escribe tu correo." };
+  const site =
+    process.env.NEXT_PUBLIC_SITE_URL?.replace(/\/$/, "") ??
+    (process.env.NODE_ENV !== "production" ? (await headers()).get("origin") : null);
+  const supabase = await createClient();
+  const { error } = await supabase.auth.resetPasswordForEmail(email, {
+    redirectTo: site ? `${site}/auth/callback?next=${encodeURIComponent("/restablecer")}` : undefined,
+  });
+  // Solo se avisa de un límite de envíos; cualquier otro caso se responde igual que un éxito.
+  if (error && (error.code === "over_request_rate_limit" || error.code === "over_email_send_rate_limit")) {
+    return { error: authMessage(error) };
+  }
+  return { message: "Si el correo tiene una cuenta, te enviamos un enlace para elegir una contraseña nueva. Revisa tu bandeja." };
+}
+
+// Elegir la contraseña nueva: se llega con la sesión que abrió el enlace del correo.
+export async function updatePassword(_: AuthState, formData: FormData): Promise<AuthState> {
+  const password = String(formData.get("password") ?? "");
+  const confirm = String(formData.get("confirm") ?? "");
+  if (password.length < 8) return { error: "Usa al menos 8 caracteres." };
+  if (password !== confirm) return { error: "Las contraseñas no coinciden." };
+  const supabase = await createClient();
+  const { error } = await supabase.auth.updateUser({ password });
+  if (error) return { error: authMessage(error) };
+  redirect("/");
+}
+
 export async function logout() {
   const supabase = await createClient();
   await supabase.auth.signOut();
