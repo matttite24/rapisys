@@ -9,9 +9,10 @@ import { cn } from "@/lib/utils";
 
 // Búsqueda de una pantalla de listado: va en el centro del encabezado, entre el título y las acciones. Sin encabezado donde
 // colgarla (fuera del shell) queda en su fila fija de siempre.
-export function SearchBar({ children, className }: { children: React.ReactNode; className?: string }) {
+export function SearchBar({ children, className, inline }: { children: React.ReactNode; className?: string; inline?: boolean }) {
   const slot = useContext(HeaderSearchSlotContext);
-  if (slot === undefined) {
+  // `inline`: la pantalla pide su fila de siempre, a todo el ancho, aunque haya encabezado.
+  if (inline || slot === undefined) {
     return <div className={cn("sticky top-0 z-20 flex h-12 shrink-0 items-stretch border-b bg-popover", className)}>{children}</div>;
   }
   return slot ? createPortal(<HeaderSearchContext.Provider value>{children}</HeaderSearchContext.Provider>, slot) : null;

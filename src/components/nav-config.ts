@@ -135,8 +135,8 @@ export function contractSubsection(path: string): string | undefined {
 
 export const CONTRACT_SECTIONS = [
   { slug: "", title: "Detalle", icon: File01Icon },
-  { slug: "items", title: "Listas", icon: LeftToRightListBulletIcon },
   { slug: "compras", title: "Compras", icon: ShoppingCart01Icon },
+  { slug: "items", title: "Listas", icon: LeftToRightListBulletIcon },
   { slug: "abastecimiento", title: "Abastecimiento", icon: PackageProcessIcon },
   { slug: "entregas", title: "Entregas", icon: DeliveryTruck01Icon },
   { slug: "pagos", title: "Pagos", icon: Wallet01Icon },

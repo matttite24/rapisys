@@ -9,6 +9,7 @@ import { SearchInput } from "@/components/search-input";
 import { SearchBar } from "@/components/url-search";
 import { Badge } from "@/components/ui/badge";
 import { buttonVariants } from "@/components/ui/button";
+import { ConsolidatedExport } from "@/components/consolidated-export";
 import { formatIso } from "@/lib/dates";
 
 export type DeliveryListRow = {
@@ -27,12 +28,13 @@ export function DeliveryList({ org, contractId: id, rows }: { org: string; contr
   });
   return (
     <PageSection className="p-0">
+      {rows.length > 0 && <ConsolidatedExport primary href={`/${org}/contratos/${id}/revision/consolidado/excel`} />}
       <PageFooterActions>
         <span className="whitespace-nowrap text-sm text-muted-foreground">
           <span className="num">{query.trim() ? `${deliveries.length} de ${rows.length}` : rows.length}</span> {rows.length === 1 ? "entrega" : "entregas"}
         </span>
       </PageFooterActions>
-      <SearchBar>
+      <SearchBar inline>
         <SearchInput label="Buscar entregas" placeholder="Buscar por entrega, estado, fecha, lista o quién recibe" value={query} onChange={setQuery} />
       </SearchBar>
       {rows.length === 0 ? (
