@@ -1,9 +1,10 @@
 "use client";
 
+import { HugeiconsIcon, type IconSvgElement } from "@hugeicons/react";
 import { TabCount } from "@/components/count-tabs";
 import { cn } from "@/lib/utils";
 
-export type FolderTab = { key: string; label: string; count: number };
+export type FolderTab = { key: string; label: string; count: number; icon?: IconSvgElement };
 
 // Pestañas tipo carpeta: sobre una franja gris, la activa sube al color del contenido y se une a él; las demás quedan
 // hundidas. Teclado: flechas, Inicio y Fin cambian de pestaña (solo la activa entra con Tab).
@@ -60,6 +61,7 @@ export function FolderTabs({
               on ? "z-10 bg-background font-semibold text-foreground" : "mb-px font-medium text-muted-foreground hover:bg-foreground/[0.09] hover:text-foreground",
             )}
           >
+            {t.icon && <HugeiconsIcon icon={t.icon} className="size-4 shrink-0" aria-hidden />}
             <span className="truncate">{t.label}</span>
             <TabCount n={t.count} active={on} />
           </button>

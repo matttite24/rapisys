@@ -1,11 +1,15 @@
 import { Suspense } from "react";
 import Link from "next/link";
 import { connection } from "next/server";
-import { notFound } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 import { PageLoading } from "@/components/page-loading";
 import { ConsolidatedExport } from "@/components/consolidated-export";
 import { BillingTable, type BillingLine, type BillingServerTotals } from "@/components/billing-table";
+import { Download01Icon } from "@hugeicons/core-free-icons";
+import { HeaderAction } from "@/components/header-action";
 import { PageSection } from "@/components/page-section";
+import { assetsForLines } from "@/lib/line-assets";
+import { Pager } from "@/components/pager";
 import { ProfitTabs, type ProfitTab } from "@/components/profit-tabs";
 import type { PageFigure } from "@/components/page-shortcuts";
 import { Badge } from "@/components/ui/badge";
@@ -68,25 +72,29 @@ const totalsOf = (l: ListSummary) => ({
 async function Profit({ params, searchParams }: { params: IdParams; searchParams: Search }) {
   await connection();
   const [{ org, id }, sp, supabase] = await Promise.all([params, searchParams, createClient()]);
+  // El resumen del proceso (y los totales de cobro) solo se muestran en Facturas y Gastos: en Consolidado, Lista de
+  // entregas y cada entrega no se piden, así esas pestañas no cargan cálculos de todo el proceso en cada cambio.
+  const wanted = first(sp.pestana);
+  const wantsSummary = !wanted || wanted === "facturas" || wanted === "gastos" || !/^[0-9a-f-]{36}$/i.test(wanted) && wanted !== "consolidado" && wanted !== "items";
   const [contract, summaryRes, navRes, deliveriesRes] = await Promise.all([
     getContract(org, id),
-    supabase.rpc("contract_profit_summary", { p_contract_id: id }),
+    wantsSummary ? supabase.rpc("contract_profit_summary", { p_contract_id: id }) : null,
     supabase.rpc("contract_nav_counts", { p_contract_id: id }),
     supabase.rpc("contract_profit_deliveries", { p_contract_id: id }),
   ]);
   if (!contract) notFound();
   const credit = contract.c.kind === "credit";
   // Proceso a crédito: el valor final del proceso es la suma del valor final de cada entrega revisada.
-  const billingRes = credit ? await supabase.rpc("contract_billing_totals", { p_contract_id: id }) : null;
-  if (summaryRes.error || !summaryRes.data) {
-    if (summaryRes.error) logDbError("revisión de rentabilidad", summaryRes.error);
+  const billingRes = wantsSummary && credit ? await supabase.rpc("contract_billing_totals", { p_contract_id: id }) : null;
+  if (wantsSummary && (!summaryRes || summaryRes.error || !summaryRes.data)) {
+    if (summaryRes?.error) logDbError("revisión de rentabilidad", summaryRes.error);
     return (
       <div role="alert" className="p-6 text-sm text-destructive">
-        {summaryRes.error && isSchemaError(summaryRes.error) ? SCHEMA_MESSAGE : "No se pudo calcular la rentabilidad. Actualiza la sección para reintentar."}
+        {summaryRes?.error && isSchemaError(summaryRes.error) ? SCHEMA_MESSAGE : "No se pudo calcular la rentabilidad. Actualiza la sección para reintentar."}
       </div>
     );
   }
-  const summary = summaryRes.data as Summary;
+  const summary: Summary = (summaryRes?.data as Summary | null | undefined) ?? { contract_cents: null, expenses_cents: 0, lists: [] };
   const nav = (navRes.data ?? {}) as { purchases?: number; expenses?: number };
   const base = `/${org}/contratos/${id}`;
   const billing = billingRes?.data as { cost_cents: number; final_cents: number; included: number; excluded: number; uncalculated: number } | null | undefined;
@@ -96,17 +104,19 @@ async function Profit({ params, searchParams }: { params: IdParams; searchParams
 
   // Una pestaña por entrega (en lugar de una por lista).
   const deliveries = ((deliveriesRes.data ?? []) as DeliverySummary[]).map((d) => ({ ...d, id: d.id, name: `Entrega ${d.number}` }));
-  const wanted = first(sp.pestana);
   const delivery = deliveries.find((d) => d.id === wanted);
-  const active = delivery ? delivery.id : wanted === "gastos" ? "gastos" : wanted === "consolidado" ? "consolidado" : "facturas";
+  const active = delivery ? delivery.id : wanted === "gastos" ? "gastos" : wanted === "consolidado" ? "consolidado" : wanted === "items" ? "items" : "facturas";
+  // Una entrega que ya no existe: vuelve a la primera pestaña (que sí lleva el resumen del proceso).
+  if (!wantsSummary && (active === "facturas" || active === "gastos")) redirect(`${base}/revision`);
   const page = readPage(sp);
 
   const tabs: ProfitTab[] = [
     { key: "facturas", label: "Facturas", count: Number(nav.purchases ?? 0) },
     { key: "gastos", label: "Gastos", count: Number(nav.expenses ?? 0) },
-    // Consolidado de todas las entregas, antes de cada una.
-    { key: "consolidado", label: "Consolidado", count: deliveries.length },
-    ...deliveries.map((d) => ({ key: d.id, label: d.name, count: Number(d.lines), list: true })),
+    // Lista de entregas (una fila por entrega), antes de cada una.
+    { key: "consolidado", label: "Lista de entregas", count: deliveries.length },
+    // Todas las líneas de todas las entregas en una sola lista, item por item.
+    { key: "items", label: "Consolidado", count: deliveries.reduce((a, d) => a + Number(d.lines), 0) },
   ];
 
   const figures: { label: string; value: string; note?: string; strong?: boolean; negative?: boolean }[] = [
@@ -166,6 +176,14 @@ async function Profit({ params, searchParams }: { params: IdParams; searchParams
       { label: "Utilidad generada", value: formatCents(final - cost), ...(final - cost < 0 ? { tone: "warn" as const } : {}) },
     ];
     note = undefined;
+  } else if (active === "items") {
+    const items = await itemRows(supabase, id, page);
+    panel = <ItemsPanel rows={items.rows} total={items.total} page={page} base={base} />;
+    barFigures = [
+      { label: items.total === 1 ? "Item" : "Items", value: String(items.total) },
+      { label: "Entregas", value: String(deliveries.length) },
+    ];
+    note = undefined;
   } else if (active === "gastos") {
     const expenses = await listExpenses(supabase, id);
     panel = <ExpensesPanel rows={expenses} base={base} />;
@@ -189,7 +207,8 @@ async function Profit({ params, searchParams }: { params: IdParams; searchParams
   return (
     <ProfitTabs
       tabs={tabs}
-      activeKey={active}
+      // Una entrega abierta desde la Lista de entregas deja marcada esa pestaña.
+      activeKey={delivery ? "consolidado" : active}
       figures={barFigures}
       note={note}
       // Con una entrega abierta se oculta el resumen del proceso: solo quedan las cifras de esa entrega, para no confundirlas.
@@ -221,6 +240,7 @@ async function deliveryLines(supabase: Supabase, deliveryId: string, page: numbe
     totals: Record<keyof BillingServerTotals, number>;
     lines: (Row & { margin_override: number | null; excluded: boolean })[];
   };
+  const assets = await assetsForLines(supabase, view.lines.map((r) => r.id));
   return {
     total: Number(view.total),
     totals: {
@@ -232,8 +252,64 @@ async function deliveryLines(supabase: Supabase, deliveryId: string, page: numbe
       referenceCents: r.reference_cents === null ? null : Number(r.reference_cents),
       costCents: Number(r.cost_cents), unknown: Number(r.unknown), sources: Number(r.sources),
       marginOverride: r.margin_override === null ? null : Number(r.margin_override), excluded: r.excluded,
+      assets: assets.get(r.id) ?? [],
     })),
   };
+}
+
+type ItemRow = { id: string; deliveryId: string; deliveryNumber: number; date: string; description: string; assets: string[]; costCents: number; hasCost: boolean };
+
+// Una página de la lista de items de todas las entregas: la base corta la página y calcula costo y activos solo de esas filas.
+async function itemRows(supabase: Supabase, contractId: string, page: number) {
+  const { data } = await supabase.rpc("contract_billing_items", { p_contract_id: contractId, p_offset: (page - 1) * LINES_PAGE, p_limit: LINES_PAGE });
+  const view = (data ?? { total: 0, items: [] }) as {
+    total: number;
+    items: { id: string; delivery_id: string; number: number; delivered_on: string; description: string; cost_cents: number; sources: number; assets: string[] }[];
+  };
+  const rows: ItemRow[] = view.items.map((r) => ({
+    id: r.id, deliveryId: r.delivery_id, deliveryNumber: Number(r.number), date: r.delivered_on, description: r.description,
+    assets: r.assets, costCents: Number(r.cost_cents), hasCost: Number(r.sources) > 0,
+  }));
+  return { rows, total: Number(view.total) };
+}
+
+function ItemsPanel({ rows, total, page, base }: { rows: ItemRow[]; total: number; page: number; base: string }) {
+  return (
+    <PageSection label="Consolidado de items" meta="Entregas vigentes, sin anuladas" className="p-0">
+      {total > 0 && <HeaderAction icon={Download01Icon} label="Exportar" title="Exportar el consolidado de items a Excel" secondary download href={`${base}/revision/items/excel`} />}
+      {rows.length === 0 ? (
+        <p className="p-6 text-sm text-muted-foreground">Todavía no hay items entregados.</p>
+      ) : (
+        <Table>
+          <TableHeader className="bg-surface-strong">
+            <TableRow className="hover:bg-transparent">
+              <TableHead>Fecha</TableHead>
+              <TableHead>Entrega</TableHead>
+              <TableHead>Item</TableHead>
+              <TableHead>Activo</TableHead>
+              <TableHead className="text-right">Costo</TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {rows.map((r) => (
+              <TableRow key={r.id} className="relative hover:bg-accent/40">
+                <TableCell className="num whitespace-nowrap">{formatIso(r.date)}</TableCell>
+                <TableCell>
+                  <Link href={`${base}/revision?pestana=${r.deliveryId}`} className="font-mono underline-offset-4 after:absolute after:inset-0 hover:underline" title="Revisar esta entrega">
+                    ENT-{String(r.deliveryNumber).padStart(3, "0")}
+                  </Link>
+                </TableCell>
+                <TableCell>{r.description}</TableCell>
+                <TableCell>{r.assets.length ? r.assets.join(", ") : <span className="text-muted-foreground">—</span>}</TableCell>
+                <TableCell className="num whitespace-nowrap text-right">{r.hasCost ? formatCents(r.costCents) : "—"}</TableCell>
+              </TableRow>
+            ))}
+          </TableBody>
+        </Table>
+      )}
+      <Pager basePath={`${base}/revision`} page={page} total={total} size={LINES_PAGE} params={{ pestana: "items" }} />
+    </PageSection>
+  );
 }
 
 type ConsolidatedRow = {
@@ -257,7 +333,7 @@ function ConsolidatedPanel({ rows, base }: { rows: ConsolidatedRow[]; base: stri
   const pending = rows.reduce((a, r) => a + r.uncalculated, 0);
   const strip = "flex min-w-0 flex-col gap-1";
   return (
-    <PageSection label="Consolidado de entregas" meta="Entregas vigentes, sin anuladas" className="p-0">
+    <PageSection label="Lista de entregas" meta="Entregas vigentes, sin anuladas" className="p-0">
       <ConsolidatedExport href={`${base}/revision/consolidado/excel`} />
       <dl className="grid grid-cols-2 gap-px border-b bg-border sm:grid-cols-4 [&>div]:bg-background [&>div]:p-4">
         <div className={strip}><dt className="caps text-muted-foreground" title="Lo realmente pagado, con IVA">Costo total</dt><dd className="num font-mono text-lg">{formatCents(cost)}</dd></div>

@@ -178,22 +178,25 @@ async function loadDelivery(params: DeliveryParams) {
       ]
     : [];
 
+  // Activos relacionados con los productos de cada línea (en una anulada ya no hay productos asignados).
+  const byLine = !voided && dl.length ? await assetsForLines(supabase, dl.map((l) => l.contract_item_id)) : new Map<string, string[]>();
   // Activo de la entrega: el de la lista; si la lista no tiene, los activos relacionados con los productos de sus líneas.
   let assetNames: string[] = [];
   if (asset?.name) {
     const detail = [asset.brand, asset.model].filter(Boolean).join(" ");
     assetNames = [detail && !asset.name.toLowerCase().includes(detail.toLowerCase()) ? `${asset.name} (${detail})` : asset.name];
-  } else if (!voided && dl.length) {
-    const byLine = await assetsForLines(supabase, dl.map((l) => l.contract_item_id));
+  } else {
     assetNames = [...new Set([...byLine.values()].flat())];
   }
+  // Activo de cada línea: los de sus productos o, si no tiene, el de la lista.
+  const assetByLine = new Map<string, string[]>(items.map((i) => [i.id, byLine.get(i.id)?.length ? byLine.get(i.id)! : asset?.name ? assetNames : []]));
 
-  return { org, id, deliveryId, found, c, d, list, voided, items, qtyByItem, productsByLine, totalUnits, info, assetNames, clientRes, managerRes, orgRes };
+  return { org, id, deliveryId, found, c, d, list, voided, items, qtyByItem, productsByLine, totalUnits, info, assetNames, assetByLine, clientRes, managerRes, orgRes };
 }
 
 // Documento de la entrega, listo para imprimir o guardar como PDF.
 async function Report({ params }: { params: DeliveryParams }) {
-  const { org, id, deliveryId, d, voided, items, qtyByItem, totalUnits, info, assetNames, clientRes, managerRes, orgRes } = await loadDelivery(params);
+  const { org, id, deliveryId, d, voided, items, qtyByItem, totalUnits, info, assetNames, assetByLine, clientRes, managerRes, orgRes } = await loadDelivery(params);
   return (
     <>
       {/* El encabezado lleva el nombre del documento y las acciones: volver a la entrega e imprimir. */}
@@ -257,6 +260,7 @@ async function Report({ params }: { params: DeliveryParams }) {
             <tr className="border-y-2 border-foreground text-left caps">
               <th className="px-2 py-2 text-right">N.º</th>
               <th className="px-2 py-2">Descripción</th>
+              <th className="px-2 py-2">Activo</th>
               <th className="px-2 py-2 text-right">Cantidad</th>
               <th className="px-2 py-2">Unidad</th>
               <th className="w-[30%] px-2 py-2">Observaciones</th>
@@ -267,6 +271,7 @@ async function Report({ params }: { params: DeliveryParams }) {
               <tr key={i.id} className="border-b break-inside-avoid">
                 <td className="num px-2 py-2 text-right">{i.n}</td>
                 <td className="px-2 py-2">{i.description}</td>
+                <td className="px-2 py-2">{assetByLine.get(i.id)?.join("; ") || "—"}</td>
                 <td className="num px-2 py-2 text-right">{qtyByItem.get(i.id)}</td>
                 <td className="px-2 py-2">{unitLabel(i.unit)}</td>
                 {/* En blanco: se anota a mano por línea (faltante, daño, recibido parcial…). */}
@@ -276,7 +281,7 @@ async function Report({ params }: { params: DeliveryParams }) {
           </tbody>
           <tfoot>
             <tr className="border-t-2 border-foreground">
-              <td colSpan={2} className="px-2 py-2 caps-md">
+              <td colSpan={3} className="px-2 py-2 caps-md">
                 {items.length} {items.length === 1 ? "línea" : "líneas"}
               </td>
               <td className="num px-2 py-2 text-right font-semibold">{totalUnits}</td>

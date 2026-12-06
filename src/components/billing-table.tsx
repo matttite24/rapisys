@@ -30,6 +30,8 @@ export type BillingLine = {
   sources: number;
   marginOverride: number | null;
   excluded: boolean;
+  // Activos relacionados con el producto asignado a la línea.
+  assets?: string[];
 };
 export type BillingServerTotals = { cost_cents: number; final_cents: number; included: number; excluded: number; uncalculated: number };
 
@@ -156,6 +158,7 @@ export function BillingTable({
                 </TableHead>
               )}
               <TableHead>Item</TableHead>
+              <TableHead>Activo</TableHead>
               <TableHead className="text-right">Cant.</TableHead>
               <TableHead className="text-right" title="Lo realmente pagado por lo asignado a la línea, con IVA">Costo total</TableHead>
               <TableHead className="text-right" title="Utilidad ÷ costo total. Se puede cambiar en cada fila.">Margen aplicado</TableHead>
@@ -180,6 +183,7 @@ export function BillingTable({
                     <Link href={fix} className="underline-offset-4 hover:underline" title="Ajustar en Abastecimiento">{l.description}</Link>
                     {l.part_number && <p className="font-mono text-xs text-muted-foreground">{l.part_number}</p>}
                   </TableCell>
+                  <TableCell className={cn("min-w-40", dim && "text-muted-foreground")}>{l.assets && l.assets.length > 0 ? l.assets.join(", ") : <span className="text-muted-foreground">—</span>}</TableCell>
                   <TableCell className="num whitespace-nowrap text-right">{l.quantity} {l.unit}</TableCell>
                   <TableCell className="num whitespace-nowrap text-right">{l.sources > 0 ? formatCents(l.costCents) : "—"}</TableCell>
                   <TableCell className="text-right">

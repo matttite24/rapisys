@@ -291,3 +291,53 @@ export async function buildConsolidatedWorkbook({ contract, deliveries, columns 
   );
   return Buffer.from(await wb.xlsx.writeBuffer());
 }
+
+export type ItemsExcelRow = { dateIso: string; delivery: string; description: string; assets: string[]; costCents: number | null };
+
+// Lista de items de todas las entregas (hoja única): fecha, entrega, item, activo y costo con IVA, más el total.
+export async function buildItemsWorkbook({ contract, rows }: { contract: { code: string; name: string; client: string }; rows: ItemsExcelRow[] }): Promise<Buffer> {
+  const wb = newWorkbook();
+  const ws = wb.addWorksheet("Consolidado", { views: [{ state: "frozen", ySplit: 5 }], pageSetup: { orientation: "landscape", fitToPage: true, fitToWidth: 1, fitToHeight: 0 } });
+  ws.columns = [{ width: 14 }, { width: 12 }, { width: 50 }, { width: 36 }, { width: 18 }];
+  ws.mergeCells("A1:E1");
+  ws.getCell("A1").value = "Consolidado de items — todas las entregas";
+  ws.getCell("A1").font = { bold: true, size: 14 };
+  ws.getCell("A2").value = "Contrato";
+  ws.getCell("A2").font = { bold: true };
+  ws.mergeCells("B2:E2");
+  ws.getCell("B2").value = `${contract.name} (${contract.code})`;
+  ws.getCell("A3").value = "Cliente";
+  ws.getCell("A3").font = { bold: true };
+  ws.mergeCells("B3:E3");
+  ws.getCell("B3").value = contract.client;
+  const head = ws.getRow(5);
+  ["Fecha", "Entrega", "Item", "Activo", "Costo (c/IVA)"].forEach((h, i) => {
+    const c = head.getCell(i + 1);
+    c.value = h;
+    c.font = { bold: true };
+    c.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FFEDEDED" } };
+    c.alignment = { horizontal: i === 4 ? "right" : "left", vertical: "middle" };
+    c.border = { bottom: { style: "thin" } };
+  });
+  let total = 0;
+  rows.forEach((r, i) => {
+    const row = ws.getRow(6 + i);
+    row.getCell(1).value = new Date(`${r.dateIso}T12:00:00`);
+    row.getCell(1).numFmt = "dd/mm/yyyy";
+    row.getCell(2).value = r.delivery;
+    row.getCell(3).value = r.description;
+    row.getCell(4).value = r.assets.join(", ") || "—";
+    if (r.costCents !== null) {
+      row.getCell(5).value = dollars(r.costCents);
+      row.getCell(5).numFmt = USD;
+      total += r.costCents;
+    } else row.getCell(5).value = "—";
+    row.getCell(5).alignment = { horizontal: "right" };
+  });
+  const end = ws.getRow(6 + rows.length);
+  end.getCell(4).value = "Total";
+  end.getCell(5).value = dollars(total);
+  end.getCell(5).numFmt = USD;
+  end.eachCell((c) => { c.font = { bold: true }; c.border = { top: { style: "thin" } }; });
+  return Buffer.from(await wb.xlsx.writeBuffer());
+}
