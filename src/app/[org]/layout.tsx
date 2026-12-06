@@ -35,17 +35,6 @@ async function OrgShell({
             <UserMenu />
           </Suspense>
         }
-        orgMenu={
-          <Suspense
-            fallback={
-              <div className="px-4">
-                <OrgNameLabel name={data.name} />
-              </div>
-            }
-          >
-            <OrgSwitcher org={org} side="top" />
-          </Suspense>
-        }
         orgSwitcher={
           <Suspense
             fallback={

@@ -47,7 +47,7 @@ export function MembersTable({
     <div className="overflow-x-auto">
       <Table>
         <TableHeader>
-          <TableRow className="bg-muted/50 hover:bg-transparent">
+          <TableRow>
             <TableHead>Miembro</TableHead>
             <TableHead>Rol</TableHead>
             <TableHead>Desde</TableHead>
@@ -228,7 +228,7 @@ export function InvitationsTable({ org, invitations }: { org: string; invitation
       {error && <p role="alert" className="px-4 py-2 text-sm text-destructive">{error}</p>}
       <Table>
         <TableHeader>
-          <TableRow className="bg-muted/50 hover:bg-transparent">
+          <TableRow>
             <TableHead>Correo</TableHead>
             <TableHead>Rol</TableHead>
             <TableHead>Vence</TableHead>

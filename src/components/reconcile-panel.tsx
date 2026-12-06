@@ -4,7 +4,7 @@ import { LineQuotations } from "@/components/line-quotations";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { ConfirmTap } from "@/components/confirm-tap";
 import { PageShortcuts } from "@/components/page-shortcuts";
-import { Archive02Icon, Cancel01Icon, Delete02Icon, ClipboardCheckIcon, ClipboardPenLineIcon, Invoice01Icon } from "@hugeicons/core-free-icons";
+import { Cancel01Icon, Delete02Icon, PackageMovingIcon } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
 import type { SupplyLine } from "@/components/supply-board";
 import { NEW_LINE, type Reconcile } from "@/components/use-reconcile";
@@ -89,7 +89,6 @@ export function ReconcilePanel({
   }, [focusId, rc.version, supplyRetry]);
   // En pantallas anchas la columna va fija, de la parte de arriba del contenido hasta el borde de abajo (por encima de la
   // barra de atajos, que reserva su ancho y termina antes).
-  const [top, setTop] = useState(0);
   const panelRef = useRef<HTMLDivElement>(null);
   const [footerHeight, setFooterHeight] = useState<number | null>(null);
   // Al montarse empieza cerrado (ancho 0) y un instante después se abre, para que la entrada se anime.
@@ -102,7 +101,6 @@ export function ReconcilePanel({
   useLayoutEffect(() => {
     const bar = document.querySelector<HTMLElement>("[data-layout-footer]");
     const update = () => {
-      setTop(document.querySelector("main")?.getBoundingClientRect().top ?? 0);
       const panel = panelRef.current;
       if (!bar || !panel || window.innerWidth < 1024 || bar.getBoundingClientRect().height === 0) {
         setFooterHeight(null);
@@ -121,16 +119,6 @@ export function ReconcilePanel({
 
   return (
     <>
-    {/* Sombra del panel sobre la tabla, de derecha a izquierda en la línea de división: el panel se siente delante y la lista
-        detrás. Va aparte del panel porque este recorta lo que se sale de él; sigue su ancho mientras entra y sale. */}
-    <div
-      aria-hidden
-      style={{ "--panel-w": expanded ? "32rem" : "0rem" } as React.CSSProperties}
-      className={cn(
-        "pointer-events-none fixed inset-y-0 right-(--panel-w) z-30 hidden w-5 bg-gradient-to-l from-black/10 to-transparent transition-[right,opacity] duration-200 ease-[cubic-bezier(0.2,0,0,1)] motion-reduce:transition-none lg:block dark:from-black/40",
-        !expanded && "opacity-0",
-      )}
-    />
     <aside
       aria-label="Abastecimiento"
       style={{ "--panel-w": expanded ? "32rem" : "0rem" } as React.CSSProperties}
@@ -142,65 +130,61 @@ export function ReconcilePanel({
       )}
     >
      <div
-       ref={panelRef}
-       style={{ paddingBottom: focus ? `calc(${footerHeight === null ? "var(--footer-height)" : `${footerHeight}px`} + 2rem)` : undefined }}
-       className="relative flex h-full min-h-0 w-full flex-col border-l bg-background lg:ml-auto lg:w-[32rem] lg:shrink-0"
+       className="relative flex h-full min-h-0 w-full flex-col gap-2 max-lg:bg-layer-2 max-lg:p-3 lg:ml-auto lg:w-[32rem] lg:shrink-0 lg:gap-0 lg:pr-3 lg:pb-3"
      >
       <PageShortcuts shortcuts={[{ keys: ["Esc"], label: "Cerrar panel" }]} />
-      {/* Mismo alto que el encabezado de la página, para que lo de abajo siga alineado con la tabla. */}
-      <div style={{ height: top || 48 }} className="flex shrink-0 items-center justify-between gap-3 border-b bg-state-running-solid px-4 text-state-running-on">
-        <span className="caps-md font-bold">Abastecimiento</span>
-        <div className="flex items-center gap-3">
+      {/* Encabezado suelto sobre el lienzo: título, lo cubierto de la línea (con el color de la marca de abastecimiento) y cerrar. */}
+      <div className="flex h-10 shrink-0 items-center justify-between gap-3 pl-1 lg:h-13 lg:pt-2.5 lg:pb-1.5">
+        <span className="flex items-center gap-2 text-base font-semibold">
+          <HugeiconsIcon icon={PackageMovingIcon} className="size-5" aria-hidden />
+          Abastecimiento
+        </span>
+        <div className="flex items-center gap-2">
           {focus && (
-            <span className="font-mono text-xs">
-              cubierto <span className="num text-sm font-bold">{coveredQty}</span> de <span className="num text-sm font-bold">{focus.quantity}</span>
+            <span className="rounded-md bg-state-running-solid px-2 py-0.5 text-xs text-state-running-on">
+              cubierto <span className="num font-bold">{coveredQty}</span> de <span className="num font-bold">{focus.quantity}</span>
             </span>
           )}
-        <Button
-          variant="ghost"
-          size="icon"
-          className="-mr-2 size-8 shrink-0 hover:bg-state-running-on/15 hover:text-state-running-on"
-          aria-label="Cerrar el panel"
-          onClick={onClose}
-        >
-          <HugeiconsIcon icon={Cancel01Icon} className="size-4" />
-        </Button>
+          <Button variant="ghost" size="icon" className="size-8 shrink-0 rounded-lg hover:bg-foreground/[0.08]" aria-label="Cerrar el panel" onClick={onClose}>
+            <HugeiconsIcon icon={Cancel01Icon} className="size-4" />
+          </Button>
         </div>
       </div>
 
-      <div className="flex h-12 shrink-0 border-b">
-        <div role="tablist" aria-label="Qué mostrar" className="flex h-full w-full min-w-0 overflow-x-auto [scrollbar-width:none]">
-          {(
-            [
-              ["asignados", "Asignados", sources?.length ?? null, ClipboardCheckIcon],
-              ["cotizaciones", "Cotizaciones", null, ClipboardPenLineIcon],
-              ["facturas", "Facturas", null, Invoice01Icon],
-              ["bodega", "Bodega", null, Archive02Icon],
-            ] as const
-          ).map(([key, label, count, icon]) => (
-            <button
-              key={key}
-              type="button"
-              role="tab"
-              aria-selected={rc.source === key}
-              disabled={!canAct && key !== "asignados" && key !== "cotizaciones"}
-              onClick={() => rc.setSource(key)}
-              className={cn(
-                "-mb-px flex h-full min-w-0 flex-1 items-center justify-center gap-1.5 border-b-2 px-2 font-sans text-sm transition-colors",
-                rc.source === key ? "border-b-brand font-bold text-foreground" : "border-b-transparent text-muted-foreground hover:text-foreground",
-              )}
-            >
-              {/* El ícono solo en la pestaña activa, para no saturar. */}
-              {rc.source === key && <HugeiconsIcon icon={icon} className="size-4 shrink-0" aria-hidden="true" />}
-              {label}
-              {count !== null && count > 0 && (
-                <span className="num bg-muted px-1.5 py-0.5 text-2xs leading-none text-muted-foreground">{count}</span>
-              )}
-            </button>
-          ))}
-        </div>
+      {/* El contenido va en una sola tarjeta, como la de la página. */}
+      <div
+        ref={panelRef}
+        style={{ paddingBottom: focus ? `calc(${footerHeight === null ? "var(--footer-height)" : `${footerHeight}px`} + 2rem)` : undefined }}
+        className="relative flex min-h-0 flex-1 flex-col overflow-hidden rounded-xl border bg-background"
+      >
+      {/* Fuente: pestañas simples, texto con subrayado en la activa. */}
+      <div role="tablist" aria-label="Qué mostrar" className="flex shrink-0 gap-1 border-b px-2">
+        {(
+          [
+            ["asignados", "Asignados", sources?.length ? sources.length : null],
+            ["cotizaciones", "Cotizaciones", null],
+            ["facturas", "Facturas", null],
+            ["bodega", "Bodega", null],
+          ] as const
+        ).map(([key, label, count]) => (
+          <button
+            key={key}
+            type="button"
+            role="tab"
+            aria-selected={rc.source === key}
+            disabled={!canAct && key !== "asignados" && key !== "cotizaciones"}
+            onClick={() => rc.setSource(key)}
+            className={cn(
+              "relative flex h-11 items-center gap-1.5 px-3 text-sm whitespace-nowrap lg:h-15 outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring disabled:opacity-50",
+              "after:absolute after:inset-x-3 after:bottom-0 after:h-0.5 after:rounded-full after:bg-foreground after:opacity-0",
+              rc.source === key ? "font-semibold text-foreground after:opacity-100" : "font-medium text-muted-foreground transition-colors hover:text-foreground",
+            )}
+          >
+            {label}
+            {count !== null && <span className="num text-xs font-normal text-muted-foreground">{count}</span>}
+          </button>
+        ))}
       </div>
-
       <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
       {!focus && !(addTarget && canAct && (rc.source === "facturas" || rc.source === "bodega")) ? (
         <p className="p-6 text-sm text-muted-foreground">
@@ -293,6 +277,7 @@ export function ReconcilePanel({
         </div>
       )}
 
+      </div>
      </div>
     </aside>
     </>

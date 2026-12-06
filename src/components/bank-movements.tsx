@@ -10,7 +10,7 @@ import { EmptyState, NO_RESULTS_IMAGE } from "@/components/empty-state";
 import { HeaderAction, HeaderTitle } from "@/components/header-action";
 import { PageLoading } from "@/components/page-loading";
 import { ReconcileAll, ReconcileCheck, ReconcileProvider, type ReconcileRow } from "@/components/reconcile-toggle";
-import { PageSection } from "@/components/page-section";
+import { PageSection, STATS } from "@/components/page-section";
 import { PagePagination } from "@/components/page-shortcuts";
 import { PanelCard } from "@/components/panel-slots";
 import { Badge } from "@/components/ui/badge";
@@ -83,7 +83,7 @@ const KIND_TONE = { payment: "stock", advance: "running", expense: "pending", co
 
 function Stat({ label, value, hint, strong }: { label: string; value: string; hint?: string; strong?: boolean }) {
   return (
-    <div className="flex h-24 min-w-0 flex-col justify-center gap-1 bg-background px-4 py-3">
+    <div className="flex min-h-24 min-w-0 flex-col justify-center gap-1">
       <dt className="caps text-muted-foreground">{label}</dt>
       <dd className={cn("num font-mono text-lg", strong && "font-semibold")}>{value}</dd>
       {hint && <dd className="text-xs text-muted-foreground">{hint}</dd>}
@@ -201,7 +201,7 @@ async function Movements({ params, searchParams }: Props) {
       />
       {/* Los datos de la cuenta y su saldo actual están en la columna de opciones; aquí va todo el detalle. */}
       <PageSection className="p-0">
-        <dl className="grid grid-flow-col auto-cols-[minmax(11rem,1fr)] gap-px overflow-x-auto bg-border [scrollbar-width:none]">
+        <dl className={cn(STATS, "auto-cols-[minmax(11rem,1fr)] grid-flow-col overflow-x-auto [scrollbar-width:none]")}>
           <Stat label={from ? `Saldo al ${formatIso(from)}` : "Saldo inicial"} value={money(Number(view.opening_cents))} />
           <Stat label="Entradas" value={formatCents(Number(view.in_cents))} />
           <Stat
@@ -265,7 +265,7 @@ async function Movements({ params, searchParams }: Props) {
           <div className="overflow-x-auto">
             <Table>
               <TableHeader>
-                <TableRow className="bg-muted/50 hover:bg-transparent">
+                <TableRow>
                   <TableHead className="w-px"><ReconcileAll /></TableHead>
                   <TableHead>Fecha</TableHead>
                   <TableHead>Tipo</TableHead>

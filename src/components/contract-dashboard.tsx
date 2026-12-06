@@ -20,7 +20,6 @@ import { STATE, type SupplyState } from "@/components/supply-progress";
 import { purchaseState } from "@/lib/purchase-state";
 import { PurchasesChart, type PurchasePoint } from "@/components/purchases-chart";
 import { PageFigures } from "@/components/page-shortcuts";
-import { PageRefresh } from "@/components/page-refresh";
 import { StatusChip } from "@/components/status-chip";
 import { addDaysIso, formatIso, todayEcuador } from "@/lib/dates";
 import { formatCents } from "@/lib/money";
@@ -167,7 +166,7 @@ export async function ContractDashboard({
 
   return (
     <div className="flex flex-col motion-safe:animate-in motion-safe:fade-in-0 motion-safe:duration-300">
-      {/* Barra inferior: las cifras que importan a primera vista y el atajo para actualizar. */}
+      {/* Barra inferior: las cifras que importan a primera vista. */}
       <PageFigures
         figures={[
           credit
@@ -177,7 +176,6 @@ export async function ContractDashboard({
           { label: "Entregadas", value: `${counts.delivered} de ${totalLines}` },
         ]}
       />
-      <PageRefresh stamp={new Date().toISOString()} />
       {/* Hero a todo el ancho: identifica el proceso y reúne sus tres cifras. El montacargas se apoya en el borde inferior. */}
       <section className="overflow-hidden border-b bg-surface-strong">
         <div className="flex items-end justify-between gap-8 pl-6 pr-6 xl:pr-10">
@@ -315,7 +313,7 @@ export async function ContractDashboard({
             ) : (
               <Table>
                 <TableHeader>
-                  <TableRow className="hover:bg-transparent">
+                  <TableRow>
                     <TableHead>Factura</TableHead>
                     <TableHead>Proveedor</TableHead>
                     <TableHead className="text-right">Total</TableHead>
@@ -362,7 +360,7 @@ export async function ContractDashboard({
             ) : (
               <Table>
                 <TableHeader>
-                  <TableRow className="hover:bg-transparent">
+                  <TableRow>
                     <TableHead>Entrega</TableHead>
                     <TableHead>Lista</TableHead>
                     <TableHead>Recibe</TableHead>

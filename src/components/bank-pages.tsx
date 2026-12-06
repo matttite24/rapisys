@@ -91,7 +91,7 @@ async function List({ params, searchParams }: { params: Params; searchParams: Se
           <div className="overflow-x-auto">
             <Table>
               <TableHeader>
-                <TableRow className="bg-muted/50 hover:bg-transparent">
+                <TableRow>
                   <TableHead>Banco</TableHead>
                   <TableHead>Tipo de cuenta</TableHead>
                   <TableHead>Número de cuenta</TableHead>

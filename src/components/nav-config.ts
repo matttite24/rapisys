@@ -34,6 +34,7 @@ export type NavModule = {
   icon: IconSvgElement;
   groups: NavGroup[];
   bottom?: boolean; // se muestra al final de la columna de módulos
+  tabs?: boolean; // sus opciones van como segmented control sobre el contenido, no como subsecciones de la barra lateral
 };
 
 // Primera columna = módulos; segunda columna = grupos del módulo activo.
@@ -100,6 +101,7 @@ export const modules: NavModule[] = [
     href: "/ajustes",
     icon: Settings02Icon,
     bottom: true,
+    tabs: true,
     groups: [
       {
         items: [

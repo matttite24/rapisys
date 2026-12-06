@@ -83,8 +83,8 @@ export function ExpenseBoard({ org, contractId, rows: serverRows, count: serverC
         </EmptyState>
       ) : (
         <Table>
-          <TableHeader className="bg-surface-strong">
-            <TableRow className="hover:bg-transparent">
+          <TableHeader>
+            <TableRow>
               {HEADINGS.map((label, i) => (
                 <TableHead key={label || "actions"} className={i === 4 ? "text-right" : undefined}>
                   {label || <span className="sr-only">Acciones</span>}

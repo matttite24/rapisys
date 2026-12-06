@@ -5,13 +5,16 @@ export function SectionBar({
   label,
   meta,
   index,
+  bare,
 }: {
   label?: string;
   meta?: React.ReactNode;
   index?: string;
+  // Sin línea inferior (cuando debajo van tarjetas y no una tabla).
+  bare?: boolean;
 }) {
   return (
-    <div className="flex h-12 items-center justify-between gap-4 border-b px-6 caps-md font-bold">
+    <div className={cn("flex h-12 items-center justify-between gap-4 px-6 caps-md font-bold", !bare && "border-b")}>
       <span className="flex min-w-0 items-center gap-3 truncate text-foreground">
         {index && (
           <span className="bg-primary px-1.5 py-0.5 text-primary-foreground">{index}</span>
@@ -60,6 +63,42 @@ export function CellGrid({
   return <div className={cn("grid items-start gap-x-6 gap-y-5 p-6", className)}>{children}</div>;
 }
 
+// Cifras de resumen en tarjetas suaves y redondeadas, sin celdas ni líneas: se aplica a un <dl> cuyos hijos son las tarjetas.
+export const STATS = "grid gap-3 p-4 [&>div]:rounded-xl [&>div]:bg-muted/40 [&>div]:p-4";
+
 // Clases de las tablas: una sola definición para todas las pantallas.
 export const TABLE_TH = "h-10 px-4 text-left align-middle text-xs font-medium whitespace-nowrap text-muted-foreground";
 export const TABLE_TD = "px-4 py-3 align-middle";
+
+// Formularios. Cada sección es un bloque suave y redondeado (sin líneas ni numeración): a la izquierda su título y, a la derecha,
+// los campos, que aprovechan todo el ancho. En pantallas angostas el título queda encima.
+export const FORM_LAYOUT = "flex w-full flex-col gap-4 p-4 md:p-6";
+
+export function FormSection({
+  title,
+  description,
+  className,
+  children,
+}: {
+  title?: string;
+  description?: React.ReactNode;
+  className?: string;
+  children: React.ReactNode;
+}) {
+  return (
+    <section className="grid gap-x-10 gap-y-4 rounded-xl bg-muted/40 p-5 md:p-6 lg:grid-cols-[13rem_minmax(0,1fr)]">
+      {title && (
+        <header className="flex flex-col gap-1">
+          <h2 className="text-base font-semibold">{title}</h2>
+          {description && <p className="text-sm text-muted-foreground">{description}</p>}
+        </header>
+      )}
+      <div className={cn("flex min-w-0 flex-col gap-4", !title && "lg:col-span-2", className)}>{children}</div>
+    </section>
+  );
+}
+
+// Campos de una sección de formulario, en cuadrícula y sin relleno propio.
+export function FieldGrid({ className, children }: { className?: string; children: React.ReactNode }) {
+  return <div className={cn("grid items-start gap-x-4 gap-y-5", className)}>{children}</div>;
+}

@@ -46,8 +46,8 @@ export function DirectoryBoard({ org, initial }: { org: string; initial: Directo
       </EmptyState>
     ) : (
       <Table>
-        <TableHeader className="bg-surface-strong">
-          <TableRow className="hover:bg-transparent">
+        <TableHeader>
+          <TableRow>
             <TableHead>Nombre</TableHead>
             {!managers && <TableHead>Tipo</TableHead>}
             <TableHead>RUC / cédula</TableHead>

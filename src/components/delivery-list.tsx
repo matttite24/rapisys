@@ -50,7 +50,7 @@ export function DeliveryList({ org, contractId: id, rows }: { org: string; contr
         <div className="overflow-x-auto">
           <Table>
             <TableHeader>
-              <TableRow className="bg-muted/50 hover:bg-transparent">
+              <TableRow>
                 <TableHead>Entrega</TableHead>
                 <TableHead>Estado</TableHead>
                 <TableHead>Fecha</TableHead>

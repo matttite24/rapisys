@@ -10,7 +10,7 @@ export function WarehouseItemsTable({ org, rows }: { org: string; rows: Warehous
           <div className="overflow-x-auto">
             <Table>
               <TableHeader>
-                <TableRow className="bg-muted/50 hover:bg-transparent">
+                <TableRow>
                   <TableHead>N.º de parte</TableHead>
                   <TableHead>Item</TableHead>
                   <TableHead className="text-right">Existencias</TableHead>
@@ -62,7 +62,7 @@ export function WarehouseAssetsTable({ org, rows }: { org: string; rows: Warehou
         <div className="overflow-x-auto">
           <Table>
             <TableHeader>
-              <TableRow className="bg-muted/50 hover:bg-transparent">
+              <TableRow>
                 <TableHead>Tipo</TableHead>
                 <TableHead>Nombre</TableHead>
                 <TableHead>N.º unidad</TableHead>
@@ -99,7 +99,7 @@ export function WarehouseSuppliersTable({ org, rows }: { org: string; rows: Ware
     <div className="overflow-x-auto">
       <Table>
         <TableHeader>
-          <TableRow className="bg-muted/50 hover:bg-transparent">
+          <TableRow>
             <TableHead>Nombre</TableHead>
             <TableHead>RUC / cédula</TableHead>
             <TableHead>Dirección</TableHead>

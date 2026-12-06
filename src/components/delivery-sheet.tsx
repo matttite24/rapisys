@@ -1,8 +1,9 @@
 "use client";
 
 import { PanelLoading } from "@/components/panel-loading";
-import { startTransition, useEffect, useMemo, useState } from "react";
+import { startTransition, useContext, useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
+import { createPortal } from "react-dom";
 import { DeliveryTruck01Icon } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
 import { DatePicker, toIsoDate } from "@/components/date-picker";
@@ -14,13 +15,14 @@ import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "
 import { unitLabel } from "@/lib/units";
 import { createDelivery, getDeliverable, type Deliverable } from "@/lib/delivery-actions";
 import { useMobileAction } from "@/components/mobile-bar";
+import { HeaderSlotContext } from "@/components/header-action";
 import { cn } from "@/lib/utils";
 
 // Columnas de la lista de entrega: casilla, N.º, ítem (o producto), n.º de parte, SKU, proveedor y cantidad.
 const COLS = "2.25rem 2.5rem minmax(14rem, 2fr) minmax(8rem, 1fr) minmax(7rem, 1fr) minmax(8rem, 1fr) 6.5rem";
 const ROW = "grid gap-x-3";
 
-// Generar una entrega: botón discreto en la fila de pestañas de las listas, y el cajón donde se arma.
+// Generar una entrega: botón discreto (ghost) en el encabezado, y el cajón donde se arma.
 export function DeliveryActions({
   contractId,
   org,
@@ -28,6 +30,7 @@ export function DeliveryActions({
   listName,
   canAct,
   ready,
+  hidden,
 }: {
   org: string;
   contractId: string;
@@ -36,8 +39,11 @@ export function DeliveryActions({
   canAct: boolean;
   // Líneas con su stock completo, listas para entregar.
   ready: number;
+  // Se oculta con un fundido mientras el panel de abastecimiento ocupa esa parte del encabezado.
+  hidden?: boolean;
 }) {
   const [open, setOpen] = useState(false);
+  const slot = useContext(HeaderSlotContext);
   const blocked = ready === 0 ? "Aún ninguna línea tiene todo asignado de la bodega" : undefined;
   // En móvil, «Generar entrega» va en la barra de contexto de abajo (con las líneas listas) y no en la fila de pestañas.
   useMobileAction({
@@ -50,16 +56,25 @@ export function DeliveryActions({
     primary: true,
     hidden: !canAct,
   });
+  const button = (
+    <span
+      inert={hidden}
+      className={cn(
+        "order-first flex items-center transition-opacity ease-out max-md:hidden motion-reduce:transition-none",
+        hidden ? "pointer-events-none opacity-0 duration-75" : "opacity-100 delay-200 duration-150",
+      )}
+      title={blocked}
+    >
+      <Button variant="ghost" className="gap-2" disabled={ready === 0} onClick={() => setOpen(true)}>
+        <HugeiconsIcon icon={DeliveryTruck01Icon} className="size-4" />
+        Generar entrega{ready > 0 && <span className="num opacity-70">{ready}</span>}
+      </Button>
+    </span>
+  );
   return (
     <>
-      {canAct && (
-        <span className="max-md:hidden" title={blocked}>
-          <Button variant="ghost" size="sm" className="gap-2" disabled={ready === 0} onClick={() => setOpen(true)}>
-            <HugeiconsIcon icon={DeliveryTruck01Icon} className="size-4" />
-            Generar entrega{ready > 0 && <span className="num opacity-70">{ready}</span>}
-          </Button>
-        </span>
-      )}
+      {/* En el encabezado, antes de «Abastecer»; sin encabezado donde colgarlo (o en móvil, que usa la barra de contexto) va en su sitio. */}
+      {canAct && (slot ? createPortal(button, slot) : button)}
       <Sheet open={open} onOpenChange={setOpen}>
         <SheetContent side="bottom" className="data-[side=bottom]:h-[92svh] gap-0">
           <SheetHeader>

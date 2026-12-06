@@ -1,14 +1,14 @@
 import { StatusChip } from "@/components/status-chip";
 import { Skeleton } from "@/components/ui/skeleton";
 
-// El proceso abierto en la columna de opciones, en dos partes: tipo y monto en la fila del encabezado (misma altura
-// que el de contenido, para que su línea siga recta) y, debajo, la tarjeta de ancho completo con el resto de los datos.
+// El proceso abierto, en dos partes: tipo y monto, que van bajo el título del encabezado, y la tarjeta con el resto de los datos.
 export function ProcessHead({ kind, total }: { kind?: string; total: string }) {
   return (
-    <div className="flex h-full min-w-0 flex-col justify-center pr-4 pl-5">
-      <p className="truncate caps text-[0.6875rem] text-muted-foreground">{kind === "credit" ? "Proceso a crédito" : "Proceso a contrato"}</p>
-      <p className="truncate text-base leading-tight font-semibold tabular-nums">{total}</p>
-    </div>
+    <span className="flex min-w-0 items-center gap-2">
+      <span className="truncate">{kind === "credit" ? "Proceso a crédito" : "Proceso a contrato"}</span>
+      <span aria-hidden>·</span>
+      <span className="font-semibold text-foreground tabular-nums">{total}</span>
+    </span>
   );
 }
 
@@ -78,10 +78,7 @@ function Remaining({ days: n }: { days: number }) {
 // Lo que se ve mientras llega el proceso: misma forma y alto que la fila de tipo y monto y que la tarjeta.
 export function ProcessHeadSkeleton() {
   return (
-    <div className="flex h-full flex-col justify-center gap-1.5 pr-4 pl-5">
-      <Skeleton className="h-3 w-28" />
-      <Skeleton className="h-4 w-20" />
-    </div>
+    <Skeleton className="h-3 w-44" />
   );
 }
 
@@ -98,6 +95,39 @@ export function ProcessCardSkeleton() {
         <Skeleton className="h-3 w-12" />
         <Skeleton className="h-3.5 w-24" />
       </div>
+    </div>
+  );
+}
+
+// A la derecha de las pestañas del proceso: el estado y el plazo (en crédito, las entregas hechas).
+export function ProcessTail({
+  status,
+  kind,
+  deliveries,
+  delivery,
+  daysLeft,
+}: {
+  status: string;
+  kind?: string;
+  deliveries?: number;
+  delivery: string;
+  daysLeft?: number | null;
+}) {
+  const credit = kind === "credit";
+  const plazo =
+    credit
+      ? `${deliveries ?? 0} ${deliveries === 1 ? "entrega" : "entregas"}`
+      : daysLeft == null
+        ? `Entrega ${delivery}`
+        : daysLeft < 0
+          ? `Atraso de ${days(-daysLeft)}`
+          : daysLeft === 0
+            ? "Vence hoy"
+            : `${daysLeft === 1 ? "Falta" : "Faltan"} ${days(daysLeft)}`;
+  return (
+    <div className="flex items-center gap-3">
+      <StatusChip status={status} kind={kind} deliveries={deliveries} />
+      <span className={daysLeft != null && daysLeft < 0 ? "text-sm font-medium text-destructive tabular-nums" : "text-sm text-muted-foreground tabular-nums"}>{plazo}</span>
     </div>
   );
 }

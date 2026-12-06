@@ -6,7 +6,7 @@ import { Suspense } from "react";
 import { connection } from "next/server";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
-import { PageSection } from "@/components/page-section";
+import { PageSection, STATS } from "@/components/page-section";
 import { PageFigures, PageFooterActions } from "@/components/page-shortcuts";
 import { AttachFiles } from "@/components/attach-files";
 import { DeletePurchase } from "@/components/purchase-actions-ui";
@@ -111,7 +111,7 @@ async function List({ params }: { params: IdParams }) {
         <div className="overflow-x-auto">
           <Table>
             <TableHeader>
-              <TableRow className="bg-muted/50 hover:bg-transparent">
+              <TableRow>
                 <TableHead>Factura</TableHead>
                 <TableHead>Estado</TableHead>
                 <TableHead>Fecha</TableHead>
@@ -428,7 +428,7 @@ async function Detail({ params }: { params: PurchaseParams }) {
           </div>
         </div>
         {/* El estado de la factura de un vistazo: pago, lo que falta, recepción y total. */}
-        <dl className="grid grid-cols-2 gap-px border-t bg-border sm:grid-cols-4 [&>div]:bg-background [&>div]:px-4 [&>div]:py-3">
+        <dl className={cn(STATS, "grid-cols-2 sm:grid-cols-4")}>
           <div className="flex min-w-0 flex-col gap-1">
             <dt className="caps text-muted-foreground">Pago</dt>
             <dd className="flex flex-wrap items-center gap-x-2 gap-y-1">

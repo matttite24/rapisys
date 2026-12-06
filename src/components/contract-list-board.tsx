@@ -54,7 +54,7 @@ export function ContractListBoard({ org, initial }: { org: string; initial: Cont
       ) : (
         <Table>
           <TableHeader>
-            <TableRow className="hover:bg-transparent">
+            <TableRow>
               <TableHead>Estado</TableHead>
               <TableHead>Código</TableHead>
               <TableHead>Proceso</TableHead>

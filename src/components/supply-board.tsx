@@ -9,7 +9,7 @@ import { HugeiconsIcon } from "@hugeicons/react";
 import { ListInfo } from "@/components/contract-list-info";
 import { ListTabs } from "@/components/contract-list-tabs";
 import type { ListView } from "@/components/contract-lists-model";
-import { LineSearch } from "@/components/line-search";
+import { InlineSearch } from "@/components/inline-search";
 import { PageSection } from "@/components/page-section";
 import { DeliveryActions } from "@/components/delivery-sheet";
 import { ReconcilePanel } from "@/components/reconcile-panel";
@@ -28,7 +28,7 @@ import { DEFAULT_SUPPLY_COLUMNS, useSupplyColumns, type SupplyColumn } from "@/c
 import { SupplyList, SupplyListSkeleton } from "@/components/supply-list";
 import { AddLineButton, SupplyAddLine } from "@/components/supply-add-line";
 import { cn } from "@/lib/utils";
-import { PackageMovingIcon, Search01Icon } from "@hugeicons/core-free-icons";
+import { Cancel01Icon, PackageMovingIcon, Search01Icon } from "@hugeicons/core-free-icons";
 
 export type SupplyLine = {
   id: string;
@@ -241,11 +241,11 @@ export function SupplyBoard({
         <div
           inert={panelShown}
           className={cn(
-            "flex h-full items-stretch transition-opacity ease-out motion-reduce:transition-none",
+            "flex items-center transition-opacity ease-out motion-reduce:transition-none",
             panelShown ? "pointer-events-none opacity-0 duration-75" : "opacity-100 delay-200 duration-150",
           )}
         >
-          <Button type="button" variant="brand" className="-mr-4 h-full! gap-2 border-0! bg-clip-border! px-5" aria-pressed={panelShown} onClick={togglePanel}>
+          <Button type="button" variant="brand" className="gap-2 px-4" aria-pressed={panelShown} onClick={togglePanel}>
             <HugeiconsIcon icon={PackageMovingIcon} className="size-4" />
             Abastecer
           </Button>
@@ -270,6 +270,7 @@ export function SupplyBoard({
               listName={loaded.name}
               canAct={canAct}
               ready={counts.in_stock}
+              hidden={panelShown}
             />
           )
         }
@@ -288,19 +289,16 @@ export function SupplyBoard({
       )}
 
       <section className="flex min-h-0 flex-1 flex-col">
-        {/* Fila 1: búsqueda y filtros activos. */}
-        <div className="flex h-12 shrink-0 items-stretch border-b bg-accent/60">
+        {/* Búsqueda (un botón que se abre en la fila) y filtros por estado, con su recuento (de líneas). */}
+        <div className="flex shrink-0 items-center gap-2 border-b px-6 py-2">
           {/* La clave no incluye el texto: si cambiara al buscar, el campo se recrearía y perdería el cursor a cada pausa. */}
-          <LineSearch
+          <InlineSearch
             key={`${loaded?.id}:${searchReset}`}
             q={q}
             onSearch={(next) => go({ q: next })}
-            placeholder="Buscar por n.º de parte, código interno, descripción o producto asignado"
+            label="Buscar en la lista"
+            placeholder="Buscar línea…"
           />
-        </div>
-
-        {/* Fila 2: filtros por estado, como pestañas con su recuento (de líneas). */}
-        <div className="flex shrink-0 items-center gap-2 border-b px-6 py-2">
           <div role="group" aria-label="Filtrar por estado" className="flex min-w-0 flex-1 items-center gap-2 overflow-x-auto [scrollbar-width:none]">
           <button type="button" aria-pressed={estado === ""} onClick={() => go({ estado: "" })} className={CHIP(estado === "")}>
             Todas
@@ -337,14 +335,16 @@ export function SupplyBoard({
           {(q || estado) && (
             <Button
               variant="ghost"
-              size="sm"
-              className="shrink-0"
+              size="icon-sm"
+              className="shrink-0 text-muted-foreground hover:bg-foreground/[0.08] hover:text-foreground"
+              aria-label="Limpiar filtros"
+              title="Limpiar filtros"
               onClick={() => {
                 setSearchReset((n) => n + 1);
                 go({ q: "", estado: "" });
               }}
             >
-              Limpiar
+              <HugeiconsIcon icon={Cancel01Icon} className="size-4" />
             </Button>
           )}
           {canAct && loaded && (

@@ -7,7 +7,7 @@ import { FormError, FormPageActions } from "@/components/form-page";
 import { HeaderTitle } from "@/components/header-action";
 import { MoneyInput } from "@/components/money-input";
 import { PageFooterActions } from "@/components/page-shortcuts";
-import { CellGrid, PageSection } from "@/components/page-section";
+import { FORM_LAYOUT, FieldGrid, FormSection } from "@/components/page-section";
 import { Input } from "@/components/ui/input";
 import { NativeSelect } from "@/components/ui/native-select";
 import { deleteBank, saveBank } from "@/lib/bank-actions";
@@ -41,7 +41,7 @@ export function BankForm({
 
   // Mismo estilo que los formularios de items, activos y directorio: título y acciones en el encabezado, sección en celdas.
   return (
-    <form
+    <form className={FORM_LAYOUT}
       id={formId}
       ref={formRef}
       noValidate
@@ -54,10 +54,10 @@ export function BankForm({
     >
       <HeaderTitle>{account ? "Editar cuenta" : "Nueva cuenta"}</HeaderTitle>
       <FormPageActions formId={formId} cancelHref={cancelHref} pending={pending} />
-      <FormError error={state?.error} />
+      <FormError error={state?.error} className="rounded-lg border" />
 
-      <PageSection className="p-0">
-        <CellGrid className="border-0 md:grid-cols-2">
+      <FormSection>
+        <FieldGrid className="md:grid-cols-2">
           <FormField name="manager_id" label="Dueño (opcional)" error={errors.manager_id} hint="Responsable de contrato a cuyo nombre está la cuenta" className="md:col-span-2">
             {(a11y) => (
               <NativeSelect {...a11y} autoFocus className="w-full" defaultValue={account?.manager_id ?? ""}>
@@ -87,8 +87,8 @@ export function BankForm({
           <FormField name="initial" label="Saldo inicial (USD)" error={errors.initial} hint="Saldo con el que se abre la cuenta en el sistema">
             {(a11y) => <MoneyInput {...a11y} name="initial" value={initial} onChange={setInitial} />}
           </FormField>
-        </CellGrid>
-      </PageSection>
+        </FieldGrid>
+      </FormSection>
 
       {account && canDelete && (
         <PageFooterActions>

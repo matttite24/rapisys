@@ -2,6 +2,7 @@
 
 import { usePathname, useRouter } from "next/navigation";
 import { SearchInput } from "@/components/search-input";
+import { SearchBar } from "@/components/url-search";
 
 // Subencabezado del listado: búsqueda (va al servidor, con pausa corta al escribir).
 export function ContractToolbar({ q }: { q: string }) {
@@ -9,7 +10,7 @@ export function ContractToolbar({ q }: { q: string }) {
   const path = usePathname();
 
   return (
-    <div className="sticky top-0 z-20 flex h-12 items-stretch border-b bg-popover">
+    <SearchBar>
       <SearchInput
         label="Buscar procesos"
         placeholder="Buscar por código o nombre del proceso"
@@ -22,6 +23,6 @@ export function ContractToolbar({ q }: { q: string }) {
           router.replace(`${path}?${next}`, { scroll: false });
         }}
       />
-    </div>
+    </SearchBar>
   );
 }

@@ -8,7 +8,7 @@ import { HugeiconsIcon } from "@hugeicons/react";
 import { toast } from "sonner";
 import { ExportColumnsDialog } from "@/components/export-columns-dialog";
 import { HeaderAction } from "@/components/header-action";
-import { PageSection } from "@/components/page-section";
+import { PageSection, STATS } from "@/components/page-section";
 import { Pager } from "@/components/pager";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -107,7 +107,7 @@ export function BillingTable({
       <HeaderAction icon={Download01Icon} label="Exportar" title="Exportar el reporte de cobro de esta entrega a Excel" secondary onClick={() => setExportOpen(true)} />
       <ExportColumnsDialog open={exportOpen} onOpenChange={setExportOpen} href={`${base}/revision/entrega/${deliveryId}/excel`} />
       {/* Totales de TODAS las líneas incluidas de la entrega (no solo de esta página). */}
-      <dl className="grid grid-cols-2 gap-px border-b bg-border sm:grid-cols-5 [&>div]:bg-background [&>div]:p-4">
+      <dl className={cn(STATS, "grid-cols-2 sm:grid-cols-5")}>
         <div className={strip}><dt className="caps text-muted-foreground" title="Lo realmente pagado por lo asignado, con IVA">Costo total</dt><dd className="num font-mono text-lg">{formatCents(totals.cost_cents)}</dd></div>
         <div className={strip}><dt className="caps text-muted-foreground" title="Precio ref. de cada línea, o costo × (1 + margen) en las que cambiaste el margen">Valor final</dt><dd className="num font-mono text-lg">{formatCents(totals.final_cents)}</dd></div>
         <div className={strip}>
@@ -149,8 +149,8 @@ export function BillingTable({
         <p className="p-6 text-sm text-muted-foreground">Esta entrega aún no tiene líneas.</p>
       ) : (
         <Table aria-busy={pending}>
-          <TableHeader className="bg-surface-strong">
-            <TableRow className="hover:bg-transparent">
+          <TableHeader>
+            <TableRow>
               {canEdit && (
                 <TableHead className="w-px">
                   <input type="checkbox" className="size-4" aria-label="Marcar todas las filas de la página" title="Marca filas para cambiar su margen u omitirlas" checked={allSelected}

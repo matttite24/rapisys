@@ -12,7 +12,7 @@ import { FormError, FormPageActions } from "@/components/form-page";
 import { PageFigures, PageFooterActions } from "@/components/page-shortcuts";
 import { MoneyInput } from "@/components/money-input";
 import { NumericInput } from "@/components/numeric-input";
-import { CellGrid, PageSection } from "@/components/page-section";
+import { FORM_LAYOUT, FieldGrid, FormSection } from "@/components/page-section";
 import { Button } from "@/components/ui/button";
 import { FieldError } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
@@ -122,7 +122,7 @@ export function ItemForm({
     .filter((g) => g.list.length);
 
   return (
-    <form
+    <form className={FORM_LAYOUT}
       id={formId}
       ref={formRef}
       noValidate
@@ -136,31 +136,34 @@ export function ItemForm({
       <HeaderTitle>{item ? "Editar item" : "Nuevo item"}</HeaderTitle>
       <PageFigures figures={[{ label: "Existencias", value: String(onHand) }]} />
       <FormPageActions formId={formId} cancelHref={`/${org}/bodega`} pending={pending} />
-      <FormError error={state?.error} />
+      <FormError error={state?.error} className="rounded-lg border" />
       <input type="hidden" name="specs" value={JSON.stringify(specs)} />
       <input type="hidden" name="prices" value={JSON.stringify(prices)} />
       <input type="hidden" name="asset_ids" value={JSON.stringify(assetIds)} />
 
-      <PageSection index="01" label="Identificación" className="p-0">
-        <CellGrid className="border-0 sm:grid-cols-2 xl:grid-cols-4">
-          <FormField name="is_active" label="Estado" className="sm:col-span-2 xl:col-span-4">
-            {() => (
-              <div className="flex items-center gap-3">
-                <input type="hidden" name="is_active" value={active ? "active" : "inactive"} />
-                <button
-                  type="button"
-                  role="switch"
-                  aria-checked={active}
-                  aria-label="Estado del item"
-                  onClick={() => setActive((v) => !v)}
-                  className={cn("relative block h-6 w-11! shrink-0 cursor-pointer rounded-full transition-colors focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none", active ? "bg-state-stock" : "bg-foreground/25")}
-                >
-                  <span aria-hidden className={cn("absolute top-0.5 left-0.5 size-5 rounded-full bg-white shadow transition-transform", active && "translate-x-5")} />
-                </button>
-                <span className="text-sm font-medium">{active ? "Activo" : "Inactivo"}</span>
-              </div>
-            )}
-          </FormField>
+      <FormSection title="Identificación">
+        <FieldGrid className="sm:grid-cols-2 xl:grid-cols-4">
+          {/* Un item nuevo siempre nace activo: el estado solo se elige al editar. */}
+          <input type="hidden" name="is_active" value={active ? "active" : "inactive"} />
+          {item && (
+            <FormField name="is_active" label="Estado" className="sm:col-span-2 xl:col-span-4">
+              {() => (
+                <div className="flex items-center gap-3">
+                  <button
+                    type="button"
+                    role="switch"
+                    aria-checked={active}
+                    aria-label="Estado del item"
+                    onClick={() => setActive((v) => !v)}
+                    className={cn("relative block h-6 w-11! shrink-0 cursor-pointer rounded-full transition-colors focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none", active ? "bg-state-stock" : "bg-foreground/25")}
+                  >
+                    <span aria-hidden className={cn("absolute top-0.5 left-0.5 size-5 rounded-full bg-white shadow transition-transform", active && "translate-x-5")} />
+                  </button>
+                  <span className="text-sm font-medium">{active ? "Activo" : "Inactivo"}</span>
+                </div>
+              )}
+            </FormField>
+          )}
           <FormField name="name" label="Nombre" error={errors.name} className="sm:col-span-2">
             {(a11y) => <Input {...a11y} required autoFocus defaultValue={item?.name ?? defaults?.name} />}
           </FormField>
@@ -195,11 +198,11 @@ export function ItemForm({
               </FormField>
             )}
           </div>
-        </CellGrid>
-      </PageSection>
+        </FieldGrid>
+      </FormSection>
 
-      <PageSection index="02" label="Referencias" className="p-0">
-        <CellGrid className="border-0 md:grid-cols-12">
+      <FormSection title="Referencias">
+        <FieldGrid className="md:grid-cols-12">
           <FormField name="sku" label="SKU (opcional)" error={errors.sku} className="md:col-span-3">
             {(a11y) => <Input {...a11y} className="font-mono" defaultValue={item?.sku ?? ""} />}
           </FormField>
@@ -219,10 +222,10 @@ export function ItemForm({
               )}
             </FormField>
           ))}
-        </CellGrid>
-      </PageSection>
+        </FieldGrid>
+      </FormSection>
 
-      <PageSection index="03" label="Especificación técnica" className="flex flex-col gap-3">
+      <FormSection title="Especificación técnica" className="flex flex-col gap-3">
         {specs.length === 0 && (
           <p className="text-sm text-muted-foreground">
             Sin campos. Agrega los que describan al item: marca, medida, material…
@@ -260,9 +263,9 @@ export function ItemForm({
             <HugeiconsIcon icon={Add01Icon} data-icon="inline-start" /> Agregar campo
           </Button>
         </div>
-      </PageSection>
+      </FormSection>
 
-      <PageSection index="04" label="Costo por proveedor" className="flex flex-col gap-3">
+      <FormSection title="Costo por proveedor" className="flex flex-col gap-3">
         {suppliers.length === 0 ? (
           <p className="text-sm text-muted-foreground">
             Aún no hay proveedores.{" "}
@@ -282,7 +285,7 @@ export function ItemForm({
               const cost = parseCents(row.unit_cost);
               const vat = parseDecimal(row.vat_rate);
               return (
-                <div key={i} className="grid grid-cols-2 items-end gap-3 border-b pb-4 xl:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)_5rem_minmax(0,1fr)_8rem_auto]">
+                <div key={i} className="grid grid-cols-2 items-end gap-3 rounded-lg bg-background p-3 xl:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)_5rem_minmax(0,1fr)_8rem_auto]">
                   <label className="col-span-2 flex min-w-0 flex-col gap-1 xl:col-span-1">
                     <span className={ROW_LABEL}>Proveedor</span>
                   <NativeSelect
@@ -363,10 +366,10 @@ export function ItemForm({
             </div>
           </>
         )}
-      </PageSection>
+      </FormSection>
 
-      <PageSection index="05" label="Precio de venta" className="p-0">
-        <CellGrid className="border-0 md:grid-cols-3">
+      <FormSection title="Precio de venta">
+        <FieldGrid className="md:grid-cols-3">
           <div className="flex flex-col gap-4">
             <FormField name="margin" label="Margen de utilidad" error={errors.margin}>
               {(a11y) => (
@@ -408,10 +411,10 @@ export function ItemForm({
               {bestCost !== null && marginValue !== null ? formatCents(salePriceCents(bestCost, marginValue)) : "—"}
             </span>
           </div>
-        </CellGrid>
-      </PageSection>
+        </FieldGrid>
+      </FormSection>
 
-      <PageSection index="06" label="Compatibilidad con activos" className="flex flex-col gap-4">
+      <FormSection title="Compatibilidad con activos" className="flex flex-col gap-4">
         {assets.length === 0 ? (
           <p className="text-sm text-muted-foreground">
             Aún no hay activos.{" "}
@@ -447,7 +450,7 @@ export function ItemForm({
             </fieldset>
           ))
         )}
-      </PageSection>
+      </FormSection>
 
       {item && canDelete && <PageFooterActions><ConfirmDelete label="Eliminar item" onConfirm={() => deleteItem(org, item.id)} /></PageFooterActions>}
     </form>

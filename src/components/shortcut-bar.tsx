@@ -4,7 +4,6 @@ import Link from "next/link";
 import { ArrowLeft01Icon, ArrowRight01Icon } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
 import { Kbd } from "@/components/ui/kbd";
-import { buttonVariants } from "@/components/ui/button";
 import type { PageFigure, PagePaginationState, PageShortcut } from "@/components/page-shortcuts";
 import { PAGE_SIZE, pageCount } from "@/lib/pagination";
 import { cn } from "@/lib/utils";
@@ -42,7 +41,7 @@ function Shortcut({ s }: { s: PageShortcut }) {
   );
 }
 
-// Paginador compacto: "1–50 de 120" y dos flechas.
+// Paginador compacto: "1–50 de 120" y, en un grupo redondeado, flecha, "2 / 5" y flecha.
 function Pager({ p }: { p: PagePaginationState }) {
   const size = p.size ?? PAGE_SIZE;
   const pages = pageCount(p.total, size);
@@ -50,21 +49,34 @@ function Pager({ p }: { p: PagePaginationState }) {
   const from = p.total === 0 ? 0 : (p.page - 1) * size + 1;
   const to = Math.min(p.total, p.page * size);
   const href = (page: number) => `${p.basePath}?${new URLSearchParams({ ...p.params, page: String(page) })}`;
+  // Flecha: enlace, o (en el primer o último tramo) el mismo botón apagado, para que el paginador no cambie de forma.
   const arrow = (icon: typeof ArrowLeft01Icon, target: number, enabled: boolean, label: string) =>
     enabled ? (
-      <Link href={href(target)} className={cn(buttonVariants({ variant: "ghost", size: "icon" }), "size-8")} aria-label={label}>
+      <Link
+        href={href(target)}
+        title={label}
+        aria-label={label}
+        className="grid size-8 place-items-center text-foreground transition-colors hover:bg-foreground/[0.07] focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring focus-visible:outline-none"
+      >
         <HugeiconsIcon icon={icon} className="size-4" aria-hidden />
       </Link>
     ) : (
-      <span aria-hidden className="size-8" />
+      <span aria-disabled className="grid size-8 place-items-center text-muted-foreground/40">
+        <HugeiconsIcon icon={icon} className="size-4" aria-hidden />
+      </span>
     );
   return (
-    <nav aria-label="Paginación" className="flex shrink-0 items-center gap-1 px-2">
-      <span className="num whitespace-nowrap px-2 text-xs text-muted-foreground">
+    <nav aria-label="Paginación" className="flex shrink-0 items-center gap-3 px-3">
+      <span className="num hidden whitespace-nowrap text-xs text-muted-foreground sm:inline">
         <span className="font-medium text-foreground">{from}–{to}</span> de {p.total}
       </span>
-      {arrow(ArrowLeft01Icon, p.page - 1, p.page > 1, "Página anterior")}
-      {arrow(ArrowRight01Icon, p.page + 1, p.page < pages, "Página siguiente")}
+      <div className="flex items-center overflow-hidden rounded-lg border bg-background">
+        {arrow(ArrowLeft01Icon, p.page - 1, p.page > 1, "Página anterior")}
+        <span className="num min-w-14 px-2 text-center text-xs text-muted-foreground" aria-live="polite">
+          <span className="font-semibold text-foreground">{p.page}</span> / {pages}
+        </span>
+        {arrow(ArrowRight01Icon, p.page + 1, p.page < pages, "Página siguiente")}
+      </div>
     </nav>
   );
 }

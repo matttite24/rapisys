@@ -71,7 +71,7 @@ export function StockPanel({
           <div className="overflow-x-auto">
             <Table>
               <TableHeader>
-                <TableRow className="bg-muted/50 hover:bg-transparent">
+                <TableRow>
                   <TableHead>Fecha</TableHead>
                   <TableHead>Proveedor</TableHead>
                   <TableHead className="text-right">Costo s/IVA</TableHead>

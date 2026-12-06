@@ -22,7 +22,8 @@ function TableHeader({ className, ...props }: React.ComponentProps<"thead">) {
   return (
     <thead
       data-slot="table-header"
-      className={cn("[&_tr]:border-b", className)}
+      // Encabezado de todas las tablas: mismo fondo, sin resalte al pasar el cursor, para que las listas se lean igual.
+      className={cn("bg-surface-strong [&_tr]:border-b [&_tr]:bg-transparent [&_tr]:hover:bg-transparent", className)}
       {...props}
     />
   )

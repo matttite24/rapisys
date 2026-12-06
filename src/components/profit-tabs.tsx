@@ -16,6 +16,7 @@ export type ProfitTab = { key: string; label: string; count: number };
 export function ProfitTabs({
   tabs,
   activeKey,
+  heading,
   top,
   figures,
   note,
@@ -23,6 +24,8 @@ export function ProfitTabs({
 }: {
   tabs: ProfitTab[];
   activeKey: string;
+  // Rótulo de la pestaña (su título y una aclaración): va justo bajo las pestañas, antes de las tarjetas de resumen.
+  heading?: React.ReactNode;
   top?: React.ReactNode;
   figures: PageFigure[];
   note?: React.ReactNode;
@@ -38,15 +41,17 @@ export function ProfitTabs({
 
   return (
     <>
-      {top}
       <FolderTabs
         label="Revisión por facturas, gastos y entregas"
         tabs={tabs.map((t) => ({ key: t.key, label: t.label, count: t.count, icon: ICONS[t.key as keyof typeof ICONS] }))}
         activeKey={current?.key}
         onSelect={select}
       />
+      {/* Debajo de las pestañas, en este orden: la nota de la pestaña y el resumen. Así las pestañas no cambian de lugar. */}
+      {note && <p className="px-4 pt-3 text-xs text-muted-foreground">{note}</p>}
+      {heading}
+      {top}
       <PageFigures figures={figures} />
-      {note && <p className="border-b px-4 py-3 text-xs text-muted-foreground">{note}</p>}
       <div aria-busy={pending} className={cn("transition-opacity", pending && "opacity-60")}>
         {children}
       </div>

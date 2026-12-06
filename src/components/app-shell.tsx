@@ -1,49 +1,40 @@
 "use client";
 
 import { ListFilterNavigationProvider } from "@/components/list-filter-navigation";
-import { usePathname } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
 import { HugeiconsIcon } from "@hugeicons/react";
-import { ArrowLeft01Icon, ArrowRight01Icon, Menu01Icon } from "@hugeicons/core-free-icons";
+import { Menu01Icon } from "@hugeicons/core-free-icons";
 import { NavBadgesContext, NavBadgesSetContext } from "@/components/nav-badges";
 import { usePanelOpen } from "@/components/use-panel-open";
 import { useNarrowScreen, useRightPanelOpen } from "@/components/use-side-panel";
-import { HeaderCrumbContext, HeaderSlotContext, HeaderTitleContext } from "@/components/header-action";
-import { type NavModule } from "@/components/nav-config";
+import { HeaderCrumbContext, HeaderSearchSlotContext, HeaderSlotContext, HeaderTitleContext } from "@/components/header-action";
 import { PanelCardContext, PanelTopContext, type PanelCardParts } from "@/components/panel-slots";
 import { useModKey, PageFiguresContext, FooterActionsContext, FooterContextContext, PageNewActionContext, PagePaginationContext, PageShortcutsContext, type PageFigure, type PagePaginationState, type PageShortcut } from "@/components/page-shortcuts";
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
 import { cn } from "@/lib/utils";
 import { OrgContext } from "@/components/app-shell-nav";
-import { Rail } from "@/components/app-rail";
-import { Panel } from "@/components/app-panel";
+import { Sidebar } from "@/components/app-sidebar";
+import { SectionTabs } from "@/components/section-tabs";
 import { MobileNav } from "@/components/mobile-nav";
 import { MobileActionsContext, MobileBar, mobileBarHasContent, type MobileAction } from "@/components/mobile-bar";
 import { Footer, SectionHeader } from "@/components/app-footer";
+import { TopBar } from "@/components/top-bar";
 
 export function AppShell({
   org,
   account,
   orgSwitcher,
-  orgMenu,
   children,
 }: {
   org: string;
   account: React.ReactNode;
   orgSwitcher: React.ReactNode;
-  orgMenu: React.ReactNode;
   children: React.ReactNode;
 }) {
-  const pathname = usePathname();
-  const [peek, setPeek] = useState<{ module: NavModule; from: string } | null>(null);
-  // La vista previa vale solo hasta que cambia la ruta.
-  const preview = peek && peek.from === pathname ? peek.module : null;
-  // Se descarta al cambiar de ruta; si no, volver a la ruta de origen la resucitaría y taparía el subsidebar del proceso.
-  if (peek && peek.from !== pathname) setPeek(null);
   const mod = useModKey();
   const [panelPref, setPanelPref] = usePanelOpen();
-  // Plegada sola en pantallas angostas o con la columna derecha abierta; el usuario puede abrirla mientras dure ese estado.
+  // La barra lateral se pliega sola en pantallas angostas o con la columna derecha abierta; el usuario puede abrirla mientras dure ese estado.
   const narrow = useNarrowScreen();
   const rightOpen = useRightPanelOpen();
   const auto = narrow || rightOpen;
@@ -59,7 +50,7 @@ export function AppShell({
     if (auto) setForced(next);
     else setPanelPref(next);
   };
-  // Atajo para plegar o abrir las opciones: Ctrl/⌘ + B.
+  // Atajo para plegar o abrir la barra lateral: Ctrl/⌘ + B.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.code !== "KeyB" || e.altKey || e.shiftKey || !(e.ctrlKey || e.metaKey)) return;
@@ -71,6 +62,7 @@ export function AppShell({
   });
   const [mobileOpen, setMobileOpen] = useState(false);
   const [slot, setSlot] = useState<HTMLElement | null>(null);
+  const [searchSlot, setSearchSlot] = useState<HTMLElement | null>(null);
   const [title, setTitle] = useState<React.ReactNode>(null);
   const [crumb, setCrumb] = useState<React.ReactNode>(null);
   const [panelTop, setPanelTop] = useState<React.ReactNode>(null);
@@ -93,6 +85,7 @@ export function AppShell({
     <ListFilterNavigationProvider>
     <OrgContext.Provider value={org}>
       <HeaderSlotContext.Provider value={slot}>
+      <HeaderSearchSlotContext.Provider value={searchSlot}>
       <HeaderTitleContext.Provider value={setTitle}>
       <HeaderCrumbContext.Provider value={setCrumb}>
       <PanelTopContext.Provider value={setPanelTop}>
@@ -107,49 +100,21 @@ export function AppShell({
       <NavBadgesSetContext.Provider value={setNavBadges}>
       <NavBadgesContext.Provider value={navBadges}>
       {/* Con una columna lateral fija abierta (--assign-w), toda la interfaz, encabezado incluido, se empuja a la izquierda. */}
-      <div className="fixed inset-0 flex flex-col lg:pr-(--assign-w,0rem) lg:transition-[padding] lg:duration-200 lg:ease-[cubic-bezier(0.2,0,0,1)] motion-reduce:lg:transition-none print:static print:block">
-      <div className="flex h-0 min-h-0 flex-1 print:block print:h-auto">
-        {/* Escritorio */}
-        <aside className="relative hidden shrink-0 border-r border-foreground/10 md:flex md:pb-(--footer-height) print:hidden">
-          <Rail
-            preview={preview}
-            onOpenPanel={(m) => {
-              setPanelOpen(true);
-              setPeek({ module: m, from: pathname });
-            }}
-          />
-          {/* Siempre montada: el ancho se anima y la columna conserva su tamaño por dentro, así el
-              contenido no se reacomoda mientras se abre o se cierra. Cerrada, no recibe foco. */}
-          <div
-            inert={!panelOpen}
-            aria-hidden={!panelOpen}
-            className={cn(
-              "flex shrink-0 overflow-hidden transition-[width] duration-200 ease-[cubic-bezier(0.2,0,0,1)] motion-reduce:transition-none",
-              panelOpen ? "w-60" : "w-0",
-            )}
-          >
-            <Panel card={panelCard} preview={preview} />
-          </div>
-          {/* Plegar o abrir las opciones: un botón sobre el borde que separa el riel de la columna, a media altura de la pantalla. */}
-          <button
-            type="button"
-            onClick={() => setPanelOpen((v) => !v)}
-            aria-expanded={panelOpen}
-            aria-label={panelOpen ? "Ocultar opciones" : "Mostrar opciones"}
-            title={`${panelOpen ? "Ocultar" : "Mostrar"} opciones (${mod} B)`}
-            className="absolute top-1/2 left-16 z-[26] grid size-7 -translate-x-1/2 -translate-y-1/2 place-items-center rounded-full border bg-background text-muted-foreground shadow-xs transition-colors outline-none hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring print:hidden"
-          >
-            <HugeiconsIcon icon={panelOpen ? ArrowLeft01Icon : ArrowRight01Icon} className="size-3" strokeWidth={2.5} aria-hidden />
-          </button>
-        </aside>
+      <div className="fixed inset-0 flex flex-col bg-layer-2 lg:pr-(--assign-w,0rem) lg:transition-[padding] lg:duration-200 lg:ease-[cubic-bezier(0.2,0,0,1)] motion-reduce:lg:transition-none print:static print:block print:bg-transparent">
+      <TopBar expanded={panelOpen} onToggle={() => setPanelOpen((v) => !v)} mod={mod} orgSwitcher={orgSwitcher} crumb={crumb} />
+      <div className="flex h-0 min-h-0 flex-1 gap-1 md:pr-3 md:pb-3 print:block print:h-auto print:p-0">
+        {/* Escritorio: barra lateral principal, sobre el lienzo, que se pliega a íconos y lleva las subsecciones de cada módulo. */}
+        <Sidebar expanded={panelOpen} account={account} />
 
-        {/* Celda de contenido: encabezado de sección + página */}
-        <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+        {/* Contenido: una tarjeta con el encabezado, las partes del proceso abierto y la página. El pie (cifras, atajos y
+            paginación) flota sobre su borde inferior. */}
+        <div className="relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden bg-background md:rounded-xl md:border print:overflow-visible print:rounded-none print:border-0">
           <SectionHeader
             setSlot={setSlot}
+            setSearchSlot={setSearchSlot}
             title={title}
             crumb={crumb}
-            panelOpen={panelOpen}
+            info={panelCard?.head}
             leading={
               <Sheet open={mobileOpen} onOpenChange={setMobileOpen}>
               <SheetTrigger
@@ -180,8 +145,9 @@ export function AppShell({
               </SheetContent>
             </Sheet>
             }
-          />
-          {/* El pie flota sobre el borde inferior (desenfocado): el relleno inferior deja el final del contenido por encima de él. */}
+          >
+            <SectionTabs trailing={panelCard?.tail} />
+          </SectionHeader>
           <main
             className={cn(
               "flex-1 overflow-y-auto md:pb-(--footer-height) print:overflow-visible",
@@ -191,20 +157,17 @@ export function AppShell({
           >
             {children}
           </main>
+          <Footer
+            setActionsSlot={setFooterActionsSlot}
+            setContextSlot={setFooterContextSlot}
+            newLabel={newLabel}
+            pageShortcuts={pageShortcuts}
+            pageFigures={pageFigures}
+            pagePagination={pagePagination}
+          />
         </div>
       </div>
       <MobileBar figures={pageFigures} pagination={pagePagination} actions={mobileActions} />
-      <Footer
-        setActionsSlot={setFooterActionsSlot}
-        setContextSlot={setFooterContextSlot}
-        newLabel={newLabel}
-        account={account}
-        orgMenu={orgMenu}
-        panelOpen={panelOpen}
-        pageShortcuts={pageShortcuts}
-        pageFigures={pageFigures}
-        pagePagination={pagePagination}
-      />
       </div>
       </NavBadgesContext.Provider>
       </NavBadgesSetContext.Provider>
@@ -219,6 +182,7 @@ export function AppShell({
       </PanelTopContext.Provider>
       </HeaderCrumbContext.Provider>
       </HeaderTitleContext.Provider>
+      </HeaderSearchSlotContext.Provider>
       </HeaderSlotContext.Provider>
     </OrgContext.Provider>
     </ListFilterNavigationProvider>

@@ -212,7 +212,7 @@ export function SupplyList({
                 </div>
                 {cols.has("asset") && (
                   <div role="cell" className="min-w-0">
-                    <LineAssetPicker org={org} contractId={contractId} lineId={l.id} line={`línea ${l.n}`} asset={l.asset} canAct={canAct} />
+                    <LineAssetPicker org={org} contractId={contractId} lineId={l.id} line={`línea ${l.n}`} description={l.description} asset={l.asset} canAct={canAct} />
                   </div>
                 )}
                 {cols.has("quantity") && (

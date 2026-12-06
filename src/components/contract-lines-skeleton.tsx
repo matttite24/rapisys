@@ -18,7 +18,7 @@ export function LinesTableSkeleton({ rows = 6 }: { rows?: number }) {
     <div role="status" aria-label="Cargando líneas">
       <Table>
         <TableHeader>
-          <TableRow className="hover:bg-transparent">
+          <TableRow>
             <TableHead className={`${TH} w-px text-right`}>N.º</TableHead>
             <TableHead className={`${TH} ${PRODUCT_COL}`}>Producto</TableHead>
             <TableHead className={`${TH} w-28 text-right`}>Cantidad</TableHead>

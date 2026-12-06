@@ -124,7 +124,7 @@ export function FilesBoard({
       ) : (
         <Table>
           <TableHeader>
-            <TableRow className="hover:bg-transparent">
+            <TableRow>
               <TableHead>Archivo</TableHead>
               <TableHead>Pertenece a</TableHead>
               <TableHead className="text-right">Tamaño</TableHead>

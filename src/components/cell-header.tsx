@@ -7,12 +7,17 @@ export const CELL_ROW = "flex h-15 shrink-0 items-center border-b";
 export function CellHeader({
   title,
   subtitle,
+  subtitleClassName,
+  center,
   leading,
   action,
   className,
 }: {
   title: React.ReactNode;
   subtitle?: React.ReactNode;
+  subtitleClassName?: string;
+  // Entre el título y la acción (el buscador del listado).
+  center?: React.ReactNode;
   leading?: React.ReactNode;
   action?: React.ReactNode;
   className?: string;
@@ -22,9 +27,13 @@ export function CellHeader({
       {leading}
       <div className="flex min-w-0 flex-1 flex-col gap-0.5">
         <span className="truncate caps-md font-medium">{title}</span>
-        {subtitle && <span className="truncate text-xs text-muted-foreground">{subtitle}</span>}
+        {subtitle && <span className={cn("truncate text-xs text-muted-foreground", subtitleClassName)}>{subtitle}</span>}
       </div>
-      {action}
+      {center}
+      {action && (
+        // Con buscador al centro, título y acciones reparten el resto por igual para que quede de verdad en el medio.
+        <div className={cn("flex items-center justify-end", center && "flex-1 basis-0 peer-empty/c:flex-none")}>{action}</div>
+      )}
     </header>
   );
 }

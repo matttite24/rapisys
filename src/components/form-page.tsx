@@ -6,6 +6,7 @@ import { HugeiconsIcon } from "@hugeicons/react";
 import { HeaderSlot } from "@/components/header-action";
 import { useMobileAction } from "@/components/mobile-bar";
 import { Button, buttonVariants } from "@/components/ui/button";
+import { cn } from "@/lib/utils";
 
 // Piezas comunes de los formularios de página (items, activos, clientes, responsables, proveedores): Cancelar y Guardar
 // en el encabezado, y el error general como banda sobre las secciones.
@@ -17,11 +18,11 @@ export function FormPageActions({ formId, cancelHref, pending }: { formId: strin
   useMobileAction({ label: pending ? "Guardando…" : "Guardar", icon: FloppyDiskIcon, formId, disabled: pending, inline: true, primary: true });
   return (
     <HeaderSlot>
-      <div className="flex h-full items-stretch max-md:hidden">
-        <Link href={cancelHref} className={buttonVariants({ variant: "ghost" }) + " h-auto! self-stretch px-4"}>
+      <div className="flex items-center gap-2 max-md:hidden">
+        <Link href={cancelHref} className={buttonVariants({ variant: "ghost" }) + " px-4"}>
           Cancelar
         </Link>
-        <Button type="submit" form={formId} disabled={pending} className="-mr-4 h-auto! gap-2 border-0! bg-clip-border! px-5">
+        <Button type="submit" form={formId} disabled={pending} className="gap-2 px-4">
           <HugeiconsIcon icon={FloppyDiskIcon} className="size-4" />
           {pending ? "Guardando…" : "Guardar"}
         </Button>
@@ -31,10 +32,10 @@ export function FormPageActions({ formId, cancelHref, pending }: { formId: strin
 }
 
 // Error general del guardado (los de cada campo salen junto a su campo).
-export function FormError({ error }: { error?: string }) {
+export function FormError({ error, className }: { error?: string; className?: string }) {
   if (!error) return null;
   return (
-    <div role="alert" className="border-b border-destructive/40 bg-destructive/10 px-4 py-3 text-sm text-destructive">
+    <div role="alert" className={cn("border-b border-destructive/40 bg-destructive/10 px-4 py-3 text-sm text-destructive", className)}>
       {error}
     </div>
   );

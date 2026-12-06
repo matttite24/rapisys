@@ -10,7 +10,7 @@ import { EditContract } from "@/components/edit-contract";
 import { OnlyAtDetail } from "@/components/only-at-detail";
 import { NavBadges } from "@/components/nav-badges";
 import { PanelCard, PanelTop } from "@/components/panel-slots";
-import { ProcessCard, ProcessHead } from "@/components/process-card";
+import { ProcessCard, ProcessHead, ProcessTail } from "@/components/process-card";
 import { getContract } from "@/lib/contract-data";
 import { finishBlocker } from "@/lib/contract-completion";
 import { addDaysIso, daysLeft, formatIso } from "@/lib/dates";
@@ -89,11 +89,11 @@ async function ContractChrome({ params }: { params: LayoutProps<"/[org]/contrato
       <HeaderSlot>
         <OnlyAtDetail>
           {c.status !== "new" && (
-            <div className="hidden self-stretch md:flex">
+            <div className="hidden items-center md:flex">
               <EditContract org={org} contractId={id} />
             </div>
           )}
-          <div className="hidden self-stretch md:flex">
+          <div className="hidden items-center md:flex">
             <StatusControl org={org} contractId={id} status={c.status} kind={c.kind} deliveries={deliveries} summary={summary} blocker={blocker} collect={collect} inHeader />
           </div>
         </OnlyAtDetail>
@@ -105,6 +105,7 @@ async function ContractChrome({ params }: { params: LayoutProps<"/[org]/contrato
       {/* El proceso abierto en la columna de opciones: tipo y monto en la fila del encabezado, y debajo la tarjeta con el resto. */}
       <PanelCard
         head={<ProcessHead kind={c.kind} total={amount} />}
+        tail={<ProcessTail status={c.status} kind={c.kind} deliveries={deliveries} delivery={summary.delivery} daysLeft={credit || (c.status !== "new" && c.status !== "in_progress") ? null : daysLeft(c.start_date, Number(c.term_days))} />}
         body={<ProcessCard code={c.code as string} name={c.name as string} client={client?.name} status={c.status} kind={c.kind} deliveries={deliveries} delivery={summary.delivery} daysLeft={credit || (c.status !== "new" && c.status !== "in_progress") ? null : daysLeft(c.start_date, Number(c.term_days))} />}
       />
       {/* Solo el menú móvil: en escritorio el estado y la fecha están en el encabezado. */}

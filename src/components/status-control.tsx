@@ -73,7 +73,7 @@ export function StatusControl({
 
   return (
     <div className={inHeader ? "relative flex" : "flex flex-col gap-2"}>
-      <div className={inHeader ? "flex items-stretch gap-2" : "flex flex-wrap items-center gap-2"}>
+      <div className={inHeader ? "flex items-center gap-2" : "flex flex-wrap items-center gap-2"}>
         {/* En el encabezado el estado ya está en la columna de opciones y no se retrocede: solo el paso siguiente. */}
         {!inHeader && (
         <StatusChip status={status} kind={kind} deliveries={deliveries} className="select-none" />
@@ -90,7 +90,7 @@ export function StatusControl({
             <Button
               variant="brand"
               disabled={pending || Boolean(blocker)}
-              className={cn(inHeader && "-mr-4 h-auto! gap-2 rounded-none! border-0! bg-clip-border! px-5")}
+              className={cn(inHeader && "h-9 min-h-9 gap-2 px-4")}
               onClick={() => (next === "in_progress" ? setConfirmOpen(true) : next === "paid" && collect ? setCollectOpen(true) : go(next))}
             >
               {label(next)}
@@ -134,7 +134,7 @@ export function StatusControl({
           </AlertDialogHeader>
 
           {summary && (
-            <dl className="grid grid-cols-2 gap-px border bg-border [&>div]:bg-popover [&>div]:p-3">
+            <dl className="grid grid-cols-2 gap-2 [&>div]:rounded-lg [&>div]:bg-muted/50 [&>div]:p-3">
               <div className="col-span-2">
                 <dt className={SUMMARY_LABEL}>Proceso</dt>
                 <dd className="num break-all">{summary.code}</dd>

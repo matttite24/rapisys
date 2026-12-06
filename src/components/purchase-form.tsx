@@ -323,14 +323,14 @@ export function PurchaseForm({
   return (
     <>
       <HeaderSlot>
-        <div className="flex h-full items-stretch gap-1">
+        <div className="flex items-center gap-2">
           {draftId ? (
             <>
-              <Button variant="ghost" className="h-auto! gap-2 px-4" disabled={saving} title={`Guardar (${modKey} S)`} onClick={() => save(false)}>
+              <Button variant="ghost" className="gap-2 px-4" disabled={saving} title={`Guardar (${modKey} S)`} onClick={() => save(false)}>
                 <HugeiconsIcon icon={FloppyDiskIcon} className="size-4" />
                 <span className="max-sm:hidden">Guardar</span>
               </Button>
-              <Button className="-mr-4 h-auto! gap-2 border-0! bg-clip-border! px-5" disabled={saving || blockers.length > 0} title={`Completar (${modKey} Enter)`} onClick={() => save(true)}>
+              <Button className="gap-2 px-4" disabled={saving || blockers.length > 0} title={`Completar (${modKey} Enter)`} onClick={() => save(true)}>
                 <HugeiconsIcon icon={Tick02Icon} className="size-4" />
                 <span className="max-sm:hidden">{saving ? "Guardando…" : "Completar"}</span>
               </Button>
@@ -338,25 +338,25 @@ export function PurchaseForm({
           ) : (
             <>
               {dirty && !leaving ? (
-                <Button variant="ghost" className="h-auto! self-stretch px-4" onClick={() => setLeaving(true)}>
+                <Button variant="ghost" className="px-4" onClick={() => setLeaving(true)}>
                   Cancelar
                 </Button>
               ) : dirty ? (
                 <Button
                   variant="ghost"
                   autoFocus
-                  className="h-auto! self-stretch px-4 text-destructive"
+                  className="px-4 text-destructive"
                   onClick={() => router.push(listUrl)}
                   onBlur={() => setLeaving(false)}
                 >
                   ¿Salir sin guardar?
                 </Button>
               ) : (
-                <Link href={listUrl} className={cn(buttonVariants({ variant: "ghost" }), "h-auto! self-stretch px-4")}>
+                <Link href={listUrl} className={cn(buttonVariants({ variant: "ghost" }), "px-4")}>
                   Cancelar
                 </Link>
               )}
-              <Button className="-mr-4 h-auto! gap-2 border-0! bg-clip-border! px-5" disabled={saving} title={`Guardar (${modKey} S)`} onClick={() => save(false)}>
+              <Button className="gap-2 px-4" disabled={saving} title={`Guardar (${modKey} S)`} onClick={() => save(false)}>
                 <HugeiconsIcon icon={FloppyDiskIcon} className="size-4" />
                 <span className="max-sm:hidden">{saving ? "Guardando…" : "Guardar"}</span>
               </Button>

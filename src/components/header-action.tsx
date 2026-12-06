@@ -10,6 +10,10 @@ import { PageNewActionContext } from "@/components/page-shortcuts";
 import { useMobileAction } from "@/components/mobile-bar";
 import { cn } from "@/lib/utils";
 
+// Espacio central del encabezado, entre el título y las acciones, donde las pantallas de listado colocan su buscador. Sin
+// `undefined` (fuera del shell) el buscador se queda en su fila de siempre; `null` es «el encabezado aún no se montó».
+export const HeaderSearchSlotContext = createContext<HTMLElement | null | undefined>(undefined);
+
 // Elemento del encabezado donde las páginas colocan su acción principal.
 export const HeaderSlotContext = createContext<HTMLElement | null>(null);
 
@@ -65,9 +69,9 @@ export function HeaderAction({ icon, label, href, onClick, disabled, title, seco
 
   const className = cn(
     buttonVariants({ variant: secondary ? "ghost" : "brand" }),
-    "h-full! rounded-none! border-0! bg-clip-border! px-5 gap-2 max-md:hidden",
+    "h-9 min-h-9 shrink-0 gap-2 px-4 max-md:hidden",
     // Las secundarias van a la izquierda y la principal al borde derecho, sin importar en qué orden se monten.
-    secondary ? "order-first" : "order-last -mr-4",
+    secondary ? "order-first" : "order-last",
   );
   const content = (
     <>

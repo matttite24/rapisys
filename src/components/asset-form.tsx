@@ -7,7 +7,7 @@ import { FormField } from "@/components/form-field";
 import { HeaderTitle } from "@/components/header-action";
 import { NumericInput } from "@/components/numeric-input";
 import { PageFooterActions } from "@/components/page-shortcuts";
-import { CellGrid, PageSection } from "@/components/page-section";
+import { FORM_LAYOUT, FieldGrid, FormSection } from "@/components/page-section";
 import { Input } from "@/components/ui/input";
 import { NativeSelect } from "@/components/ui/native-select";
 import { deleteAsset, saveAsset } from "@/lib/asset-actions";
@@ -49,7 +49,7 @@ export function AssetForm({
   }, [state]);
 
   return (
-    <form
+    <form className={FORM_LAYOUT}
       id={formId}
       ref={formRef}
       noValidate
@@ -62,10 +62,10 @@ export function AssetForm({
     >
       <HeaderTitle>{asset ? "Editar activo" : "Nuevo activo"}</HeaderTitle>
       <FormPageActions formId={formId} cancelHref={`/${org}/bodega/activos`} pending={pending} />
-      <FormError error={state?.error} />
+      <FormError error={state?.error} className="rounded-lg border" />
 
-      <PageSection index="01" label="Identificación" className="p-0">
-        <CellGrid className="border-0 md:grid-cols-2 xl:grid-cols-4">
+      <FormSection title="Identificación">
+        <FieldGrid className="md:grid-cols-2 xl:grid-cols-4">
           <FormField name="kind" label="Tipo" error={errors.kind}>
             {(a11y) => (
               <NativeSelect {...a11y} className="w-full" required defaultValue={asset?.kind ?? ""}>
@@ -87,11 +87,11 @@ export function AssetForm({
           <FormField name="plate" label="Placa o código (opcional)">
             {(a11y) => <Input {...a11y} className="font-mono uppercase" defaultValue={asset?.plate ?? ""} />}
           </FormField>
-        </CellGrid>
-      </PageSection>
+        </FieldGrid>
+      </FormSection>
 
-      <PageSection index="02" label="Datos técnicos" className="p-0">
-        <CellGrid className="border-0 md:grid-cols-3">
+      <FormSection title="Datos técnicos">
+        <FieldGrid className="md:grid-cols-3">
           <FormField name="brand" label="Marca (opcional)">
             {(a11y) => <Input {...a11y} defaultValue={asset?.brand ?? ""} />}
           </FormField>
@@ -115,8 +115,8 @@ export function AssetForm({
           <FormField name="other" label="Otro (opcional)" error={errors.other} className="md:col-span-3">
             {(a11y) => <Input {...a11y} maxLength={200} defaultValue={asset?.other ?? ""} />}
           </FormField>
-        </CellGrid>
-      </PageSection>
+        </FieldGrid>
+      </FormSection>
 
       {asset && canDelete && (
         <PageFooterActions>

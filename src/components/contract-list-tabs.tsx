@@ -4,7 +4,7 @@ import { CELL_ROW } from "@/components/cell-header";
 import { TabCount } from "@/components/count-tabs";
 import { FolderTabs } from "@/components/folder-tabs";
 import { useState } from "react";
-import { Cancel01Icon, LeftToRightListBulletIcon } from "@hugeicons/core-free-icons";
+import { Cancel01Icon, Layers01Icon } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
 import { SearchInput } from "@/components/search-input";
 import { Button } from "@/components/ui/button";
@@ -48,7 +48,7 @@ export function AllLists({
         onClick={() => setOpen(true)}
         className="mr-2 mb-px flex h-full shrink-0 items-center px-2 text-muted-foreground transition-colors hover:text-foreground"
       >
-        <HugeiconsIcon icon={LeftToRightListBulletIcon} className="size-5" />
+        <HugeiconsIcon icon={Layers01Icon} className="size-5" />
       </button>
       <SheetContent side="left" showCloseButton={false} className="gap-0 bg-background data-[side=left]:w-full data-[side=left]:sm:max-w-md">
         <SheetHeader className={cn(CELL_ROW, "flex-row justify-between gap-3 px-4 pr-4 shadow-bar")}>

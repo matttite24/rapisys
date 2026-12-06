@@ -10,7 +10,7 @@ import { MoneyInput } from "@/components/money-input";
 import { NumericInput } from "@/components/numeric-input";
 import { FieldError } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
-import { CellGrid, PageSection } from "@/components/page-section";
+import { FORM_LAYOUT, FieldGrid, FormSection } from "@/components/page-section";
 import { NativeSelect } from "@/components/ui/native-select";
 import { SearchInput } from "@/components/search-input";
 import { searchParties } from "@/lib/party-search-actions";
@@ -226,12 +226,12 @@ export function ContractForm({
   }
 
   return (
-    <form ref={formRef} onSubmit={onSubmit} noValidate>
+    <form className={FORM_LAYOUT} ref={formRef} onSubmit={onSubmit} noValidate>
       <input type="hidden" name="org" value={org} />
       <input type="hidden" name="credit" value={credit ? "1" : "0"} />
 
-      <PageSection index="01" label="Identificación" className="p-0">
-        <CellGrid className="border-0 border-t-0 md:grid-cols-2">
+      <FormSection title="Identificación">
+        <FieldGrid className="md:grid-cols-2">
           <FormField name="name" label="Nombre del proceso" error={errors.name}>
             {(a11y) => <Input {...a11y} required autoFocus={!contract} defaultValue={contract?.name} />}
           </FormField>
@@ -244,19 +244,19 @@ export function ContractForm({
               )
             }
           </FormField>
-        </CellGrid>
-      </PageSection>
+        </FieldGrid>
+      </FormSection>
 
-      <PageSection index="02" label="Partes" className="p-0">
-        <CellGrid className="border-0 md:grid-cols-2">
+      <FormSection title="Partes">
+        <FieldGrid className="md:grid-cols-2">
           <PartyPicker org={org} prefix="client" label="Cliente" errors={errors} initial={contract ? { id: contract.clientId, name: clientName ?? "" } : undefined} />
           <PartyPicker org={org} prefix="manager" label="Responsable de contrato" errors={errors} initial={contract ? { id: contract.managerId, name: managerName ?? "" } : undefined} />
-        </CellGrid>
-      </PageSection>
+        </FieldGrid>
+      </FormSection>
 
-      <PageSection index="03" label="Condiciones" className="p-0">
+      <FormSection title="Condiciones">
         {!contract && (
-          <label className="flex items-start gap-3 border-b px-6 py-4 text-sm">
+          <label className="flex items-start gap-3 rounded-lg bg-background p-4 text-sm">
             <input type="checkbox" className="mt-0.5 size-4" checked={credit} onChange={(e) => setCredit(e.target.checked)} />
             <span>
               <span className="font-medium">Proceso a crédito</span>
@@ -264,7 +264,7 @@ export function ContractForm({
             </span>
           </label>
         )}
-        <CellGrid className="border-0 md:grid-cols-4">
+        <FieldGrid className="md:grid-cols-4">
           <FormField
             name="total"
             label="Monto total en USD (incluye IVA)"
@@ -305,8 +305,8 @@ export function ContractForm({
               {credit ? "Sin plazo de entrega" : end ? `Inicio + ${termDays} días` : "Elige el inicio y el plazo"}
             </span>
           </div>
-        </CellGrid>
-      </PageSection>
+        </FieldGrid>
+      </FormSection>
 
       <div className="flex flex-col gap-4 p-6">
         {state?.error && <FieldError>{state.error}</FieldError>}

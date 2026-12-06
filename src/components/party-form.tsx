@@ -7,7 +7,7 @@ import { HeaderTitle } from "@/components/header-action";
 import { NumericInput } from "@/components/numeric-input";
 import { ConfirmDelete } from "@/components/confirm-delete";
 import { PageFooterActions } from "@/components/page-shortcuts";
-import { CellGrid, PageSection } from "@/components/page-section";
+import { FORM_LAYOUT, FieldGrid, FormSection } from "@/components/page-section";
 import { NativeSelect } from "@/components/ui/native-select";
 import { Input } from "@/components/ui/input";
 import { deleteParty, saveParty } from "@/lib/party-actions";
@@ -95,16 +95,16 @@ export function PartyForm({
 
   // Mismo estilo que el formulario de items: título y acciones en el encabezado, sección en celdas.
   return (
-    <form id={formId} ref={formRef} noValidate onSubmit={submit}>
+    <form className={FORM_LAYOUT} id={formId} ref={formRef} noValidate onSubmit={submit}>
       <HeaderTitle>{party ? `Editar ${cfg.singular}` : cfg.newLabel}</HeaderTitle>
       <FormPageActions formId={formId} cancelHref={cancelHref} pending={pending} />
-      <FormError error={state?.error} />
+      <FormError error={state?.error} className="rounded-lg border" />
 
-      <PageSection index="01" label={`Datos del ${cfg.singular}`} className="p-0">
-        <CellGrid className="border-0 md:grid-cols-2">
+      <FormSection>
+        <FieldGrid className="md:grid-cols-2">
           <PartyFields kind={kind} party={party} defaultClientType={defaultClientType} errors={errors} />
-        </CellGrid>
-      </PageSection>
+        </FieldGrid>
+      </FormSection>
 
       {party && canDelete && (
         <PageFooterActions>

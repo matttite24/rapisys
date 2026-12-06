@@ -7,7 +7,7 @@ import { ConsolidatedExport } from "@/components/consolidated-export";
 import { BillingTable, type BillingLine, type BillingServerTotals } from "@/components/billing-table";
 import { Download01Icon } from "@hugeicons/core-free-icons";
 import { HeaderAction } from "@/components/header-action";
-import { PageSection } from "@/components/page-section";
+import { PageSection, SectionBar, STATS } from "@/components/page-section";
 import { assetsForLines } from "@/lib/line-assets";
 import { Pager } from "@/components/pager";
 import { ProfitTabs, type ProfitTab } from "@/components/profit-tabs";
@@ -132,6 +132,7 @@ async function Profit({ params, searchParams }: { params: IdParams; searchParams
   let panel: React.ReactNode;
   let barFigures: PageFigure[];
   let note: React.ReactNode | undefined;
+  let heading: React.ReactNode | undefined;
   if (delivery) {
     const g = summarizeProfit([totalsOf(delivery)], 0);
     const lines = await deliveryLines(supabase, delivery.id, page);
@@ -167,6 +168,7 @@ async function Profit({ params, searchParams }: { params: IdParams; searchParams
   } else if (active === "consolidado") {
     const rows = await consolidatedRows(supabase, id);
     panel = <ConsolidatedPanel rows={rows} base={base} />;
+    heading = <SectionBar bare label="Lista de entregas" meta="Entregas vigentes, sin anuladas" />;
     const counted = rows.reduce((a, r) => a + r.counted, 0);
     const final = rows.reduce((a, r) => a + r.final_cents, 0);
     const cost = rows.reduce((a, r) => a + r.cost_cents, 0);
@@ -179,6 +181,7 @@ async function Profit({ params, searchParams }: { params: IdParams; searchParams
   } else if (active === "items") {
     const items = await itemRows(supabase, id, page);
     panel = <ItemsPanel rows={items.rows} total={items.total} page={page} base={base} />;
+    heading = <SectionBar bare label="Consolidado de items" meta="Entregas vigentes, sin anuladas" />;
     barFigures = [
       { label: items.total === 1 ? "Item" : "Items", value: String(items.total) },
       { label: "Entregas", value: String(deliveries.length) },
@@ -211,13 +214,14 @@ async function Profit({ params, searchParams }: { params: IdParams; searchParams
       activeKey={delivery ? "consolidado" : active}
       figures={barFigures}
       note={note}
+      heading={heading}
       // Con una entrega abierta se oculta el resumen del proceso: solo quedan las cifras de esa entrega, para no confundirlas.
       top={
         delivery || active === "consolidado" ? undefined : (
         <PageSection className="p-0">
-          <dl className="grid divide-x divide-y border-b sm:grid-cols-2 lg:grid-cols-5 lg:divide-y-0 [&>div]:p-4">
+          <dl className={cn(STATS, "sm:grid-cols-2 lg:grid-cols-5")}>
             {figures.map((f) => (
-              <div key={f.label} className={cn("flex min-w-0 flex-col gap-1", f.strong && "bg-surface-strong")}>
+              <div key={f.label} className={cn("flex min-w-0 flex-col gap-1", f.strong && "bg-muted")}>
                 <dt className="caps text-muted-foreground">{f.label}</dt>
                 <dd className={cn("num font-mono text-lg", f.strong && "font-semibold", f.negative && "text-destructive")}>{f.value}</dd>
                 {f.note && <p className="text-xs text-muted-foreground">{f.note}</p>}
@@ -275,14 +279,14 @@ async function itemRows(supabase: Supabase, contractId: string, page: number) {
 
 function ItemsPanel({ rows, total, page, base }: { rows: ItemRow[]; total: number; page: number; base: string }) {
   return (
-    <PageSection label="Consolidado de items" meta="Entregas vigentes, sin anuladas" className="p-0">
+    <PageSection className="p-0">
       {total > 0 && <HeaderAction icon={Download01Icon} label="Exportar" title="Exportar el consolidado de items a Excel" secondary download href={`${base}/revision/items/excel`} />}
       {rows.length === 0 ? (
         <p className="p-6 text-sm text-muted-foreground">Todavía no hay items entregados.</p>
       ) : (
         <Table>
-          <TableHeader className="bg-surface-strong">
-            <TableRow className="hover:bg-transparent">
+          <TableHeader>
+            <TableRow>
               <TableHead>Fecha</TableHead>
               <TableHead>Entrega</TableHead>
               <TableHead>Item</TableHead>
@@ -333,21 +337,21 @@ function ConsolidatedPanel({ rows, base }: { rows: ConsolidatedRow[]; base: stri
   const pending = rows.reduce((a, r) => a + r.uncalculated, 0);
   const strip = "flex min-w-0 flex-col gap-1";
   return (
-    <PageSection label="Lista de entregas" meta="Entregas vigentes, sin anuladas" className="p-0">
+    <PageSection className="p-0">
       <ConsolidatedExport href={`${base}/revision/consolidado/excel`} />
-      <dl className="grid grid-cols-2 gap-px border-b bg-border sm:grid-cols-4 [&>div]:bg-background [&>div]:p-4">
+      {pending > 0 && <p className="px-4 pt-3 text-xs text-muted-foreground">{pending} {pending === 1 ? "línea por revisar" : "líneas por revisar"}: sin compra o sin valor final todavía.</p>}
+      <dl className={cn(STATS, "grid-cols-2 sm:grid-cols-4")}>
         <div className={strip}><dt className="caps text-muted-foreground" title="Lo realmente pagado, con IVA">Costo total</dt><dd className="num font-mono text-lg">{formatCents(cost)}</dd></div>
         <div className={strip}><dt className="caps text-muted-foreground" title="Suma del valor final de cada entrega revisada">Valor final</dt><dd className="num font-mono text-lg">{formatCents(final)}</dd></div>
         <div className={strip}><dt className="caps text-muted-foreground" title="Valor final − costo total">Utilidad generada</dt><dd className={cn("num font-mono text-lg font-semibold", profit < 0 && "text-destructive")}>{formatCents(profit)}</dd></div>
         <div className={strip}><dt className="caps text-muted-foreground" title="Utilidad generada ÷ costo total">Margen aplicado</dt><dd className="num font-mono text-lg">{pct(cost > 0 ? (profit / cost) * 100 : null)}</dd></div>
       </dl>
-      {pending > 0 && <p className="border-b px-4 py-2 text-xs text-muted-foreground">{pending} {pending === 1 ? "línea por revisar" : "líneas por revisar"}: sin compra o sin valor final todavía.</p>}
       {rows.length === 0 ? (
         <p className="p-6 text-sm text-muted-foreground">Todavía no hay entregas.</p>
       ) : (
         <Table>
-          <TableHeader className="bg-surface-strong">
-            <TableRow className="hover:bg-transparent">
+          <TableHeader>
+            <TableRow>
               <TableHead>Entrega</TableHead>
               <TableHead>Fecha de entrega</TableHead>
               <TableHead>Lista</TableHead>
@@ -444,8 +448,8 @@ function InvoicesPanel({
         <p className="p-6 text-sm text-muted-foreground">Aún no hay facturas de compra.</p>
       ) : (
         <Table>
-          <TableHeader className="bg-surface-strong">
-            <TableRow className="hover:bg-transparent">
+          <TableHeader>
+            <TableRow>
               <TableHead>Factura</TableHead>
               <TableHead>Proveedor</TableHead>
               <TableHead>Fecha</TableHead>
@@ -501,8 +505,8 @@ function ExpensesPanel({ rows, base }: { rows: { id: string; spent_on: string; c
         <p className="p-6 text-sm text-muted-foreground">Aún no hay gastos registrados.</p>
       ) : (
         <Table>
-          <TableHeader className="bg-surface-strong">
-            <TableRow className="hover:bg-transparent">
+          <TableHeader>
+            <TableRow>
               <TableHead>Concepto</TableHead>
               <TableHead>Pagado a</TableHead>
               <TableHead>Fecha</TableHead>

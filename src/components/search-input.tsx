@@ -1,10 +1,13 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { createContext, useContext, useEffect, useRef, useState } from "react";
 import { Cancel01Icon, Search01Icon } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
 import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
+
+// Dentro del encabezado de la pantalla la búsqueda es un campo compacto y redondeado (lo pone `SearchBar`).
+export const HeaderSearchContext = createContext(false);
 
 // Búsqueda única del sistema: lupa de la marca, campo de texto, "x" del sistema para borrar y, opcionalmente, algo a la
 // derecha (por ejemplo, una acción). Dos formas:
@@ -48,7 +51,8 @@ export function SearchInput({
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
   const [inner, setInner] = useState(defaultValue);
   const text = value ?? inner;
-  const row = variant === "row";
+  const inHeader = useContext(HeaderSearchContext) && variant === "row";
+  const row = variant === "row" && !inHeader;
   useEffect(() => () => clearTimeout(timer.current), []);
 
   function change(next: string) {
@@ -82,7 +86,7 @@ export function SearchInput({
     onKeyDown: (e: React.KeyboardEvent<HTMLInputElement>) => {
       onKeyDown?.(e);
       // Esc borra la búsqueda (si hay algo escrito) sin salir del campo.
-      if (row && !e.defaultPrevented && e.key === "Escape" && text) {
+      if ((row || inHeader) && !e.defaultPrevented && e.key === "Escape" && text) {
         e.preventDefault();
         clear();
       }
@@ -96,6 +100,7 @@ export function SearchInput({
     <div
       className={cn(
         "group/search relative flex min-w-0 flex-1 items-center",
+        inHeader && "h-9 max-w-xl rounded-lg bg-foreground/[0.06] transition-[background-color,box-shadow] duration-150 focus-within:bg-background focus-within:ring-2 focus-within:ring-ring/40",
         row && "h-full transition-[background-color,box-shadow] duration-150 focus-within:z-10 focus-within:bg-background focus-within:shadow-[0_4px_14px_-4px_rgb(0_0_0/0.18)]",
         className,
       )}
@@ -105,14 +110,15 @@ export function SearchInput({
         aria-hidden
         className={cn(
           "pointer-events-none absolute top-1/2 -translate-y-1/2",
-          row ? "left-6 size-[1.125rem] text-state-running-solid" : "left-3 size-4 text-foreground",
+          row ? "left-6 size-[1.125rem] text-state-running-solid" : inHeader ? "left-3 size-4 text-state-running-solid" : "left-3 size-4 text-foreground",
         )}
       />
-      {row ? (
+      {row || inHeader ? (
         <input
           {...common}
           className={cn(
-            "h-full min-w-0 flex-1 bg-transparent pr-2 pl-14 text-sm outline-none placeholder:text-muted-foreground",
+            "h-full min-w-0 flex-1 bg-transparent pr-2 text-sm outline-none placeholder:text-muted-foreground",
+            inHeader ? "pl-9" : "pl-14",
             inputClassName,
           )}
         />
@@ -128,7 +134,7 @@ export function SearchInput({
           onClick={clear}
           className={cn(
             "flex size-7 shrink-0 items-center justify-center rounded-full bg-transparent text-muted-foreground transition-colors hover:bg-foreground/10 hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none",
-            row ? (children ? "" : "mr-3") : "absolute top-1/2 right-1 -translate-y-1/2",
+            row ? (children ? "" : "mr-3") : inHeader ? "mr-1" : "absolute top-1/2 right-1 -translate-y-1/2",
           )}
         >
           <HugeiconsIcon icon={Cancel01Icon} className="size-4" />

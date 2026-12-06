@@ -287,6 +287,11 @@
   * {
     @apply border-border outline-ring/50;
   }
+  /* Anillo de foco de respaldo para botones y enlaces que no traen el suyo: el teclado siempre ve dónde está. */
+  :where(button, a, [role="button"], [role="tab"], summary):focus-visible {
+    outline: 2px solid var(--ring);
+    outline-offset: 2px;
+  }
   body {
     @apply bg-background text-foreground;
     /* Texto base de la interfaz: 14 px / 1,5 (lo que no lleva tamaño propio ya no cae en los 16 px del navegador). */
