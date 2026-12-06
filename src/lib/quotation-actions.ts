@@ -62,6 +62,7 @@ export async function listQuotations(org: string, contractId: string, lineId: st
 
 // Proveedores del catálogo por nombre o RUC, con su contacto para rellenar la gestión (máx. 8).
 export async function searchQuoteSuppliers(org: string, q: string): Promise<QuoteSupplier[]> {
+  await requireUser();
   const orgId = await getOrgId(org);
   const term = q.replace(/[%,()*\\]/g, " ").trim().slice(0, 100);
   if (!orgId || !term) return [];
@@ -76,6 +77,7 @@ export async function searchQuoteSuppliers(org: string, q: string): Promise<Quot
 }
 
 export async function addQuotation(org: string, contractId: string, lineId: string, form: FormData): Promise<{ error?: string; id?: string; warning?: string }> {
+  await requireUser();
   const parsed = readQuotation(form);
   if (!parsed.values) return { error: parsed.error };
   const orgId = await getOrgId(org);

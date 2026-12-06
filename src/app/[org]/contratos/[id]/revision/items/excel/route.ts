@@ -12,10 +12,9 @@ type Raw = { number: number; delivered_on: string; description: string; cost_cen
 export async function GET(_req: NextRequest, ctx: RouteContext<"/[org]/contratos/[id]/revision/items/excel">) {
   const { org, id } = await ctx.params;
   const supabase = await createClient();
-  const { data: auth } = await supabase.auth.getClaims();
+  // La sesión y el proceso no dependen uno del otro: se piden a la vez.
+  const [{ data: auth }, found] = await Promise.all([supabase.auth.getClaims(), getContract(org, id)]);
   if (!auth?.claims) return new Response("No autorizado", { status: 401 });
-
-  const found = await getContract(org, id);
   if (!found) return new Response("No encontramos el proceso", { status: 404 });
   const { c } = found;
 

@@ -38,16 +38,15 @@ export function useSupplyColumns() {
     }
   }, []);
   function toggle(key: SupplyColumn) {
-    setCols((prev) => {
-      const next = new Set(prev);
-      if (!next.delete(key)) next.add(key);
-      try {
-        localStorage.setItem(STORAGE, JSON.stringify([...next]));
-      } catch {
-        /* no se recuerda, pero el cambio se aplica */
-      }
-      return next;
-    });
+    // El guardado va fuera de la función de actualización (esa debe ser pura: React puede llamarla dos veces).
+    const next = new Set(cols);
+    if (!next.delete(key)) next.add(key);
+    setCols(next);
+    try {
+      localStorage.setItem(STORAGE, JSON.stringify([...next]));
+    } catch {
+      /* no se recuerda, pero el cambio se aplica */
+    }
   }
   function reset() {
     setCols(new Set(DEFAULT));

@@ -99,7 +99,7 @@ export function AssetImport({ org }: { org: string }) {
                 <Button type="button" variant="outline" className="h-9" onClick={() => input.current?.click()}>Elegir archivo CSV</Button>
                 <Button type="button" variant="ghost" className="h-9" onClick={template}>Descargar plantilla</Button>
                 {fileName && <span className="font-mono text-xs text-muted-foreground">{fileName}</span>}
-                <input ref={input} type="file" accept=".csv,text/csv" className="sr-only" onChange={(e) => { const f = e.target.files?.[0]; if (f) void pick(f); }} />
+                <input ref={input} type="file" accept=".csv,text/csv" aria-label="Archivo CSV" className="sr-only" onChange={(e) => { const f = e.target.files?.[0]; if (f) void pick(f); }} />
               </div>
               {error && <FieldError>{error}</FieldError>}
               {shown.length > 0 && (
