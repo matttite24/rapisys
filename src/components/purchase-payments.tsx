@@ -166,7 +166,7 @@ function MovementForm({
   org: string; contractId: string; purchaseId: string; kind: MovementKind; pendingCents: number;
   advances: AdvanceOption[]; banks: BankOption[]; onDone: () => void;
 }) {
-  const [date, setDate] = useState(todayEcuador());
+  const [date, setDate] = useState(todayEcuador);
   const [due, setDue] = useState("");
   const [advanceId, setAdvanceId] = useState(advances[0]?.id ?? "");
   const advance = advances.find((a) => a.id === advanceId);

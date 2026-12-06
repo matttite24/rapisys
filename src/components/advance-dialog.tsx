@@ -50,7 +50,7 @@ function AdvanceForm({
 }: {
   org: string; contractId: string; suppliers: { id: string; name: string }[]; banks: BankOption[]; onDone: () => void;
 }) {
-  const [date, setDate] = useState(todayEcuador());
+  const [date, setDate] = useState(todayEcuador);
   const [amount, setAmount] = useState("");
   const [state, setState] = useState<PaymentResult>();
   const [saving, setSaving] = useState(false);

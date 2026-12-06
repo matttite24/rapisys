@@ -17,6 +17,7 @@ import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { setContractStatus } from "@/lib/contract-actions";
 import { StatusChip } from "@/components/status-chip";
+import { useMobileAction } from "@/components/mobile-bar";
 import { orderFor, statusText } from "@/lib/contracts";
 import { CollectDialog, type CollectInfo } from "@/components/contract-collect-dialog";
 
@@ -70,6 +71,19 @@ export function StatusControl({
       setPending(false);
     }
   }
+
+  // En el móvil el paso siguiente va en la barra flotante de abajo (el encabezado no lo muestra).
+  const advance = () => (next === "in_progress" ? setConfirmOpen(true) : next === "paid" && collect ? setCollectOpen(true) : next ? void go(next) : undefined);
+  useMobileAction({
+    label: next ? label(next) : "",
+    icon: next === "finished" || (kind === "credit" && next === "invoiced") ? CheckmarkCircle02Icon : ArrowRight01Icon,
+    onClick: advance,
+    disabled: pending || Boolean(blocker),
+    title: blocker ?? undefined,
+    inline: true,
+    primary: true,
+    hidden: !inHeader || !next,
+  });
 
   return (
     <div className={inHeader ? "relative flex" : "flex flex-col gap-2"}>

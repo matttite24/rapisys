@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { ListFilterLink as Link } from "@/components/list-filter-navigation";
 import { useSearchParams } from "next/navigation";
 import { HugeiconsIcon } from "@hugeicons/react";
@@ -16,19 +16,25 @@ import { useActiveModule } from "@/components/app-shell-nav";
 
 const EASE = "ease-[cubic-bezier(0.2,0,0,1)]";
 // Los íconos van a 18 px del borde (centrados en la columna plegada de 3,5 rem); las filas miden lo mismo plegada o no.
-const ROW = "flex min-h-9 items-center gap-3 rounded-lg px-2 text-sm font-medium";
+const ROW = "flex items-center gap-3 rounded-lg px-2 text-sm font-medium";
 const IDLE = "text-muted-foreground transition-colors hover:bg-foreground/[0.07] hover:text-foreground has-[[data-navigation-pending]]:bg-foreground/[0.07] has-[[data-navigation-pending]]:text-foreground";
 const ON = "bg-foreground/[0.09] font-semibold text-foreground";
 
 // Barra lateral principal, directo sobre el lienzo. El contenido sigue el ancho de la barra mientras se anima: las filas se
 // estrechan hasta el ícono (así su fondo y su tooltip quedan pegados a él, no a un ancho recortado) y las etiquetas se desvanecen.
 // Los módulos se despliegan por separado: abrir uno no cierra los demás. La cuenta y el tema van juntos al pie.
-export function Sidebar({
+export function SidebarContent({
   expanded,
   account,
+  onNavigate,
+  touch = false,
 }: {
   expanded: boolean;
+  // Para tocar con el dedo (cajón del móvil): filas y botones más altos y texto más grande.
+  touch?: boolean;
   account: React.ReactNode;
+  // Al elegir un destino (en el cajón del móvil se cierra el menú).
+  onNavigate?: () => void;
 }) {
   const { path, active: routeActive, to } = useActiveModule();
   const search = useSearchParams();
@@ -71,11 +77,12 @@ export function Sidebar({
         aria-current={onRoute && !subs.some((s) => s.href === current) ? "page" : undefined}
         onClick={(e) => {
           if (e.metaKey || e.ctrlKey || e.shiftKey || e.button !== 0) return;
+          onNavigate?.();
           setTarget(m.href);
           setFlyout(null);
           if (hasSubs) setOpen((o) => ({ ...o, [m.href]: true }));
         }}
-        className={cn(ROW, "w-full", expanded && hasSubs && "pr-9", isActive ? ON : IDLE)}
+        className={cn(ROW, touch ? "min-h-12 text-base" : "min-h-9", "w-full", expanded && hasSubs && (touch ? "pr-12" : "pr-9"), isActive ? ON : IDLE)}
       />
     );
     const moduleLabel = (
@@ -102,11 +109,13 @@ export function Sidebar({
                       href={to(s.href)}
                       aria-current={on ? "page" : undefined}
                       onClick={(e) => {
+                        onNavigate?.();
                         setFlyout(null);
                         if (!e.metaKey && !e.ctrlKey && !e.shiftKey && e.button === 0) setTarget(m.href);
                       }}
                       className={cn(
-                        "relative flex min-h-9 items-center rounded-md pr-3 pl-7 text-sm transition-colors",
+                        "relative flex items-center rounded-md pr-3 pl-7 text-sm transition-colors",
+                        touch ? "min-h-11" : "min-h-9",
                         on ? "font-bold text-foreground" : IDLE,
                       )}
                     >
@@ -131,7 +140,8 @@ export function Sidebar({
               aria-label={`${isOpen ? "Ocultar" : "Mostrar"} las opciones de ${label}`}
               onClick={() => setOpen((o) => ({ ...o, [m.href]: !o[m.href] }))}
               className={cn(
-                "absolute top-0.5 right-0.5 grid size-8 place-items-center rounded-md text-muted-foreground transition-[opacity,background-color,color] duration-150 hover:bg-foreground/[0.07] hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none",
+                "absolute top-0.5 right-0.5 grid place-items-center rounded-md text-muted-foreground transition-[opacity,background-color,color] duration-150 hover:bg-foreground/[0.07] hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none",
+                touch ? "size-11" : "size-8",
                 !expanded && "pointer-events-none opacity-0",
               )}
             >
@@ -154,10 +164,12 @@ export function Sidebar({
                       href={to(s.href)}
                       aria-current={on ? "page" : undefined}
                       onClick={(e) => {
+                        onNavigate?.();
                         if (!e.metaKey && !e.ctrlKey && !e.shiftKey && e.button === 0) setTarget(m.href);
                       }}
                       className={cn(
-                        "relative flex min-h-8 items-center rounded-md pr-3 pl-10 text-sm transition-colors",
+                        "relative flex items-center rounded-md pr-3 pl-10 text-sm transition-colors",
+                        touch ? "min-h-11 text-[0.9375rem]" : "min-h-8",
                         on ? "font-bold text-foreground" : IDLE,
                       )}
                     >
@@ -177,27 +189,35 @@ export function Sidebar({
     );
   };
 
+  const mode = useMemo(() => ({ expanded, touch }), [expanded, touch]);
   return (
-    <SidebarModeContext.Provider value={{ expanded }}>
-      <aside
-        aria-label="Navegación principal"
-        data-collapsed={!expanded}
-        className={cn(
-          "group/sidebar hidden shrink-0 overflow-hidden transition-[width] duration-200 motion-reduce:transition-none md:block print:hidden",
-          EASE,
-          expanded ? "w-60" : "w-14",
-        )}
-      >
-        <div className="flex h-full w-full flex-col">
-          <nav aria-label="Módulos" className="flex min-h-0 flex-1 flex-col overflow-y-auto px-2.5 pb-2">
-            <ul className="flex flex-col gap-0.5">{main.map(moduleItem)}</ul>
-            <ul className="mt-auto flex flex-col gap-1 pt-2">{bottom.map(moduleItem)}</ul>
-          </nav>
+    <SidebarModeContext.Provider value={mode}>
+      <div className="flex h-full w-full flex-col">
+        <nav aria-label="Módulos" className={cn("flex min-h-0 flex-1 flex-col overflow-y-auto px-2.5 pb-2", touch && "px-3")}>
+          <ul className="flex flex-col gap-0.5">{main.map(moduleItem)}</ul>
+          <ul className="mt-auto flex flex-col gap-1 pt-2">{bottom.map(moduleItem)}</ul>
+        </nav>
 
-          {/* Cuenta y tema en una sola fila. */}
-          <div className="shrink-0 px-2.5 pt-1">{account}</div>
-        </div>
-      </aside>
+        {/* Cuenta y tema en una sola fila. */}
+        <div className="shrink-0 px-2.5 pt-1">{account}</div>
+      </div>
     </SidebarModeContext.Provider>
+  );
+}
+
+// Barra lateral de escritorio, directo sobre el lienzo.
+export function Sidebar({ expanded, account }: { expanded: boolean; account: React.ReactNode }) {
+  return (
+    <aside
+      aria-label="Navegación principal"
+      data-collapsed={!expanded}
+      className={cn(
+        "group/sidebar hidden shrink-0 overflow-hidden transition-[width] duration-200 motion-reduce:transition-none md:block print:hidden",
+        EASE,
+        expanded ? "w-60" : "w-14",
+      )}
+    >
+      <SidebarContent expanded={expanded} account={account} />
+    </aside>
   );
 }

@@ -53,7 +53,6 @@ export function DeliveryActions({
     disabled: ready === 0,
     title: blocked,
     inline: true,
-    primary: true,
     hidden: !canAct,
   });
   const button = (

@@ -140,9 +140,9 @@ export function LineAssetPicker({
             onClick={(e) => e.stopPropagation()}
             className="max-lg:fixed max-lg:inset-0 max-lg:z-50 max-lg:animate-in max-lg:fade-in-0 lg:fixed lg:top-0 lg:right-0 lg:bottom-0 lg:z-40 lg:flex lg:w-(--panel-w) lg:overflow-hidden lg:transition-[width] lg:duration-200 lg:ease-[cubic-bezier(0.2,0,0,1)] motion-reduce:lg:transition-none"
           >
-            <div className="flex h-full min-h-0 w-full flex-col gap-2 max-lg:bg-layer-2 max-lg:p-3 lg:ml-auto lg:w-[32rem] lg:shrink-0 lg:py-3 lg:pr-3">
+            <div className="flex h-full min-h-0 w-full flex-col gap-2 max-lg:bg-layer-2 max-lg:p-3 lg:ml-auto lg:w-[32rem] lg:shrink-0 lg:gap-0 lg:pr-3 lg:pb-3">
               {/* Encabezado suelto sobre el lienzo; el resto va en una sola tarjeta, como la de la página. */}
-              <div className="flex h-10 shrink-0 items-center justify-between gap-3 pl-1">
+              <div className="flex h-10 shrink-0 items-center justify-between gap-3 pl-1 lg:h-13 lg:pt-2.5 lg:pb-1.5">
                 <span className="text-base font-semibold">Activo de la línea</span>
                 <button
                   type="button"

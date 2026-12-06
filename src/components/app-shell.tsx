@@ -113,7 +113,6 @@ export function AppShell({
             setSlot={setSlot}
             setSearchSlot={setSearchSlot}
             title={title}
-            crumb={crumb}
             info={panelCard?.head}
             leading={
               <Sheet open={mobileOpen} onOpenChange={setMobileOpen}>
@@ -132,7 +131,7 @@ export function AppShell({
               <SheetContent
                 side="left"
                 showCloseButton={false}
-                className="w-[90vw]! max-w-[90vw]! gap-0 p-0"
+                className="w-[82vw]! max-w-80! gap-0 p-0"
               >
                 <SheetTitle className="sr-only">Menú</SheetTitle>
                 <MobileNav
@@ -152,7 +151,7 @@ export function AppShell({
             className={cn(
               "flex-1 overflow-y-auto md:pb-(--footer-height) print:overflow-visible",
               // Deja el final del contenido por encima de la barra de contexto del móvil.
-              mobileBarHasContent(pageFigures, pagePagination, mobileActions) && "max-md:pb-[calc(3.5rem+env(safe-area-inset-bottom))]",
+              mobileBarHasContent(pageFigures, pagePagination, mobileActions) && "max-md:pb-[calc(5rem+env(safe-area-inset-bottom))]",
             )}
           >
             {children}

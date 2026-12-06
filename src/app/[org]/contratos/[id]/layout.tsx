@@ -79,12 +79,15 @@ async function ContractChrome({ params }: { params: LayoutProps<"/[org]/contrato
     <>
       {/* Cliente y proceso: el encabezado los muestra, con las migas debajo, cuando la columna de opciones (con su tarjeta) está oculta. */}
       <HeaderTitle>
-        <span className="inline-flex items-center gap-1.5 align-middle">
-          <HugeiconsIcon icon={Building03Icon} className="size-4 shrink-0" aria-hidden />
-          {client?.name}
+        {/* En escritorio, «cliente / proceso» en una línea; en el móvil, cliente arriba y proceso debajo. */}
+        <span className="flex min-w-0 flex-col md:block">
+          <span className="inline-flex max-w-full items-center gap-1.5 align-middle">
+            <HugeiconsIcon icon={Building03Icon} className="size-4 shrink-0" aria-hidden />
+            <span className="truncate">{client?.name}</span>
+          </span>
+          <span aria-hidden className="mx-2 text-muted-foreground max-md:hidden">/</span>
+          <span className="truncate text-foreground max-md:text-xs max-md:text-muted-foreground">{c.name}</span>
         </span>
-        <span aria-hidden className="mx-2 text-muted-foreground">/</span>
-        <span className="text-foreground">{c.name}</span>
       </HeaderTitle>
       <HeaderSlot>
         <OnlyAtDetail>
@@ -112,11 +115,6 @@ async function ContractChrome({ params }: { params: LayoutProps<"/[org]/contrato
       <PanelTop>
         <ContractStatusCell status={c.status} delivery={summary.delivery} kind={c.kind} deliveries={deliveries} />
       </PanelTop>
-      <OnlyAtDetail>
-        <div className="border-b p-4 md:hidden print:hidden">
-          <StatusControl org={org} contractId={id} status={c.status} kind={c.kind} deliveries={deliveries} summary={summary} blocker={blocker} collect={collect} />
-        </div>
-      </OnlyAtDetail>
     </>
   );
 }

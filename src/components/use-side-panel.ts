@@ -31,3 +31,16 @@ export function useNarrowScreen() {
     () => false,
   );
 }
+
+// Teléfono: por debajo de 768 px (el punto en que el escritorio pasa a su diseño completo).
+export function useMobileScreen() {
+  return useSyncExternalStore(
+    (cb) => {
+      const mq = window.matchMedia("(max-width: 767px)");
+      mq.addEventListener("change", cb);
+      return () => mq.removeEventListener("change", cb);
+    },
+    () => window.matchMedia("(max-width: 767px)").matches,
+    () => false,
+  );
+}

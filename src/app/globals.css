@@ -289,7 +289,7 @@
   }
   /* Anillo de foco de respaldo para botones y enlaces que no traen el suyo: el teclado siempre ve dónde está. */
   :where(button, a, [role="button"], [role="tab"], summary):focus-visible {
-    outline: 2px solid var(--ring);
+    outline: 2px solid color-mix(in oklch, var(--ring) 45%, transparent);
     outline-offset: 2px;
   }
   body {

@@ -35,8 +35,8 @@ export function CollectDialog({
   open: boolean;
   onOpenChange: (open: boolean) => void;
 }) {
-  const [date, setDate] = useState(todayEcuador());
-  const [amount, setAmount] = useState(centsToInput(info.amountCents));
+  const [date, setDate] = useState(todayEcuador);
+  const [amount, setAmount] = useState(() => centsToInput(info.amountCents));
   const [method, setMethod] = useState<string>("transfer");
   const [state, setState] = useState<CollectionResult>();
   const [saving, setSaving] = useState(false);

@@ -15,6 +15,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { useSidebarMode } from "@/components/sidebar-mode";
+import { cn } from "@/lib/utils";
 
 const THEMES = [
   { key: "light", label: "Claro", icon: Sun03Icon },
@@ -33,7 +34,7 @@ export function AccountMenu({ email }: { email?: string }) {
     <button
       type="button"
       aria-label="Cuenta y tema"
-      className="flex h-10 w-full items-center gap-3 rounded-lg px-1 text-left text-sm transition-colors outline-none hover:bg-foreground/[0.07] focus-visible:ring-2 focus-visible:ring-ring data-popup-open:bg-foreground/[0.07]"
+      className={cn("flex w-full items-center gap-3 rounded-lg px-1 text-left text-sm transition-colors outline-none hover:bg-foreground/[0.07] focus-visible:ring-2 focus-visible:ring-ring data-popup-open:bg-foreground/[0.07]", sidebar.touch ? "h-14 text-base" : "h-10")}
     />
   ) : (
     <Button variant="ghost" size="icon" className="size-10" aria-label="Cuenta" />
@@ -44,7 +45,7 @@ export function AccountMenu({ email }: { email?: string }) {
       <DropdownMenuTrigger render={trigger}>
         {sidebar ? (
           <>
-            <span aria-hidden className="grid size-7 shrink-0 place-items-center rounded-full bg-foreground text-xs font-semibold text-background uppercase">
+            <span aria-hidden className={cn("grid shrink-0 place-items-center rounded-full bg-foreground font-semibold text-background uppercase", sidebar.touch ? "size-10 text-base" : "size-7 text-xs")}>
               {email?.[0] ?? <HugeiconsIcon icon={UserIcon} className="size-4" />}
             </span>
             {/* El plegado se lee del atributo de la barra lateral (CSS), no del estado: esta parte llega por streaming y puede hidratarse

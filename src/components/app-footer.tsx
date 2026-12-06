@@ -2,7 +2,6 @@
 
 import { RefreshButton } from "@/components/refresh-button";
 import { CellHeader } from "@/components/cell-header";
-import { Breadcrumbs } from "@/components/top-bar";
 import { type PageFigure, type PagePaginationState, type PageShortcut } from "@/components/page-shortcuts";
 import { Skeleton } from "@/components/ui/skeleton";
 import { ShortcutBar } from "@/components/shortcut-bar";
@@ -14,7 +13,6 @@ export function SectionHeader({
   setSlot,
   setSearchSlot,
   title,
-  crumb,
   info,
   children,
 }: {
@@ -22,8 +20,6 @@ export function SectionHeader({
   setSlot: (el: HTMLElement | null) => void;
   setSearchSlot: (el: HTMLElement | null) => void;
   title: React.ReactNode;
-  // Última miga que pone la pantalla (el código de una entrega…); sin ella, el nombre genérico de la ruta.
-  crumb?: React.ReactNode;
   // Bajo el título de un proceso en escritorio: tipo y monto.
   info?: React.ReactNode;
   // Debajo del título, dentro del mismo encabezado y con una sola línea de base: las pestañas del proceso.
@@ -31,7 +27,6 @@ export function SectionHeader({
 }) {
   const { active, path } = useActiveModule();
   const currentItem = useCurrentNavItem();
-  // Las migas viven en la barra superior; en móvil, que no la tiene, se ven aquí debajo del título.
   const showProcess = /^\/contratos\/[0-9a-f-]{36}/i.test(path);
   // Fuera de un proceso: la opción que se está viendo (Todos, En ejecución, Crédito…) o, sin coincidencia, el módulo.
   const sectionTitle = currentItem?.title ?? active.title;
@@ -40,18 +35,16 @@ export function SectionHeader({
     // debajo de las columnas laterales y los cajones (z-30 y más).
     <div className="relative z-[25] shrink-0 border-b print:hidden">
     <CellHeader
-      className="border-b-0"
+      className="border-b-0 max-md:h-auto max-md:min-h-15 max-md:flex-wrap max-md:py-2"
       title={showProcess ? (title ?? <Skeleton className="h-4 w-56" />) : (title ?? sectionTitle)}
       subtitle={
         showProcess ? (
-          <>
-            <span className="md:hidden"><Breadcrumbs crumb={crumb} /></span>
-            <span className="hidden md:block">{info ?? <Skeleton className="h-3 w-44" />}</span>
-          </>
+          info ?? <Skeleton className="h-3 w-44" />
         ) : undefined
       }
+      subtitleClassName="max-md:hidden"
       leading={leading}
-      center={<div ref={setSearchSlot} className="peer/c flex min-w-0 flex-[0_1_36rem] justify-center empty:hidden" />}
+      center={<div ref={setSearchSlot} className="peer/c flex min-w-0 flex-[0_1_36rem] justify-center empty:hidden max-md:order-last max-md:flex-none max-md:basis-full" />}
       action={<div ref={setSlot} className="flex items-center gap-2" />}
     />
     {children}

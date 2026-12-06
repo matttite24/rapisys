@@ -56,9 +56,9 @@ export function useMobileAction(action: Omit<MobileAction, "id" | "run"> & { onC
   }, [sig, id, register]);
 }
 
-// Las acciones son celdas de alto completo, planas y pegadas al borde, como las del encabezado de escritorio.
+// Las acciones son botones normales (principal en amarillo, el resto discretos) dentro de la barra flotante.
 const cell = (primary?: boolean) =>
-  cn(buttonVariants({ variant: primary ? "brand" : "ghost" }), "h-full! shrink-0 gap-2 rounded-none! border-0! bg-clip-border! px-4", primary && "px-5");
+  cn(buttonVariants({ variant: primary ? "brand" : "outline" }), "h-11 shrink-0 gap-2 px-4 shadow-float", !primary && "bg-background hover:bg-background hover:brightness-95");
 
 function Action({ a }: { a: MobileAction }) {
   const content = (
@@ -75,9 +75,9 @@ function Action({ a }: { a: MobileAction }) {
     );
   }
   if (a.formId) {
-    return <Button type="submit" form={a.formId} variant={a.primary ? "brand" : "ghost"} className={cell(a.primary)} disabled={a.disabled}>{content}</Button>;
+    return <Button type="submit" form={a.formId} variant={a.primary ? "brand" : "outline"} className={cell(a.primary)} disabled={a.disabled}>{content}</Button>;
   }
-  return <Button type="button" variant={a.primary ? "brand" : "ghost"} className={cell(a.primary)} disabled={a.disabled} title={a.title} onClick={a.run}>{content}</Button>;
+  return <Button type="button" variant={a.primary ? "brand" : "outline"} className={cell(a.primary)} disabled={a.disabled} title={a.title} onClick={a.run}>{content}</Button>;
 }
 
 function Figures({ figures }: { figures: PageFigure[] }) {
@@ -90,12 +90,12 @@ function Figures({ figures }: { figures: PageFigure[] }) {
     </>
   );
   if (!more) {
-    return <div className="flex min-w-0 shrink items-center gap-1.5 border-r px-4">{text(first)}</div>;
+    return <div className="flex min-w-0 shrink items-center gap-1.5 px-3">{text(first)}</div>;
   }
   // Con varias cifras se ve la primera y el resto se abre al tocar.
   return (
     <Popover>
-      <PopoverTrigger render={<button type="button" className="flex min-w-0 shrink items-center gap-1.5 border-r px-4 text-left transition-colors hover:bg-accent" aria-label="Ver todas las cifras" />}>
+      <PopoverTrigger render={<button type="button" className="flex min-w-0 shrink items-center gap-1.5 rounded-lg px-3 py-2 text-left transition-colors hover:bg-foreground/[0.07]" aria-label="Ver todas las cifras" />}>
         {text(first)}
         <span className="num text-xs text-muted-foreground">+{more}</span>
       </PopoverTrigger>
@@ -125,16 +125,16 @@ function Pagination({ p }: { p: PagePaginationState }) {
   const href = (page: number) => `${p.basePath}?${new URLSearchParams({ ...p.params, page: String(page) })}`;
   const arrow = (icon: IconSvgElement, target: number, enabled: boolean, label: string) =>
     enabled ? (
-      <Link href={href(target)} className="grid w-11 place-items-center transition-colors hover:bg-accent" aria-label={label}>
+      <Link href={href(target)} className="grid size-10 place-items-center rounded-lg transition-colors hover:bg-foreground/[0.07]" aria-label={label}>
         <HugeiconsIcon icon={icon} className="size-5" aria-hidden />
       </Link>
     ) : (
-      <span aria-hidden className="grid w-11 place-items-center text-muted-foreground/40">
+      <span aria-hidden className="grid size-10 place-items-center text-muted-foreground/40">
         <HugeiconsIcon icon={icon} className="size-5" />
       </span>
     );
   return (
-    <nav aria-label="Paginación" className="ml-auto flex shrink-0 items-stretch border-l">
+    <nav aria-label="Paginación" className="ml-auto flex shrink-0 items-center">
       {arrow(ArrowLeft01Icon, p.page - 1, p.page > 1, "Página anterior")}
       <span className="num flex items-center whitespace-nowrap px-1 text-xs text-muted-foreground">
         <span className="mr-1 font-medium text-foreground">{from}–{to}</span> de {p.total}
@@ -157,15 +157,20 @@ export function MobileBar({ figures, pagination, actions }: { figures: PageFigur
       data-mobile-bar
       role="group"
       aria-label="Resumen y acciones"
-      className="fixed inset-x-0 bottom-0 z-[24] border-t bg-background/95 pb-[env(safe-area-inset-bottom)] backdrop-blur-xs md:hidden print:hidden"
+      className="pointer-events-none fixed inset-x-3 bottom-[calc(0.75rem+env(safe-area-inset-bottom))] z-[24] flex items-center gap-2 md:hidden print:hidden"
     >
-     <div className="flex h-14 items-stretch overflow-hidden">
-      {figures.length > 0 && <Figures figures={figures} />}
-      {pagination && <Pagination p={pagination} />}
-      <div className={cn("flex shrink-0 items-stretch divide-x", !pagination && "ml-auto", (pagination || figures.length > 0) && "border-l")}>
+      {/* Cifras y paginación, en una píldora a la izquierda (solo si hay). */}
+      {(figures.length > 0 || pagination) && (
+        <div className="pointer-events-auto flex h-12 min-w-0 items-center overflow-hidden rounded-2xl border bg-background/95 px-1 shadow-float backdrop-blur-xs">
+          {figures.length > 0 && <Figures figures={figures} />}
+          {pagination && <Pagination p={pagination} />}
+        </div>
+      )}
+      {/* Las acciones flotan a la derecha: la discreta primero y la principal al final. */}
+      <div className="pointer-events-auto ml-auto flex shrink-0 items-center gap-2">
         {menu.length > 0 && (
           <DropdownMenu>
-            <DropdownMenuTrigger render={<Button type="button" variant="ghost" className="h-full! w-12 rounded-none! border-0!" aria-label="Más acciones" />}>
+            <DropdownMenuTrigger render={<Button type="button" variant="outline" size="icon" className="size-11 bg-background shadow-float hover:bg-background" aria-label="Más acciones" />}>
               <HugeiconsIcon icon={MoreHorizontalIcon} className="size-5" />
             </DropdownMenuTrigger>
             <DropdownMenuContent side="top" align="end" className="w-56">
@@ -185,11 +190,10 @@ export function MobileBar({ figures, pagination, actions }: { figures: PageFigur
             </DropdownMenuContent>
           </DropdownMenu>
         )}
-        {inline.map((a) => (
+        {[...inline].sort((a, b) => Number(Boolean(a.primary)) - Number(Boolean(b.primary))).map((a) => (
           <Action key={a.id} a={a} />
         ))}
       </div>
-     </div>
     </div>
   );
 }

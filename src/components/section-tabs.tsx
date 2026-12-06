@@ -1,7 +1,7 @@
 "use client";
 
 import { ListFilterLink as Link } from "@/components/list-filter-navigation";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { HugeiconsIcon } from "@hugeicons/react";
 import { Pending } from "@/components/nav-pending";
 import { cn } from "@/lib/utils";
@@ -21,6 +21,11 @@ export function SectionTabs({ trailing }: { trailing?: React.ReactNode }) {
     setSeenPath(path);
     setTarget(null);
   }
+  // En pantallas angostas la pestaña activa puede quedar fuera de la vista: se centra al abrir y al cambiar.
+  const navRef = useRef<HTMLElement>(null);
+  useEffect(() => {
+    navRef.current?.querySelector<HTMLElement>('[aria-current="page"]')?.scrollIntoView?.({ inline: "center", block: "nearest", behavior: "smooth" });
+  }, [path, target]);
   const groups = contract?.groups ?? (active.tabs ? active.groups : null);
   if (!groups) return null;
   // La pantalla de Gastos cuelga de Pagos: allí también se marca esa parte.
@@ -31,12 +36,12 @@ export function SectionTabs({ trailing }: { trailing?: React.ReactNode }) {
 
   return (
     <div className="flex shrink-0 items-center gap-4 px-4 pb-3 print:hidden">
-      <nav aria-label={contract ? "Partes del proceso" : `Opciones de ${active.title}`} className="min-w-0 flex-1 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+      <nav ref={navRef} aria-label={contract ? "Partes del proceso" : `Opciones de ${active.title}`} className="min-w-0 flex-1 snap-x overflow-x-auto overscroll-x-contain [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
         <ul className="inline-flex gap-1 rounded-xl bg-muted p-1">
           {items.map((item) => {
             const on = current === item.href;
             return (
-              <li key={item.href}>
+              <li key={item.href} className="snap-center">
                 <Link
                   href={to(item.href)}
                   aria-current={on ? "page" : undefined}
@@ -45,7 +50,7 @@ export function SectionTabs({ trailing }: { trailing?: React.ReactNode }) {
                     if (!e.metaKey && !e.ctrlKey && !e.shiftKey && e.button === 0) setTarget(item.href);
                   }}
                   className={cn(
-                    "flex h-9 items-center gap-2 rounded-lg px-4 text-sm whitespace-nowrap focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none",
+                    "flex h-9 items-center gap-2 rounded-lg px-4 text-sm whitespace-nowrap max-md:h-11 focus-visible:ring-2 focus-visible:ring-ring/40 focus-visible:outline-none",
                     on
                       ? "bg-background font-semibold text-foreground shadow-raised"
                       : "font-medium text-muted-foreground transition-colors hover:text-foreground",

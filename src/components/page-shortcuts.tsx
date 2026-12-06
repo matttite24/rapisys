@@ -5,9 +5,10 @@ import { createPortal } from "react-dom";
 
 export const FooterActionsContext = createContext<HTMLElement | null>(null);
 
-export function PageFooterActions({ children }: { children: React.ReactNode }) {
+// `desktopOnly`: la información ya la da la barra del móvil y no hace falta repetirla en una fila.
+export function PageFooterActions({ children, desktopOnly }: { children: React.ReactNode; desktopOnly?: boolean }) {
   const slot = useContext(FooterActionsContext);
-  return <>{slot && createPortal(children, slot)}<div className="p-4 md:hidden">{children}</div></>;
+  return <>{slot && createPortal(children, slot)}{!desktopOnly && <div className="p-4 md:hidden">{children}</div>}</>;
 }
 
 // Centro de la barra inferior: contexto de la pantalla (filtros activos, selección, estado de guardado). Cada página lo

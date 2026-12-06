@@ -263,8 +263,11 @@ export function useReconcile(org: string, contractId: string) {
 
     // La línea del proceso queda servida: se suelta lo elegido y se vuelve a pedir lo que muestra el panel.
     unpick();
-    await refresh();
-    setBusy(false);
+    try {
+      await refresh();
+    } finally {
+      setBusy(false);
+    }
     return true;
   }
 
@@ -323,8 +326,11 @@ export function useReconcile(org: string, contractId: string) {
       },
     });
     setReview(null);
-    await refresh();
-    setBusy(false);
+    try {
+      await refresh();
+    } finally {
+      setBusy(false);
+    }
   }
 
   // Sin línea abierta: crea la línea en la lista con el producto elegido (nombre TDR o el editado) y le asigna lo elegido.

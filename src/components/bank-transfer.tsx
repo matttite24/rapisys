@@ -54,7 +54,7 @@ export function BankTransfer({ org, accountId, accounts }: { org: string; accoun
 function TransferForm({ org, accountId, accounts, onDone }: { org: string; accountId: string; accounts: AccountOption[]; onDone: () => void }) {
   const [from, setFrom] = useState(accountId);
   const [to, setTo] = useState("");
-  const [date, setDate] = useState(todayEcuador());
+  const [date, setDate] = useState(todayEcuador);
   const [amount, setAmount] = useState("");
   const [state, setState] = useState<TransferResult>();
   const [saving, setSaving] = useState(false);

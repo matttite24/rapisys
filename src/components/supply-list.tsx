@@ -116,7 +116,7 @@ export function SupplyList({
   canAct: boolean;
   lines: SupplyLine[];
   cols: Set<SupplyColumn>;
-  columns: ReturnType<typeof useSupplyColumns>;
+  columns?: ReturnType<typeof useSupplyColumns>;
   expanded: Set<string>;
   selectedId: string | null;
   onToggle: (id: string) => void;

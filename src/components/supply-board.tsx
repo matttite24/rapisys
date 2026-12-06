@@ -2,7 +2,8 @@
 
 import { useSupplyFilter } from "@/components/use-supply-filter";
 import { EmptyState, NO_RESULTS_IMAGE } from "@/components/empty-state";
-import { setRightPanelOpen } from "@/components/use-side-panel";
+import { setRightPanelOpen, useMobileScreen } from "@/components/use-side-panel";
+import { useMobileAction } from "@/components/mobile-bar";
 import { useEffect, useOptimistic, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { HugeiconsIcon } from "@hugeicons/react";
@@ -28,6 +29,9 @@ import { DEFAULT_SUPPLY_COLUMNS, useSupplyColumns, type SupplyColumn } from "@/c
 import { SupplyList, SupplyListSkeleton } from "@/components/supply-list";
 import { AddLineButton, SupplyAddLine } from "@/components/supply-add-line";
 import { cn } from "@/lib/utils";
+
+// Columnas que caben en el teléfono.
+const MOBILE_COLS: Set<SupplyColumn> = new Set<SupplyColumn>(["quantity", "state"]);
 import { Cancel01Icon, PackageMovingIcon, Search01Icon } from "@hugeicons/core-free-icons";
 
 export type SupplyLine = {
@@ -124,7 +128,9 @@ export function SupplyBoard({
   const [expanded, setExpanded] = useState<Set<string>>(new Set());
   // Columnas opcionales que la persona eligió ver (recordadas en su navegador).
   const columns = useSupplyColumns();
-  const cols = columns.cols;
+  // En el teléfono solo caben lo esencial: cantidad y estado (sin elegir columnas).
+  const mobile = useMobileScreen();
+  const cols = mobile ? MOBILE_COLS : columns.cols;
   function toggleExpanded(id: string) {
     setExpanded((prev) => {
       const next = new Set(prev);
@@ -165,6 +171,8 @@ export function SupplyBoard({
     });
   }
   // Abre o cierra el panel sin tocar una línea. Con el proceso en ejecución abre directo en Facturas: ahí se agregan items.
+  // En el móvil «Abastecer» va en la barra de abajo, junto a «Generar entrega».
+  useMobileAction({ label: "Abastecer", icon: PackageMovingIcon, onClick: () => togglePanel(), inline: true, primary: true });
   function togglePanel() {
     if (panelShown) return closePanel();
     rc.unpick();
@@ -241,7 +249,7 @@ export function SupplyBoard({
         <div
           inert={panelShown}
           className={cn(
-            "flex items-center transition-opacity ease-out motion-reduce:transition-none",
+            "flex items-center transition-opacity max-md:hidden ease-out motion-reduce:transition-none",
             panelShown ? "pointer-events-none opacity-0 duration-75" : "opacity-100 delay-200 duration-150",
           )}
         >
@@ -251,7 +259,7 @@ export function SupplyBoard({
           </Button>
         </div>
       </HeaderSlot>
-      <PageFooterActions>
+      <PageFooterActions desktopOnly>
         <span aria-live="polite" className="whitespace-nowrap text-sm text-muted-foreground">
           <span className="num">{q || estado ? `${total} de ${totalLines}` : totalLines}</span> líneas
         </span>
@@ -373,7 +381,7 @@ export function SupplyBoard({
                 canAct={canAct}
                 lines={lines}
                 cols={cols}
-                columns={columns}
+                columns={mobile ? undefined : columns}
                 expanded={expanded}
                 selectedId={selectedId}
                 onToggle={toggleExpanded}

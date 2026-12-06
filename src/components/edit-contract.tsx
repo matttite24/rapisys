@@ -5,6 +5,7 @@ import { Edit02Icon } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
 import { ContractForm } from "@/components/contract-form";
 import { HeaderSlot } from "@/components/header-action";
+import { useMobileAction } from "@/components/mobile-bar";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
@@ -27,10 +28,13 @@ export function EditContract({ org, contractId }: { org: string; contractId: str
     void loadContractEdit(org, contractId).then((r) => (r ? setData(r) : setMissing(true)));
   }
 
+  // En el móvil «Editar» va en la barra flotante de abajo.
+  useMobileAction({ label: "Editar", icon: Edit02Icon, onClick: openEditor, inline: true });
+
   return (
     <>
       <HeaderSlot>
-        <span className="flex">
+        <span className="flex max-md:hidden">
           <Button variant="ghost" className="h-9 gap-2 px-4" onClick={openEditor}>
             <HugeiconsIcon icon={Edit02Icon} className="size-4" />
             Editar
