@@ -8,6 +8,7 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover
 
 // Columnas opcionales de la tabla de Abastecimiento. N.º y Producto siempre se ven.
 export const SUPPLY_COLUMNS = [
+  { key: "asset", label: "Activo" },
   { key: "quantity", label: "Cantidad" },
   { key: "reference", label: "Precio ref." },
   { key: "cost", label: "Costo" },
@@ -17,7 +18,7 @@ export const SUPPLY_COLUMNS = [
 export type SupplyColumn = (typeof SUPPLY_COLUMNS)[number]["key"];
 
 // Las importantes, por defecto: cuánto se pide, cuánto cuesta y cómo va.
-const DEFAULT: SupplyColumn[] = ["quantity", "cost", "state"];
+const DEFAULT: SupplyColumn[] = ["asset", "quantity", "cost", "state"];
 // Para la estructura de carga (antes de saber lo guardado).
 export const DEFAULT_SUPPLY_COLUMNS: Set<SupplyColumn> = new Set(DEFAULT);
 const STORAGE = "abastecimiento:columnas";

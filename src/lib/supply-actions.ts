@@ -307,3 +307,22 @@ export async function addLineForProduct(
   refresh(org, contractId);
   return { id: data as string };
 }
+
+// Asigna (o quita, con null) el activo de una línea del proceso. Es el que ven la revisión, el consolidado y los reportes.
+export async function setLineAsset(org: string, contractId: string, lineId: string, assetId: string | null): Promise<SupplyState> {
+  await requireUser();
+  const supabase = await createClient();
+  const { data, error } = await supabase
+    .from("contract_items")
+    .update({ asset_id: assetId })
+    .eq("id", lineId)
+    .eq("contract_id", contractId)
+    .select("id");
+  if (error) {
+    if (error.code === "23503") return { error: "No encontramos ese activo." };
+    return { error: friendly(error) };
+  }
+  if (!data?.length) return { error: "No tienes permiso para cambiar esta línea." };
+  refresh(org, contractId);
+  return { ok: true };
+}

@@ -2,6 +2,7 @@
 
 import { HugeiconsIcon } from "@hugeicons/react";
 import { ArrowRight01Icon, PackageIcon } from "@hugeicons/core-free-icons";
+import { LineAssetPicker } from "@/components/line-asset-picker";
 import { ProductCell } from "@/components/product-cell";
 import { StateLabel } from "@/components/state-label";
 import type { SupplyLine } from "@/components/supply-board";
@@ -19,7 +20,7 @@ import { cn } from "@/lib/utils";
 // la misma medida que el buscador, los filtros y el formulario de añadir línea.
 
 // Anchos de columna, en rem. N.º y Producto siempre están; el resto son las que eligió la persona.
-const WIDTH = { expand: 1.75, n: 2.5, product: 16, quantity: 6.5, reference: 7, cost: 7, margin: 6.5, state: 16 };
+const WIDTH = { expand: 1.75, n: 2.5, product: 16, asset: 11, quantity: 6.5, reference: 7, cost: 7, margin: 6.5, state: 16 };
 const GAP = 0.75; // entre columnas (gap-x-3)
 // Relleno de la cabecera (px-6 = 1.5 rem a cada lado).
 const HEAD_PAD = 3;
@@ -29,6 +30,7 @@ function columnsOf(cols: Set<SupplyColumn>): number[] {
     WIDTH.expand,
     WIDTH.n,
     WIDTH.product,
+    ...(cols.has("asset") ? [WIDTH.asset] : []),
     ...(cols.has("quantity") ? [WIDTH.quantity] : []),
     ...(cols.has("reference") ? [WIDTH.reference] : []),
     ...(cols.has("cost") ? [WIDTH.cost] : []),
@@ -67,6 +69,7 @@ function Header({ cols, columns }: { cols: Set<SupplyColumn>; columns?: ReturnTy
       </div>
       <div role="columnheader" className={cn(head, "text-right")}>N.º</div>
       <div role="columnheader" className={head}>Producto</div>
+      {cols.has("asset") && <div role="columnheader" className={head}>Activo</div>}
       {cols.has("quantity") && <div role="columnheader" className={cn(head, "text-right")}>Cantidad</div>}
       {cols.has("reference") && <div role="columnheader" className={cn(head, "text-right")}>Precio ref.</div>}
       {cols.has("cost") && <div role="columnheader" className={cn(head, "text-right")}>Costo</div>}
@@ -97,6 +100,9 @@ function Frame({ cols, label, busy, children }: { cols: Set<SupplyColumn>; label
 const BODY = "flex flex-col gap-1.5 px-3 pt-1.5 pb-2 md:pb-[calc(var(--footer-height)+0.5rem)]";
 
 export function SupplyList({
+  org,
+  contractId,
+  canAct,
   lines,
   cols,
   columns,
@@ -105,6 +111,9 @@ export function SupplyList({
   onToggle,
   onSelect,
 }: {
+  org: string;
+  contractId: string;
+  canAct: boolean;
   lines: SupplyLine[];
   cols: Set<SupplyColumn>;
   columns: ReturnType<typeof useSupplyColumns>;
@@ -201,6 +210,11 @@ export function SupplyList({
                     }
                   />
                 </div>
+                {cols.has("asset") && (
+                  <div role="cell" className="min-w-0">
+                    <LineAssetPicker org={org} contractId={contractId} lineId={l.id} line={`línea ${l.n}`} asset={l.asset} canAct={canAct} />
+                  </div>
+                )}
                 {cols.has("quantity") && (
                   <div role="cell" className={NUM}>
                     <span className="font-medium">{l.quantity}</span> <span className="font-sans text-xs text-muted-foreground">{unit}</span>
@@ -250,6 +264,7 @@ export function SupplyList({
                       <span className="block truncate text-[0.8125rem] text-foreground/85" title={a.name}>{a.name}</span>
                       <span className={cn("block truncate font-mono text-xs", a.code ? "text-muted-foreground" : "text-muted-foreground/70")}>{a.code || "Sin código"}</span>
                     </div>
+                    {cols.has("asset") && <div role="cell" />}
                     {cols.has("quantity") && (
                       <div role="cell" className={cn(NUM, "text-[0.8125rem]")}>
                         {a.quantity} <span className="font-sans text-xs text-muted-foreground">{unit}</span>
@@ -302,6 +317,7 @@ export function SupplyListSkeleton({ rows = 6, cols }: { rows?: number; cols: Se
                 <Skeleton className={cn("h-4", WIDTHS[(i + 2) % 6])} />
                 <Skeleton className="mt-1.5 h-3 w-28" />
               </div>
+              {cols.has("asset") && <div role="cell"><Skeleton className="h-4 w-24" /></div>}
               {cols.has("quantity") && <div role="cell"><Skeleton className="ml-auto h-4 w-14" /></div>}
               {cols.has("reference") && <div role="cell"><Skeleton className="ml-auto h-4 w-16" /></div>}
               {cols.has("cost") && <div role="cell"><Skeleton className="ml-auto h-4 w-16" /></div>}

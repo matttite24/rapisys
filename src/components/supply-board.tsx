@@ -23,6 +23,7 @@ import { LINES_PAGE_SIZE } from "@/lib/contracts";
 import { formatCents } from "@/lib/money";
 import { removeLine } from "@/lib/contract-actions";
 import { toast } from "sonner";
+import type { LineAsset } from "@/components/line-asset-picker";
 import { DEFAULT_SUPPLY_COLUMNS, useSupplyColumns, type SupplyColumn } from "@/components/supply-columns";
 import { SupplyList, SupplyListSkeleton } from "@/components/supply-list";
 import { AddLineButton, SupplyAddLine } from "@/components/supply-add-line";
@@ -45,6 +46,8 @@ export type SupplyLine = {
   purchased: number;
   delivered: number;
   costCents: number | null;
+  // Activo asignado a la línea (null: ninguno todavía).
+  asset: LineAsset;
   // Precio referencial TOTAL de la línea (sin IVA): lo que paga el proceso por ella.
   referenceCents: number | null;
   state: SupplyState;
@@ -365,6 +368,9 @@ export function SupplyBoard({
               )
             ) : (
               <SupplyList
+                org={org}
+                contractId={contractId}
+                canAct={canAct}
                 lines={lines}
                 cols={cols}
                 columns={columns}
