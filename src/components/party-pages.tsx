@@ -43,7 +43,7 @@ async function EditForm({ kind, params }: { kind: PartyKind; params: IdParams })
   const supabase = await createClient();
   const { data, error } = await supabase
     .from(cfg.table)
-    .select(kind === "clients" ? "id, name, ruc, address, client_type" : "id, name, ruc, address")
+    .select(kind === "clients" ? "id, name, ruc, address, client_type" : kind === "suppliers" ? "id, name, ruc, address, city, company_contact, seller_contact" : "id, name, ruc, address")
     .eq("id", id)
     .eq("organization_id", orgId)
     .maybeSingle();

@@ -100,9 +100,12 @@ export function WarehouseSuppliersTable({ org, rows }: { org: string; rows: Ware
       <Table>
         <TableHeader>
           <TableRow>
-            <TableHead>Nombre</TableHead>
-            <TableHead>RUC / cédula</TableHead>
+            <TableHead>Razón social</TableHead>
+            <TableHead>RUC</TableHead>
+            <TableHead>Ciudad</TableHead>
             <TableHead>Dirección</TableHead>
+            <TableHead>Contacto de empresa</TableHead>
+            <TableHead>Contacto de vendedor</TableHead>
           </TableRow>
         </TableHeader>
         <TableBody>
@@ -114,7 +117,10 @@ export function WarehouseSuppliersTable({ org, rows }: { org: string; rows: Ware
                 </Link>
               </TableCell>
               <TableCell className="num">{r.ruc ?? "—"}</TableCell>
+              <TableCell>{r.city ?? "—"}</TableCell>
               <TableCell>{r.address ?? "—"}</TableCell>
+              <TableCell>{r.company_contact ?? "—"}</TableCell>
+              <TableCell>{r.seller_contact ?? "—"}</TableCell>
             </TableRow>
           ))}
         </TableBody>

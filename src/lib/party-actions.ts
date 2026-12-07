@@ -30,6 +30,9 @@ export async function saveParty(
   const ruc = text(formData, "ruc");
   const address = text(formData, "address");
   const clientType = text(formData, "client_type");
+  const city = text(formData, "city");
+  const companyContact = text(formData, "company_contact");
+  const sellerContact = text(formData, "seller_contact");
 
   const fields: Record<string, string> = {};
   if (!name) fields.name = `Escribe el nombre del ${cfg.singular}.`;
@@ -42,7 +45,11 @@ export async function saveParty(
   if (!orgId) return { error: "No encontramos la organización." };
 
   const supabase = await createClient();
-  const values = { name, ruc: ruc || null, address: address || null, ...(kind === "clients" ? { client_type: clientType } : {}) };
+  const values = {
+    name, ruc: ruc || null, address: address || null,
+    ...(kind === "clients" ? { client_type: clientType } : {}),
+    ...(kind === "suppliers" ? { city: city || null, company_contact: companyContact || null, seller_contact: sellerContact || null } : {}),
+  };
 
   if (id) {
     const { data, error } = await supabase

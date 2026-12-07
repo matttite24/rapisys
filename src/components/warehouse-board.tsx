@@ -12,6 +12,7 @@ import { PageLoading } from "@/components/page-loading";
 import { SearchBar } from "@/components/url-search";
 import { SearchInput } from "@/components/search-input";
 import { AssetImport } from "@/components/asset-import";
+import { SupplierImport } from "@/components/supplier-import";
 import { ItemImport } from "@/components/item-import";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { useWarehouseView } from "@/components/use-warehouse-view";
@@ -47,7 +48,7 @@ export function WarehouseBoard({ org, initial }: { org: string; initial: Warehou
   const shownTotal = loading || error ? 0 : total;
   return <>
     <h1 className="sr-only">{copy.title}</h1>
-    {kind === "activos" ? <AssetImport org={org} /> : kind === "items" ? <ItemImport org={org} /> : null}
+    {kind === "activos" ? <AssetImport org={org} /> : kind === "items" ? <ItemImport org={org} /> : kind === "proveedores" ? <SupplierImport org={org} /> : null}
     <HeaderAction icon={Add01Icon} label={copy.newLabel} href={newHref} />
     <PageFigures figures={[{ label: total === 1 ? copy.figure[0] : copy.figure[1], value: loading || error ? "—" : String(total), ...(q ? { note: "Resultados de búsqueda" } : stock ? { note: stockLabel[0].toUpperCase() + stockLabel.slice(1) } : {}) }]} />
     <SearchBar><WarehouseSearch key={kind} kind={kind} q={q} onSearch={(text) => void select(kind, 1, text)} /></SearchBar>

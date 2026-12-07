@@ -20,9 +20,9 @@ export async function loadWarehouse(org: string, selected: string, search: strin
   const kind = warehouseKind(selected), q = cleanSearch(search).slice(0, 200);
   const page = Number.isSafeInteger(requestedPage) && requestedPage > 0 && requestedPage <= 100000 ? requestedPage : 1;
   if (kind === "proveedores") {
-    let query = db.from("suppliers").select("id, name, ruc, address", { count: "exact" })
+    let query = db.from("suppliers").select("id, name, ruc, city, address, company_contact, seller_contact", { count: "exact" })
       .eq("organization_id", orgId).order("name").order("id").range(...pageRange(page));
-    if (q) query = query.or(`name.ilike.%${q}%,ruc.ilike.%${q}%,address.ilike.%${q}%`);
+    if (q) query = query.or(`name.ilike.%${q}%,ruc.ilike.%${q}%,city.ilike.%${q}%,address.ilike.%${q}%,company_contact.ilike.%${q}%,seller_contact.ilike.%${q}%`);
     const { data, count, error } = await query;
     if (error) return { error: message(error) };
     return { view: { kind, q, page, total: count ?? 0, rows: (data ?? []) as WarehouseSupplier[] } };

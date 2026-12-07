@@ -68,7 +68,7 @@ it("restaura Atrás y descarta caché al recibir datos actualizados", async () =
   expect(result.current.view.total).toBe(0);
 });
 it("cambia a Proveedores sin salir de la pantalla, pone vista en la dirección y lo reutiliza al volver", async () => {
-  const suppliers: WarehouseView = { kind: "proveedores", q: "", page: 1, total: 1, rows: [{ id: "s", name: "Repuestos SA", ruc: null, address: null }] };
+  const suppliers: WarehouseView = { kind: "proveedores", q: "", page: 1, total: 1, rows: [{ id: "s", name: "Repuestos SA", ruc: null, city: null, address: null, company_contact: null, seller_contact: null }] };
   vi.mocked(loadWarehouse).mockResolvedValue({ view: suppliers });
   const { result } = renderHook(() => useWarehouseView("org", items));
   await act(async () => { await result.current.select("proveedores"); });

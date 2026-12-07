@@ -31,7 +31,11 @@ export const PARTIES = {
 
 export type PartyKind = keyof typeof PARTIES;
 
-export type Party = { id: string; name: string; ruc: string | null; address: string | null; client_type?: ClientType };
+export type Party = {
+  id: string; name: string; ruc: string | null; address: string | null; client_type?: ClientType;
+  // Solo proveedores.
+  city?: string | null; company_contact?: string | null; seller_contact?: string | null;
+};
 
 // RUC (13 dígitos) o cédula (10): opcional, pero si se escribe debe ser válido en forma.
 export function rucError(value: string): string | null {

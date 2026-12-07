@@ -43,16 +43,31 @@ function PartyFields({
           )}
         </FormField>
       )}
-      <FormField name="name" label="Nombre" error={errors.name}>
+      <FormField name="name" label={kind === "suppliers" ? "Razón social" : "Nombre"} error={errors.name}>
         {(a11y) => <Input {...a11y} required autoFocus defaultValue={party?.name} />}
       </FormField>
-      <FormField name="ruc" label="RUC o cédula (opcional)" error={errors.ruc} hint="13 dígitos para un RUC, 10 para una cédula">
+      <FormField name="ruc" label={kind === "suppliers" ? "Número de RUC (opcional)" : "RUC o cédula (opcional)"} error={errors.ruc} hint="13 dígitos para un RUC, 10 para una cédula">
         {(a11y) => <NumericInput {...a11y} maxLength={13} className="font-mono" defaultValue={party?.ruc ?? ""} />}
       </FormField>
+      {kind === "suppliers" && (
+        <FormField name="city" label="Ciudad (opcional)" error={errors.city}>
+          {(a11y) => <Input {...a11y} defaultValue={party?.city ?? ""} />}
+        </FormField>
+      )}
       {/* Con tres campos (sin tipo de cliente), la dirección ocupa la fila entera para no dejar una celda vacía. */}
-      <FormField name="address" label="Dirección (opcional)" error={errors.address} className={kind === "clients" ? undefined : "md:col-span-2"}>
+      <FormField name="address" label="Dirección (opcional)" error={errors.address} className={kind === "clients" || kind === "suppliers" ? undefined : "md:col-span-2"}>
         {(a11y) => <Input {...a11y} defaultValue={party?.address ?? ""} />}
       </FormField>
+      {kind === "suppliers" && (
+        <>
+          <FormField name="company_contact" label="Contacto de empresa (opcional)" error={errors.company_contact} hint="Nombre, teléfono o correo">
+            {(a11y) => <Input {...a11y} defaultValue={party?.company_contact ?? ""} />}
+          </FormField>
+          <FormField name="seller_contact" label="Contacto de vendedor (opcional)" error={errors.seller_contact} hint="Nombre, teléfono o correo">
+            {(a11y) => <Input {...a11y} defaultValue={party?.seller_contact ?? ""} />}
+          </FormField>
+        </>
+      )}
     </>
   );
 }
