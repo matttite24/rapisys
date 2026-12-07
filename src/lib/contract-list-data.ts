@@ -23,5 +23,12 @@ export async function loadContractList(org: string, search: string, selected: st
   const { data, count, error } = await query;
   if (error) { logDbError("listado de procesos", error); return { error: isSchemaError(error) ? SCHEMA_MESSAGE : "No se pudieron cargar los procesos. Inténtalo de nuevo." }; }
   const rows = ((data ?? []) as unknown as ContractRow[]).map((row) => ({ ...row, total_cents: row.total_cents === null ? null : Number(row.total_cents), term_days: row.term_days === null ? null : Number(row.term_days) }));
-  return { view: { rows, total: count ?? 0, filter, page, q } };
+  // Un proceso a crédito con entregas se muestra «Entregando»: se cuentan las de los procesos de esta página.
+  const creditIds = rows.filter((row) => row.kind === "credit" && row.status === "in_progress").map((row) => row.id);
+  const delivered = new Map<string, number>();
+  if (creditIds.length) {
+    const { data: deliveryRows } = await db.from("deliveries").select("contract_id").in("contract_id", creditIds).limit(5000);
+    for (const d of (deliveryRows ?? []) as { contract_id: string }[]) delivered.set(d.contract_id, (delivered.get(d.contract_id) ?? 0) + 1);
+  }
+  return { view: { rows: rows.map((row) => (row.kind === "credit" ? { ...row, deliveries: delivered.get(row.id) ?? 0 } : row)), total: count ?? 0, filter, page, q } };
 }

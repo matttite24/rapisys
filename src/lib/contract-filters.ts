@@ -10,6 +10,8 @@ export type ContractFilter = keyof typeof CONTRACT_FILTERS;
 export const contractFilter = (value: string): ContractFilter => Object.hasOwn(CONTRACT_FILTERS, value) ? value as ContractFilter : "";
 export type ContractRow = {
   id: string; code: string; name: string; kind?: string; total_cents: number | null; term_days: number | null; start_date: string; status: string;
+  // Entregas de un proceso a crédito: con ellas pasa de «Abierto» a «Entregando».
+  deliveries?: number;
   clients: { name: string } | null; contract_managers: { name: string } | null;
 };
 export type ContractListView = { rows: ContractRow[]; total: number; filter: ContractFilter; page: number; q: string };

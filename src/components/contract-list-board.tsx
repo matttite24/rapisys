@@ -80,7 +80,7 @@ export function ContractListBoard({ org, initial }: { org: string; initial: Cont
                 }}
               >
                 <TableCell>
-                  <StatusChip status={r.status} kind={r.kind} />
+                  <StatusChip status={r.status} kind={r.kind} deliveries={r.deliveries} />
                 </TableCell>
                 <TableCell className="num">{r.code}</TableCell>
                 <TableCell className="p-0">
