@@ -4,6 +4,9 @@ import { connection } from "next/server";
 import { notFound } from "next/navigation";
 import { ItemForm, type AssetOption, type ItemData } from "@/components/item-form";
 import { StockPanel, type LotView } from "@/components/stock-panel";
+import { ActivityList } from "@/components/activity-list";
+import { PageSection } from "@/components/page-section";
+import { ACTIVITY_PAGE_SIZE, loadActivity } from "@/lib/activity";
 import type { AssetKind } from "@/lib/items";
 import { centsToInput } from "@/lib/money";
 import { getMyRole, getOrgId } from "@/lib/orgs";
@@ -80,6 +83,18 @@ export function ItemNewPage({ params, searchParams }: { params: Params; searchPa
         <NewForm params={params} searchParams={searchParams} />
       </Suspense>
     </>
+  );
+}
+
+// Últimos cambios del item. Se pide aparte para no retrasar el formulario.
+async function ItemHistory({ orgId, itemId }: { orgId: string; itemId: string }) {
+  await connection();
+  const res = await loadActivity(orgId, "item", itemId, 1);
+  if (res.error) return <PageSection label="Historial de cambios"><p role="alert" className="p-4 text-sm text-destructive">No se pudo cargar el historial.</p></PageSection>;
+  return (
+    <PageSection label="Historial de cambios" meta={res.total > ACTIVITY_PAGE_SIZE ? `Últimos ${ACTIVITY_PAGE_SIZE} de ${res.total}` : undefined} className="p-0">
+      <ActivityList rows={res.rows} empty="Todavía no hay cambios registrados en este item." />
+    </PageSection>
   );
 }
 
@@ -168,6 +183,9 @@ async function EditForm({ params }: { params: IdParams }) {
     <>
       <ItemForm org={org} item={item} canDelete={role === "admin"} onHand={Number(stockRes.data?.on_hand ?? 0)} {...options} />
       <StockPanel org={org} itemId={id} lots={lots} suppliers={options.suppliers} canEdit={role !== null} />
+      <Suspense fallback={null}>
+        <ItemHistory orgId={orgId} itemId={id} />
+      </Suspense>
     </>
   );
 }

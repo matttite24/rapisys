@@ -12,6 +12,7 @@ import {
   File01Icon,
   Analytics01Icon,
   Folder01Icon,
+  Clock01Icon,
   LeftToRightListBulletIcon,
   Package01Icon,
   PackageProcessIcon,
@@ -142,4 +143,5 @@ export const CONTRACT_SECTIONS = [
   { slug: "pagos", title: "Pagos", icon: Wallet01Icon },
   { slug: "revision", title: "Revisión", icon: Analytics01Icon },
   { slug: "archivos", title: "Archivos", icon: Folder01Icon },
+  { slug: "historial", title: "Historial", icon: Clock01Icon },
 ] as const;

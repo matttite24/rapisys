@@ -3,11 +3,13 @@
 import { finishBlocker } from "@/lib/contract-completion";
 import { revalidatePath } from "next/cache";
 import { MAX_LINES_PER_LIST, orderFor } from "@/lib/contracts";
-import { parseCents, parseDecimal } from "@/lib/money";
+import { formatCents, parseCents, parseDecimal } from "@/lib/money";
 import { isUnit } from "@/lib/units";
 import { createClient } from "@/lib/supabase/server";
 import { SCHEMA_MESSAGE, isSchemaError, logDbError, type DbError } from "@/lib/db-error";
 import { requireUser } from "@/lib/auth";
+import { diffFields, logProcess } from "@/lib/activity";
+import { statusText } from "@/lib/contracts";
 import { collectionError } from "@/lib/collection-errors";
 
 export type LineState = { error?: string; fields?: Record<string, string> } | undefined;
@@ -129,6 +131,7 @@ export async function addLines(
     if (error.message === "list_full") return { error: LIST_FULL };
     return { error: friendly(error) };
   }
+  await logProcess(org, contractId, `Cargó ${Number(data)} ${Number(data) === 1 ? "línea" : "líneas"} en una lista`, "lines_add");
   refresh(org, contractId);
   return { count: Number(data) };
 }
@@ -163,6 +166,7 @@ export async function addLine(
     if (error.message === "list_full") return { error: LIST_FULL };
     return { error: friendly(error) };
   }
+  await logProcess(org, contractId, `Agregó la línea «${v.description.slice(0, 80)}»`, "line_add");
   refresh(org, contractId);
 }
 
@@ -188,6 +192,12 @@ export async function updateLine(
     return { error: "Los items se editan cuando el proceso está En ejecución." };
   }
 
+  const { data: before } = await supabase
+    .from("contract_items")
+    .select("part_number, internal_code, reference, description, quantity, unit, reference_price_cents")
+    .eq("id", lineId)
+    .eq("contract_id", contractId)
+    .maybeSingle();
   const { data, error } = await supabase
     .from("contract_items")
     .update({
@@ -211,12 +221,22 @@ export async function updateLine(
     return { error: friendly(error) };
   }
   if (!data?.length) return { error: "No tienes permiso para editar esta línea." };
+  if (before) {
+    const price = (c: unknown) => (c === null || c === undefined ? "" : formatCents(Number(c)));
+    const detail = diffFields(
+      { part: "N.º de parte", code: "Código interno", reference: "Referencia", description: "Descripción", quantity: "Cantidad", unit: "Unidad", price: "Precio referencial" },
+      { part: before.part_number, code: before.internal_code, reference: before.reference, description: before.description, quantity: Number(before.quantity), unit: before.unit, price: price(before.reference_price_cents) },
+      { part: v.partNumber, code: v.internalCode, reference: v.reference, description: v.description, quantity: v.quantity, unit: v.unit, price: price(v.referencePriceCents) },
+    );
+    if (Object.keys(detail).length) await logProcess(org, contractId, `Editó la línea «${v.description.slice(0, 80)}»`, "line_update", detail);
+  }
   refresh(org, contractId);
 }
 
 export async function removeLine(org: string, contractId: string, lineId: string): Promise<LineState> {
   await requireUser();
   const supabase = await createClient();
+  const { data: gone } = await supabase.from("contract_items").select("description").eq("id", lineId).eq("contract_id", contractId).maybeSingle();
   const { data, error } = await supabase
     .from("contract_items")
     .delete()
@@ -224,6 +244,7 @@ export async function removeLine(org: string, contractId: string, lineId: string
     .select("id");
   if (error) return { error: friendly(error) };
   if (!data?.length) return { error: "No tienes permiso para quitar esta línea." };
+  await logProcess(org, contractId, `Quitó la línea «${(gone?.description ?? "").slice(0, 80)}»`.replace(" «»", ""), "line_remove");
   refresh(org, contractId);
 }
 
@@ -270,6 +291,7 @@ export async function setContractStatus(
   if (current.status === "paid") {
     const { error } = await supabase.rpc("contract_uncollect", { p_contract_id: contractId });
     if (error) return { error: collectionError(error) };
+    await logProcess(org, contractId, `Cambió el estado a ${statusText(status, current.kind)} (se deshizo el cobro)`, "status", { Estado: [statusText(current.status, current.kind), statusText(status, current.kind)] });
     revalidatePath(`/${org}/contratos`);
     revalidatePath(`/${org}/bancos`, "layout");
     refresh(org, contractId);
@@ -283,6 +305,7 @@ export async function setContractStatus(
     .select("id");
   if (error) return { error: friendly(error) };
   if (!data?.length) return { error: "No tienes permiso para cambiar el estado." };
+  await logProcess(org, contractId, `Cambió el estado a ${statusText(status, current.kind)}`, "status", { Estado: [statusText(current.status, current.kind), statusText(status, current.kind)] });
   revalidatePath(`/${org}/contratos`);
   refresh(org, contractId);
 }

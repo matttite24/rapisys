@@ -7,6 +7,7 @@ import { createClient } from "@/lib/supabase/server";
 import { cleanSearch } from "@/lib/search";
 import { SCHEMA_MESSAGE, isSchemaError, logDbError, type DbError } from "@/lib/db-error";
 import { requireUser } from "@/lib/auth";
+import { logProcess } from "@/lib/activity";
 
 // `id` solo viene al crear: la lista nueva, para abrirla.
 export type ListState = { error?: string; fields?: Record<string, string>; id?: string } | undefined;
@@ -55,6 +56,7 @@ export async function createList(org: string, contractId: string, formData: Form
     .select("id")
     .single();
   if (error) return { error: friendly(error) };
+  await logProcess(org, contractId, `Creó la lista «${name}»`, "list_create");
   refresh(org, contractId);
   return { id: data.id as string };
 }
@@ -95,7 +97,7 @@ export async function updateList(
   const supabase = await createClient();
   const { data: list } = await supabase
     .from("contract_lists")
-    .select("asset_id")
+    .select("asset_id, name")
     .eq("id", listId)
     .eq("contract_id", contractId)
     .maybeSingle();
@@ -131,6 +133,7 @@ export async function updateList(
     .select("id");
   if (error) return { error: friendly(error) };
   if (!data?.length) return { error: "No tienes permiso para editar esta lista." };
+  await logProcess(org, contractId, `Editó la lista «${name}»`, "list_update", list.name !== name ? { Nombre: [list.name, name] } : undefined);
   refresh(org, contractId);
   return { id: listId };
 }
@@ -142,7 +145,7 @@ export async function setListAsset(org: string, contractId: string, listId: stri
   const supabase = await createClient();
   const { data: list } = await supabase
     .from("contract_lists")
-    .select("asset_id, organization_id")
+    .select("asset_id, organization_id, name")
     .eq("id", listId)
     .eq("contract_id", contractId)
     .maybeSingle();
@@ -165,6 +168,7 @@ export async function setListAsset(org: string, contractId: string, listId: stri
     .select("id");
   if (error) return { error: friendly(error) };
   if (!data?.length) return { error: "No se pudo asignar el activo. Actualiza la pantalla e inténtalo de nuevo." };
+  await logProcess(org, contractId, `Asignó el activo «${asset.name}» a la lista`, "list_asset", { Lista: [list.name, asset.name] });
   refresh(org, contractId);
   return { id: listId };
 }
@@ -173,6 +177,7 @@ export async function setListAsset(org: string, contractId: string, listId: stri
 export async function deleteList(org: string, contractId: string, listId: string): Promise<ListState> {
   await requireUser();
   const supabase = await createClient();
+  const { data: gone } = await supabase.from("contract_lists").select("name").eq("id", listId).eq("contract_id", contractId).maybeSingle();
   const { data, error } = await supabase
     .from("contract_lists")
     .delete()
@@ -181,6 +186,7 @@ export async function deleteList(org: string, contractId: string, listId: string
     .select("id");
   if (error) return { error: friendly(error) };
   if (!data?.length) return { error: "No tienes permiso para eliminar esta lista." };
+  await logProcess(org, contractId, `Eliminó la lista «${gone?.name ?? ""}»`.replace(" «»", ""), "list_delete");
   refresh(org, contractId);
 }
 

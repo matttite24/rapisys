@@ -10,6 +10,8 @@ import { getOrgId } from "@/lib/orgs";
 import { createClient } from "@/lib/supabase/server";
 import { partyName } from "@/lib/party-name";
 import { requireUser } from "@/lib/auth";
+import { diffFields, logActivity } from "@/lib/activity";
+import { formatCents } from "@/lib/money";
 
 // `fields` asocia cada mensaje con el campo que lo causó; `error` es general.
 export type ContractState =
@@ -154,9 +156,11 @@ export async function createContract(_: ContractState, formData: FormData): Prom
   const supabase = await createClient();
   // Con dos altas a la vez el código puede chocar: se reintenta con el siguiente.
   let error: { code?: string; message?: string } | null = null;
+  let createdId: string | null = null;
+  let created: { id: string } | null = null;
   for (let attempt = 0; attempt < 3; attempt++) {
     const code = v.credit ? await nextCreditCode(organizationId) : v.code;
-    ({ error } = await supabase.from("contracts").insert({
+    ({ error, data: created } = await supabase.from("contracts").insert({
     organization_id: organizationId,
     code,
     name: v.name,
@@ -169,10 +173,12 @@ export async function createContract(_: ContractState, formData: FormData): Prom
     term_days: v.credit ? null : v.termDays,
     start_date: v.startDate,
     ...(v.credit ? { status: "in_progress" } : {}),
-    }));
+    }).select("id").maybeSingle());
+    createdId = (created?.id as string | undefined) ?? null;
     if (!(error?.code === "23505" && v.credit)) break;
   }
   if (error) return saveError("createContract", error);
+  if (createdId) await logActivity({ orgId: organizationId, entity: "process", entityId: createdId, label: v.name, action: "create", summary: "Creó el proceso" });
 
   revalidatePath(`/${org}/contratos`);
   redirect(`/${org}/contratos`);
@@ -198,6 +204,12 @@ export async function updateContract(
   const [supabase, parties] = await Promise.all([createClient(), resolveParties(organizationId, formData, v)]);
   if ("error" in parties) return { error: parties.error };
 
+  const { data: before } = await supabase
+    .from("contracts")
+    .select("code, name, client_id, manager_id, total_cents, term_days, start_date")
+    .eq("id", contractId)
+    .eq("organization_id", organizationId)
+    .maybeSingle();
   const { data, error } = await supabase
     .from("contracts")
     .update({
@@ -213,6 +225,23 @@ export async function updateContract(
     .select("id");
   if (error) return saveError("updateContract", error);
   if (!data?.length) return { error: "No encontramos el proceso o no tienes permiso para editarlo." };
+  if (before) {
+    const money = (c: unknown) => (c === null || c === undefined ? "" : formatCents(Number(c)));
+    const detail = diffFields(
+      { code: "Código", name: "Nombre", total: "Monto", term: "Plazo (días)", start: "Fecha de inicio" },
+      { code: before.code, name: before.name, total: money(before.total_cents), term: before.term_days, start: before.start_date },
+      { code: v.code, name: v.name, total: v.credit ? money(before.total_cents) : money(v.totalCents), term: v.credit ? before.term_days : v.termDays, start: v.startDate },
+    );
+    if (before.client_id !== parties.clientId) {
+      const [a, b] = await Promise.all([partyName(organizationId, "client", before.client_id), partyName(organizationId, "client", parties.clientId)]);
+      detail["Cliente"] = [a || "—", b || "—"];
+    }
+    if (before.manager_id !== parties.managerId) {
+      const [a, b] = await Promise.all([partyName(organizationId, "manager", before.manager_id), partyName(organizationId, "manager", parties.managerId)]);
+      detail["Responsable"] = [a || "—", b || "—"];
+    }
+    if (Object.keys(detail).length) await logActivity({ orgId: organizationId, entity: "process", entityId: contractId, label: v.name, action: "update", summary: "Editó los datos del proceso", detail });
+  }
 
   revalidatePath(`/${org}/contratos/${contractId}`);
   revalidatePath(`/${org}/contratos`);

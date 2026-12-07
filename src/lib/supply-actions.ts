@@ -6,6 +6,13 @@ import { getOrgId } from "@/lib/orgs";
 import { findItems } from "@/lib/item-search";
 import { cleanSearch } from "@/lib/search";
 import { requireUser } from "@/lib/auth";
+import { defer, logProcess } from "@/lib/activity";
+
+// Descripción de una línea, para nombrarla en el historial.
+async function lineName(supabase: Awaited<ReturnType<typeof createClient>>, contractId: string, lineId: string) {
+  const { data } = await supabase.from("contract_items").select("description").eq("id", lineId).eq("contract_id", contractId).maybeSingle();
+  return (data?.description ?? "").slice(0, 80);
+}
 import { createClient } from "@/lib/supabase/server";
 import { SCHEMA_MESSAGE, isSchemaError, logDbError, type DbError } from "@/lib/db-error";
 
@@ -242,6 +249,7 @@ export async function reserveStock(
     p_note: "",
   });
   if (error) return { error: friendly(error) };
+  await defer(async () => logProcess(org, contractId, `Asignó ${qty} u. de la bodega a la línea «${await lineName(supabase, contractId, lineId)}»`, "supply_reserve"));
   refresh(org, contractId);
   // `id` es el tramo creado en la línea del proceso: sirve para deshacer.
   return { ok: true, id: data as string };
@@ -252,6 +260,7 @@ export async function releaseSource(org: string, contractId: string, sourceId: s
   const supabase = await createClient();
   const { error } = await supabase.rpc("supply_release", { p_source_id: sourceId, p_note: "" });
   if (error) return { error: friendly(error) };
+  await logProcess(org, contractId, "Liberó unidades asignadas a una línea", "supply_release");
   refresh(org, contractId);
   return { ok: true };
 }
@@ -271,6 +280,7 @@ export async function renameLine(org: string, contractId: string, lineId: string
     .select("id");
   if (error) return { error: friendly(error) };
   if (!data?.length) return { error: "No tienes permiso para cambiar esta línea." };
+  await logProcess(org, contractId, "Renombró una línea", "line_rename", { Descripción: ["—", description.slice(0, 200)] });
   refresh(org, contractId);
   return { ok: true };
 }
@@ -304,6 +314,7 @@ export async function addLineForProduct(
     if (error.message === "list_full") return { error: "La lista llegó a su tope de líneas." };
     return { error: friendly(error) };
   }
+  await logProcess(org, contractId, `Agregó la línea «${description.slice(0, 80)}»`, "line_add");
   refresh(org, contractId);
   return { id: data as string };
 }
@@ -323,6 +334,10 @@ export async function setLineAsset(org: string, contractId: string, lineId: stri
     return { error: friendly(error) };
   }
   if (!data?.length) return { error: "No tienes permiso para cambiar esta línea." };
+  await defer(async () => {
+    const name = await lineName(supabase, contractId, lineId);
+    await logProcess(org, contractId, assetId ? `Asignó un activo a la línea «${name}»` : `Quitó el activo de la línea «${name}»`, "line_asset");
+  });
   refresh(org, contractId);
   return { ok: true };
 }
