@@ -2,13 +2,14 @@
 
 import { ConfirmTap } from "@/components/confirm-tap";
 import { useState } from "react";
-import { Delete02Icon, Edit02Icon, ArrowDown01Icon } from "@hugeicons/core-free-icons";
+import { Delete02Icon, Edit02Icon, ArrowDown01Icon, Car01Icon } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
 import { AssetFactsLine, AssetFactsWrap, assetFactList } from "@/components/asset-facts";
 import { Button } from "@/components/ui/button";
 import { deleteList } from "@/lib/contract-list-actions";
 import { cn } from "@/lib/utils";
 import { ListView } from "@/components/contract-lists-model";
+import { ListAssetDialog } from "@/components/list-asset-dialog";
 
 // Dato del activo con su ícono: etiqueta pequeña arriba y valor abajo. El nombre ya está en la pestaña.
 
@@ -34,6 +35,7 @@ export function ListInfo({
   const [error, setError] = useState<string>();
   const [expanded, setExpanded] = useState(false);
   const [hidden, setHidden] = useState(0);
+  const [assetOpen, setAssetOpen] = useState(false);
   const facts = assetFactList(list);
 
   async function remove() {
@@ -99,6 +101,12 @@ export function ListInfo({
         <div className="-mr-2 flex shrink-0 items-center gap-1">
           {canEdit && (
             <>
+              {general && (
+                <Button variant="ghost" size="sm" className="gap-1.5" onClick={() => setAssetOpen(true)}>
+                  <HugeiconsIcon icon={Car01Icon} className="size-4" />
+                  Asignar activo
+                </Button>
+              )}
               <Button
                 variant="ghost"
                 size="icon"
@@ -134,6 +142,7 @@ export function ListInfo({
         </div>
       )}
       {error && <p role="alert" className="border-t p-3 text-sm text-destructive">{error}</p>}
+      {general && canEdit && <ListAssetDialog org={org} contractId={contractId} listId={list.id} open={assetOpen} onOpenChange={setAssetOpen} />}
     </div>
   );
 }

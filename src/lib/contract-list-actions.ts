@@ -135,6 +135,40 @@ export async function updateList(
   return { id: listId };
 }
 
+// Una lista creada sin activo (lista general) pasa a ser la de un activo del catálogo: toma su nombre y sus datos, igual que si se
+// hubiera creado con él. Las líneas no cambian; las que ya tenían un activo propio lo conservan.
+export async function setListAsset(org: string, contractId: string, listId: string, assetId: string): Promise<ListState> {
+  await requireUser();
+  const supabase = await createClient();
+  const { data: list } = await supabase
+    .from("contract_lists")
+    .select("asset_id, organization_id")
+    .eq("id", listId)
+    .eq("contract_id", contractId)
+    .maybeSingle();
+  if (!list) return { error: "No encontramos la lista." };
+  if (list.asset_id) return { error: "Esta lista ya tiene un activo." };
+  const { data: asset } = await supabase
+    .from("assets")
+    .select("id, name")
+    .eq("id", assetId)
+    .eq("organization_id", list.organization_id)
+    .maybeSingle();
+  if (!asset) return { error: "No encontramos el activo." };
+
+  const { data, error } = await supabase
+    .from("contract_lists")
+    .update({ asset_id: asset.id, name: asset.name })
+    .eq("id", listId)
+    .eq("contract_id", contractId)
+    .is("asset_id", null)
+    .select("id");
+  if (error) return { error: friendly(error) };
+  if (!data?.length) return { error: "No se pudo asignar el activo. Actualiza la pantalla e inténtalo de nuevo." };
+  refresh(org, contractId);
+  return { id: listId };
+}
+
 // Borra la lista con todas sus líneas.
 export async function deleteList(org: string, contractId: string, listId: string): Promise<ListState> {
   await requireUser();
