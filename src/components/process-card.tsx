@@ -3,11 +3,13 @@ import { Skeleton } from "@/components/ui/skeleton";
 
 // El proceso abierto, en dos partes: tipo y monto, que van bajo el título del encabezado, y la tarjeta con el resto de los datos.
 export function ProcessHead({ kind, total }: { kind?: string; total: string }) {
+  const credit = kind === "credit";
   return (
-    <span className="flex min-w-0 items-center gap-2">
-      <span className="truncate">{kind === "credit" ? "Proceso a crédito" : "Proceso a contrato"}</span>
-      <span aria-hidden>·</span>
-      <span className="font-semibold text-foreground tabular-nums">{total}</span>
+    <span className="flex min-w-0 items-center gap-2.5">
+      <span className={credit ? "shrink-0 rounded-md bg-brand/15 px-2 py-0.5 text-sm font-semibold text-brand-ink" : "shrink-0 rounded-md bg-foreground/[0.08] px-2 py-0.5 text-sm font-semibold text-foreground"}>
+        {credit ? "Proceso a crédito" : "Proceso a contrato"}
+      </span>
+      <span className="truncate text-base font-semibold text-foreground tabular-nums">{total}</span>
     </span>
   );
 }
