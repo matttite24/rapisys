@@ -65,7 +65,8 @@ export function PagePagination({
 }
 
 // Cifras de la página para la barra inferior (por ejemplo, el monto del proceso). `tone: "warn"` las resalta.
-export type PageFigure = { label: string; value: string; tone?: "warn"; note?: string };
+// `desktopOnly`: la cifra sale en la barra inferior del escritorio, pero no en la píldora del móvil (la pantalla la muestra a su manera).
+export type PageFigure = { label: string; value: string; tone?: "warn"; note?: string; desktopOnly?: boolean };
 export const PageFiguresContext = createContext<(figures: PageFigure[]) => void>(() => {});
 
 // Registra las cifras de la página mientras está montada; la barra de atajos las muestra a la izquierda.

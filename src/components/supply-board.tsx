@@ -232,10 +232,10 @@ export function SupplyBoard({
     const net = Math.round((money.totalCents * 100) / (100 + money.vatRate));
     const left = net - money.coveredCents;
     figures.push(
-      { label: "Contrato", value: formatCents(money.totalCents) },
-      { label: "Sin IVA", value: formatCents(net) },
-      { label: "Cubierto", value: formatCents(money.coveredCents), note: money.unknown > 0 ? `+${money.unknown} sin costo` : undefined },
-      left >= 0 ? { label: "Falta", value: formatCents(left), tone: "warn" } : { label: "Excede", value: formatCents(-left), tone: "warn" },
+      { desktopOnly: true, label: "Contrato", value: formatCents(money.totalCents) },
+      { desktopOnly: true, label: "Sin IVA", value: formatCents(net) },
+      { desktopOnly: true, label: "Cubierto", value: formatCents(money.coveredCents), note: money.unknown > 0 ? `+${money.unknown} sin costo` : undefined },
+      left >= 0 ? { desktopOnly: true, label: "Falta", value: formatCents(left), tone: "warn" } : { desktopOnly: true, label: "Excede", value: formatCents(-left), tone: "warn" },
     );
   }
 
@@ -309,6 +309,17 @@ export function SupplyBoard({
       )}
 
       <section className="flex min-h-0 flex-1 flex-col">
+        {/* Móvil: las cifras del contrato, en una fila que se desplaza (en la barra de abajo no caben junto a las acciones). */}
+        {figures.length > 0 && (
+          <dl className="flex shrink-0 items-baseline gap-5 overflow-x-auto px-4 py-2 text-xs [scrollbar-width:none] md:hidden [&::-webkit-scrollbar]:hidden">
+            {figures.map((f) => (
+              <div key={f.label} className="flex shrink-0 items-baseline gap-1.5">
+                <dt className="text-muted-foreground">{f.label}</dt>
+                <dd className={cn("num text-sm font-semibold", f.tone === "warn" ? "text-destructive" : "text-foreground")}>{f.value}</dd>
+              </div>
+            ))}
+          </dl>
+        )}
         {/* Búsqueda (un botón que se abre en la fila) y filtros por estado, con su recuento (de líneas). */}
         <div className="flex shrink-0 items-center gap-2 px-6 py-2">
           {/* La clave no incluye el texto: si cambiara al buscar, el campo se recrearía y perdería el cursor a cada pausa. */}
@@ -342,14 +353,14 @@ export function SupplyBoard({
             <Button
               variant="ghost"
               size="sm"
-              className="shrink-0"
+              className="shrink-0 max-md:hidden"
               onClick={() => {
                 const withProducts = lines.filter((l) => l.assigned.length > 0).map((l) => l.id);
                 const allOpen = withProducts.every((id) => expanded.has(id));
                 setExpanded(allOpen ? new Set() : new Set(withProducts));
               }}
             >
-              {lines.filter((l) => l.assigned.length > 0).every((l) => expanded.has(l.id)) ? "Contraer todo" : "Expandir todo"}
+              {lines.filter((l) => l.assigned.length > 0).every((l) => expanded.has(l.id)) ? "Contraer" : "Expandir"}
             </Button>
           )}
           {(q || estado) && (

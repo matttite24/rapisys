@@ -146,9 +146,10 @@ function Pagination({ p }: { p: PagePaginationState }) {
 
 // ¿Hay algo que mostrar? Sin nada, la barra no aparece y la página no deja relleno.
 export const mobileBarHasContent = (figures: PageFigure[], pagination: PagePaginationState | null, actions: MobileAction[]) =>
-  figures.length > 0 || Boolean(pagination && (pageCount(pagination.total, pagination.size ?? PAGE_SIZE) > 1 || pagination.always)) || actions.length > 0;
+  figures.some((f) => !f.desktopOnly) || Boolean(pagination && (pageCount(pagination.total, pagination.size ?? PAGE_SIZE) > 1 || pagination.always)) || actions.length > 0;
 
-export function MobileBar({ figures, pagination, actions }: { figures: PageFigure[]; pagination: PagePaginationState | null; actions: MobileAction[] }) {
+export function MobileBar({ figures: all, pagination, actions }: { figures: PageFigure[]; pagination: PagePaginationState | null; actions: MobileAction[] }) {
+  const figures = all.filter((f) => !f.desktopOnly);
   if (!mobileBarHasContent(figures, pagination, actions)) return null;
   const inline = actions.filter((a) => a.inline);
   const menu = actions.filter((a) => !a.inline);
