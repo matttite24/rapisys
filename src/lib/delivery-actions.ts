@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { requireUser } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
+import { assetsForLines } from "@/lib/line-assets";
 import { loadLineProducts, type DeliveryProduct } from "@/lib/line-products";
 import { SCHEMA_MESSAGE, isSchemaError, logDbError, type DbError } from "@/lib/db-error";
 
@@ -16,6 +17,8 @@ export type Deliverable = {
   unit: string;
   // Las entregas son de la línea completa: siempre esta cantidad.
   quantity: number;
+  // Activo asignado a la línea en Abastecimiento (o, sin él, los relacionados con sus productos).
+  assets: string[];
   products: DeliveryProduct[];
 };
 
@@ -44,10 +47,13 @@ export async function getDeliverable(contractId: string, listId: string): Promis
     .filter((r) => Number(r.delivered) === 0 && Number(r.reserved) >= Number(r.quantity));
   if (!ready.length) return [];
 
-  const productsByLine = await loadLineProducts(supabase, ready.map((r) => r.id), (e) => new Error(friendly(e)));
+  const [productsByLine, assetsByLine] = await Promise.all([
+    loadLineProducts(supabase, ready.map((r) => r.id), (e) => new Error(friendly(e))),
+    assetsForLines(supabase, ready.map((r) => r.id)),
+  ]);
   return ready.map((r) => ({
     id: r.id, n: Number(r.n), partNumber: r.part_number ?? "", description: r.description,
-    unit: r.unit, quantity: Number(r.quantity), products: productsByLine.get(r.id) ?? [],
+    unit: r.unit, quantity: Number(r.quantity), assets: assetsByLine.get(r.id) ?? [], products: productsByLine.get(r.id) ?? [],
   }));
 }
 

@@ -18,8 +18,8 @@ import { useMobileAction } from "@/components/mobile-bar";
 import { HeaderSlotContext } from "@/components/header-action";
 import { cn } from "@/lib/utils";
 
-// Columnas de la lista de entrega: casilla, N.º, ítem (o producto), n.º de parte, SKU, proveedor y cantidad.
-const COLS = "2.25rem 2.5rem minmax(14rem, 2fr) minmax(8rem, 1fr) minmax(7rem, 1fr) minmax(8rem, 1fr) 6.5rem";
+// Columnas de la lista de entrega: casilla, N.º, ítem (o producto), activo, n.º de parte, SKU, proveedor y cantidad.
+const COLS = "2.25rem 2.5rem minmax(14rem, 2fr) minmax(8rem, 1fr) minmax(8rem, 1fr) minmax(7rem, 1fr) minmax(8rem, 1fr) 6.5rem";
 const ROW = "grid gap-x-3";
 
 // Generar una entrega: botón discreto (ghost) en el encabezado, y el cajón donde se arma.
@@ -193,7 +193,7 @@ function DeliveryBody({
           <div className="overflow-x-auto">
             {/* Misma forma que la lista de Abastecimiento: cabecera gris y, por línea, un bloque redondeado. Los datos van en
                 columnas que reparten el ancho de la pantalla (ítem, n.º de parte, SKU, proveedor y cantidad), no apilados. */}
-            <div role="table" aria-label="Líneas listas para entregar" className="min-w-[58rem] text-sm">
+            <div role="table" aria-label="Líneas listas para entregar" className="min-w-[66rem] text-sm">
               <div role="row" style={{ gridTemplateColumns: COLS }} className={cn(ROW, "sticky top-0 z-10 h-10 items-center bg-surface-strong px-6 text-xs font-medium text-muted-foreground")}>
                 <div role="columnheader">
                   <input
@@ -207,6 +207,7 @@ function DeliveryBody({
                 </div>
                 <div role="columnheader" className="text-right">N.º</div>
                 <div role="columnheader">Ítem solicitado y productos a entregar</div>
+                <div role="columnheader">Activo</div>
                 <div role="columnheader">N.º de parte</div>
                 <div role="columnheader">SKU</div>
                 <div role="columnheader">Proveedor</div>
@@ -231,6 +232,7 @@ function DeliveryBody({
                         </div>
                         <div role="cell" className="num pt-0.5 text-right text-muted-foreground">{r.n}</div>
                         <div role="cell" className="min-w-0 font-medium break-words">{r.description}</div>
+                        <div role="cell" className="min-w-0 text-xs break-words">{r.assets.length > 0 ? r.assets.join(" · ") : <span className="text-muted-foreground">—</span>}</div>
                         <div role="cell" className="font-mono text-xs break-words text-muted-foreground">{r.partNumber || "—"}</div>
                         <div role="cell" />
                         <div role="cell" />
@@ -241,7 +243,7 @@ function DeliveryBody({
                       <div role="rowgroup" className="bg-background/50 py-1.5">
                         {r.products.length === 0 ? (
                           <div role="row" style={{ gridTemplateColumns: COLS }} className={cn(ROW, "px-3 py-2")}>
-                            <div role="cell" className="col-start-3 col-span-5 text-xs text-destructive">No se encontraron productos asignados. Actualiza antes de entregar.</div>
+                            <div role="cell" className="col-start-3 col-span-6 text-xs text-destructive">No se encontraron productos asignados. Actualiza antes de entregar.</div>
                           </div>
                         ) : (
                           r.products.map((product) => (
@@ -251,6 +253,7 @@ function DeliveryBody({
                                 {product.description && <p className="whitespace-pre-wrap break-words text-xs text-muted-foreground">{product.description}</p>}
                                 {product.line && <p className="text-xs text-muted-foreground">Línea: {product.line}</p>}
                               </div>
+                              <div role="cell" />
                               <div role="cell" className="font-mono text-xs break-words text-muted-foreground">
                                 {product.partNumbers.length > 0 ? product.partNumbers.join(" · ") : "—"}
                               </div>

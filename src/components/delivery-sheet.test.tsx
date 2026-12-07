@@ -13,7 +13,7 @@ vi.mock("@/components/date-picker", () => ({
   DatePicker: ({ value, onChange, ...props }: { value: string; onChange: (v: string) => void }) => <input {...props} value={value} onChange={(event) => onChange(event.target.value)} />,
 }));
 const rows: Deliverable[] = [{
-  id: "line", n: 1, partNumber: "REQUEST-1", description: "Ítem solicitado", unit: "unit", quantity: 2,
+  id: "line", n: 1, partNumber: "REQUEST-1", description: "Ítem solicitado", unit: "unit", quantity: 2, assets: ["Camión Hino"],
   products: [
     { id: "source-a", name: "Producto real A", sku: "SKU-A", partNumbers: ["PART-A"], description: "Original de fábrica", line: "CAT", supplier: "Proveedor A", quantity: 1 },
     { id: "source-b", name: "Producto real B", sku: "SKU-B", partNumbers: ["PART-B"], description: null, line: null, supplier: "Proveedor B", quantity: 1 },

@@ -10,7 +10,7 @@ vi.mock("@/lib/supabase/server", () => ({ createClient: async () => ({ from: (ta
   const calls = { table, eq: [] as unknown[][], in: [] as unknown[][], range: [] as unknown[][] };
   state.queries.push(calls);
   const query = {
-    select: () => query, order: () => query, limit: () => query,
+    select: () => query, not: () => query, order: () => query, limit: () => query,
     eq: (...args: unknown[]) => { calls.eq.push(args); return query; },
     in: (...args: unknown[]) => { calls.in.push(args); return query; },
     range: (...args: unknown[]) => { calls.range.push(args); return query; },
