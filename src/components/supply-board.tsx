@@ -4,7 +4,7 @@ import { useSupplyFilter } from "@/components/use-supply-filter";
 import { EmptyState, NO_RESULTS_IMAGE } from "@/components/empty-state";
 import { claimRightPanel, setRightPanelOpen, useMobileScreen, useOnRightPanelClaimed } from "@/components/use-side-panel";
 import { useMobileAction } from "@/components/mobile-bar";
-import { useEffect, useOptimistic, useState, useTransition } from "react";
+import { useEffect, useMemo, useOptimistic, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { HugeiconsIcon } from "@hugeicons/react";
 import { ListInfo } from "@/components/contract-list-info";
@@ -16,7 +16,7 @@ import { DeliveryActions } from "@/components/delivery-sheet";
 import { ReconcilePanel } from "@/components/reconcile-panel";
 import { HeaderSlot } from "@/components/header-action";
 import { PageFigures, PageFooterActions, PagePagination, type PageFigure } from "@/components/page-shortcuts";
-import { useReconcile } from "@/components/use-reconcile";
+import { useReconcile, type OptimisticAssign } from "@/components/use-reconcile";
 import { STATE, type SupplyState } from "@/components/supply-progress";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -58,6 +58,22 @@ export type SupplyLine = {
   // Lo asignado a esta línea (productos de la bodega o reservados por llegar), en el orden en que se asignó.
   assigned: { name: string; code: string; quantity: number; kind: "bodega" | "compra"; costCents: number | null }[];
 };
+
+// La línea tal como quedará tras las asignaciones en curso (el estado se estima; el servidor lo confirma).
+function applyPending(line: SupplyLine, pending: { lineId: string; patch: OptimisticAssign }[]): SupplyLine {
+  const mine = pending.filter((p) => p.lineId === line.id);
+  if (!mine.length) return line;
+  let { reserved, purchased } = line;
+  const assigned = [...line.assigned];
+  for (const { patch } of mine) {
+    if (patch.how === "bodega") reserved += patch.qty;
+    else purchased += patch.qty;
+    assigned.push({ name: patch.name, code: patch.code, quantity: patch.qty, kind: patch.how === "bodega" ? "bodega" : "compra", costCents: null });
+  }
+  const covered = reserved + purchased + line.delivered;
+  const state: SupplyState = line.state === "delivered" ? line.state : covered >= line.quantity ? (purchased > 0 ? "purchased" : "in_stock") : "partial";
+  return { ...line, reserved, purchased, assigned, state };
+}
 
 // Orden de los filtros: del ciclo de una línea, de nada asignado a entregado.
 const STATE_ORDER: SupplyState[] = ["pending", "quoted", "purchased", "partial", "in_stock", "delivered"];
@@ -107,7 +123,17 @@ export function SupplyBoard({
     lines: serverLines, total: serverTotal, page: serverPage, estado: serverState,
     counts, activeId, q, basePath,
   });
-  const { lines, total, page, estado } = filter;
+  const { lines: baseLines, total, page, estado } = filter;
+  // Asignaciones en curso: la fila de la línea las muestra al instante y el servidor las confirma después.
+  const [pending, setPending] = useState<{ id: number; lineId: string; patch: OptimisticAssign }[]>([]);
+  const pendingId = useRef(0);
+  const lines = useMemo(() => (pending.length ? baseLines.map((l) => applyPending(l, pending)) : baseLines), [baseLines, pending]);
+  // Llegaron datos nuevos del servidor: ya incluyen lo asignado.
+  const [seenLines, setSeenLines] = useState(serverLines);
+  if (seenLines !== serverLines) {
+    setSeenLines(serverLines);
+    if (pending.length) setPending([]);
+  }
   const [navigating, startNav] = useTransition();
   // La lista elegida se marca al instante; las líneas llegan cuando responde el servidor.
   const [shownActiveId, setShownActiveId] = useOptimistic(activeId);
@@ -118,7 +144,15 @@ export function SupplyBoard({
   const selectedId = selectedLine?.id ?? null;
   // Panel de conciliación (derecha). Con una línea de factura elegida, tocar una fila de esta tabla le reserva.
   const [addOpen, setAddOpen] = useState(false);
-  const rc = useReconcile(org, contractId);
+  const rc = useReconcile(org, contractId, {
+    assigning(lineId, patch) {
+      const id = ++pendingId.current;
+      setPending((p) => [...p, { id, lineId, patch }]);
+      // Por si el servidor no devuelve datos nuevos (red caída), no se queda mostrando algo que no existe.
+      const timer = setTimeout(() => setPending((p) => p.filter((x) => x.id !== id)), 15000);
+      return () => { clearTimeout(timer); setPending((p) => p.filter((x) => x.id !== id)); };
+    },
+  });
   // Conserva el historial abierto si guardar una gestión saca la línea del filtro Pendiente.
   const focus = lines.find((l) => l.id === selectedId) ?? (selectedLine?.listId === loaded?.id ? selectedLine : null);
   const [closing, setClosing] = useState(false);

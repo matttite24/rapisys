@@ -1,5 +1,6 @@
 "use client";
 
+import { useState } from "react";
 import { HugeiconsIcon } from "@hugeicons/react";
 import { ArrowRight01Icon, PackageIcon } from "@hugeicons/core-free-icons";
 import { LineAssetPicker } from "@/components/line-asset-picker";
@@ -110,6 +111,21 @@ function Frame({ cols, label, busy, children }: { cols: Set<SupplyColumn>; label
 // suma la altura del pie: la lista llega hasta el borde de la pantalla, bajo la barra, y la última fila no queda tapada.
 const BODY = "flex flex-col gap-1.5 px-3 pt-1.5 pb-2 md:pb-[calc(var(--footer-height)+0.5rem)]";
 
+// Cuántas veces se le ha asignado algo a cada línea desde que se abrió la lista: al subir lo cubierto, la fila hace un destello.
+// Se calcula al dibujar (sin efectos), y solo para líneas que ya estaban en pantalla: abrir otra lista o página no destella.
+function useCoverFlash(lines: SupplyLine[]) {
+  const [seen, setSeen] = useState<Map<string, number>>(() => new Map(lines.map((l) => [l.id, l.reserved + l.purchased])));
+  const [flash, setFlash] = useState<Record<string, number>>({});
+  const next = new Map(lines.map((l) => [l.id, l.reserved + l.purchased]));
+  const bumped = lines.filter((l) => seen.has(l.id) && (next.get(l.id) ?? 0) > (seen.get(l.id) ?? 0));
+  const changed = next.size !== seen.size || lines.some((l) => seen.get(l.id) !== next.get(l.id));
+  if (changed) {
+    setSeen(next);
+    if (bumped.length) setFlash((f) => ({ ...f, ...Object.fromEntries(bumped.map((l) => [l.id, (f[l.id] ?? 0) + 1])) }));
+  }
+  return flash;
+}
+
 export function SupplyList({
   org,
   contractId,
@@ -134,6 +150,7 @@ export function SupplyList({
   onSelect: (line: SupplyLine) => void;
 }) {
   const tpl = { gridTemplateColumns: template(cols) };
+  const flash = useCoverFlash(lines);
   return (
     <Frame cols={cols} label="Líneas de la lista">
       <Header cols={cols} columns={columns} />
@@ -170,6 +187,7 @@ export function SupplyList({
                   ROW,
                   "py-3 outline-none transition-colors group-hover/line:bg-foreground/[0.04] focus-visible:bg-foreground/[0.06]",
                   selected && "bg-foreground/[0.06]",
+                  flash[l.id] ? (flash[l.id] % 2 ? "row-flash-a" : "row-flash-b") : undefined,
                 )}
               >
                 <div role="cell" className="flex items-center">

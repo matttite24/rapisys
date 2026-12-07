@@ -352,3 +352,18 @@
     scroll-behavior: auto !important;
   }
 }
+
+/* Destello breve de una fila de Abastecimiento cuando se le asigna algo. Dos nombres iguales alternan para repetirse sin remontar la fila. */
+@keyframes row-flash-a {
+  0% { background-color: color-mix(in oklab, var(--color-state-stock) 26%, transparent); }
+  100% { background-color: transparent; }
+}
+@keyframes row-flash-b {
+  0% { background-color: color-mix(in oklab, var(--color-state-stock) 26%, transparent); }
+  100% { background-color: transparent; }
+}
+.row-flash-a { animation: row-flash-a 1.1s cubic-bezier(0.2, 0, 0, 1); }
+.row-flash-b { animation: row-flash-b 1.1s cubic-bezier(0.2, 0, 0, 1); }
+@media (prefers-reduced-motion: reduce) {
+  .row-flash-a, .row-flash-b { animation: none; }
+}

@@ -38,7 +38,11 @@ export type Current = {
 
 // Estado del panel «Abastecimiento»: qué se eligió en la lista de la derecha y a qué línea de la tabla de la
 // izquierda se asigna. Lo comparten el panel y la tabla de líneas del proceso.
-export function useReconcile(org: string, contractId: string) {
+// Lo que la tabla muestra al instante al asignar, antes de que responda el servidor.
+export type OptimisticAssign = { qty: number; how: How; name: string; code: string };
+export type ReconcileHooks = { assigning?: (lineId: string, patch: OptimisticAssign) => () => void };
+
+export function useReconcile(org: string, contractId: string, hooks?: ReconcileHooks) {
   const router = useRouter();
   const [open, setOpen] = useState(false);
   const [source, setSourceState] = useState<Source>("asignados");
@@ -222,7 +226,10 @@ export function useReconcile(org: string, contractId: string) {
     }
     setBusy(true);
     const ids: string[] = [];
+    // La fila de la línea cambia ya; si algo falla, vuelve a como estaba.
+    const revert = hooks?.assigning?.(target.id, { qty: n, how: h, name: current.productName, code: current.label });
     const fail = async (message: string) => {
+      revert?.();
       if (ids.length) await undoMatches(org, contractId, ids);
       toast.error(message);
       setBusy(false);
@@ -261,13 +268,11 @@ export function useReconcile(org: string, contractId: string) {
     });
     setQty("");
 
-    // La línea del proceso queda servida: se suelta lo elegido y se vuelve a pedir lo que muestra el panel.
+    // La línea del proceso queda servida: se suelta lo elegido y el panel queda libre al instante; lo que muestra
+    // (facturas, existencias, tabla) se vuelve a pedir por detrás. El servidor revalida las cantidades en cada asignación.
     unpick();
-    try {
-      await refresh();
-    } finally {
-      setBusy(false);
-    }
+    setBusy(false);
+    void refresh().catch(() => toast.error("No se pudo actualizar la pantalla. Recárgala."));
     return true;
   }
 
