@@ -28,8 +28,8 @@ describe("medidas en la descripción", () => {
   it("reconoce medidas, tamaños y roscas", () => {
     expect(measuresIn("Tornillo hexagonal 10 mm x 50 mm")).toEqual(["10X50MM"]);
     expect(measuresIn("Tornillo M10x1,5 acero")).toEqual(["M10X15"]);
-    expect(measuresIn("Neumático 205/55 R16 91V")).toEqual(["205-55R16", "91V"]);
-    expect(measuresIn('Manguera 1/2" 5 mts')).toEqual(["1-2IN", "5M"]);
+    expect(measuresIn("Neumático 205/55 R16 91V")).toEqual(["205/55R16", "91V"]);
+    expect(measuresIn('Manguera 1/2" 5 mts')).toEqual(["1/2IN", "5M"]);
     expect(measuresIn("Aceite 5 lts 12 V TALLA 40")).toEqual(["5LT", "12V", "T40"]);
     expect(measuresIn("Cable 2 metros 1.5 mm")).toEqual(["2M", "15MM"]);
     expect(measuresIn("Rodamiento 198 mm a 210 mm")).toEqual(["198-210MM"]);
@@ -73,12 +73,12 @@ describe("código a partir del texto de la línea", () => {
 
 describe("casos reales", () => {
   it("medidas con fracciones y números mixtos", () => {
-    expect(measuresIn("MANGUERA RADIADOR 1 3/4X14")).toEqual(["1-3-4X14"]);
-    expect(measuresIn("Manguera 3/4X14")).toEqual(["3-4X14"]);
-    expect(measuresIn("Tubo 1/2X10")).toEqual(["1-2X10"]);
+    expect(measuresIn("MANGUERA RADIADOR 1 3/4X14")).toEqual(["1-3/4X14"]);
+    expect(measuresIn("Manguera 3/4X14")).toEqual(["3/4X14"]);
+    expect(measuresIn("Tubo 1/2X10")).toEqual(["1/2X10"]);
   });
   it("iniciales con guion cuando el dato empieza con número", () => {
-    expect(codeForText("MANGUERA RADIADOR 1 3/4X14", new Set())).toEqual({ code: "MR-1-3-4X14", from: "generated", style: 0 });
+    expect(codeForText("MANGUERA RADIADOR 1 3/4X14", new Set())).toEqual({ code: "MR-1-3/4X14", from: "generated", style: 0 });
     expect(codeForText("PERNO DIESEL M16X1.50X35X45 2-H", new Set())).toEqual({ code: "PDM16X150X35X45-2-H", from: "generated", style: 0 });
   });
   it("un número suelto de 4 a 7 dígitos es el código real", () => {
@@ -99,12 +99,12 @@ describe("casos reales", () => {
 describe("versiones al volver a generar", () => {
   const text = "MANGUERA RADIADOR 1 3/4X14";
   it("cada estilo da un código distinto", () => {
-    expect(suggestCode(text, [], 0)).toBe("MR-1-3-4X14");
-    expect(suggestCode(text, [], 1)).toBe("MAN-RAD-1-3-4X14");
-    expect(suggestCode(text, [], 2)).toBe("MANGUERA-1-3-4X14");
+    expect(suggestCode(text, [], 0)).toBe("MR-1-3/4X14");
+    expect(suggestCode(text, [], 1)).toBe("MAN-RAD-1-3/4X14");
+    expect(suggestCode(text, [], 2)).toBe("MANGUERA-1-3/4X14");
   });
   it("pasados los estilos agrega -2 y nunca repite uno usado", () => {
-    expect(suggestCode(text, ["MR-1-3-4X14"], 3)).toBe("MR-1-3-4X14-2");
+    expect(suggestCode(text, ["MR-1-3/4X14"], 3)).toBe("MR-1-3/4X14-2");
     const prev = new Set(["32211"]);
     const again = codeForText("RULIMAN 32211 GPZ/KOYO", prev, 0);
     expect(again.from).toBe("generated");

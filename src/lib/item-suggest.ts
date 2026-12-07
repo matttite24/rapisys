@@ -83,10 +83,10 @@ const MEASURE = new RegExp(MEASURE_PARTS.join("|"), "g");
 const GENERIC = String.raw`(?<![A-Z0-9])[A-Z0-9]*\d[A-Z0-9]*(?:-[A-Z0-9]+)*(?![A-Z0-9])`;
 const SIGNAL = new RegExp([...MEASURE_PARTS, GENERIC].join("|"), "g");
 
-// Forma corta de una medida para el código: sin espacios, sin puntos (1.50 → 150; el ".." de un rango pasa a "-") y "/" como "-".
+// Forma corta de una medida para el código: sin espacios, sin puntos (1.50 → 150; el ".." de un rango pasa a "-"); la "/" de las fracciones se respeta (3/4X14).
 function shortMeasure(m: string): string {
   // Sin puntos ni símbolos: ".." de un rango y el decimal pasan a "-", "x" y "/" se normalizan.
-  let t = m.replace(/(\d)\s(\d+\/\d+)/g, "$1-$2").replace(/\s+/g, "").replace(/^TALLA/, "T").replace(/\.\./g, "-").replace(/[–]/g, "-").replace(/[*×]/g, "X").replace(/\//g, "-").replace(/[.,]/g, "").replace(/(?<=[0-9A-Z])AL?(?=\d)/, "-");
+  let t = m.replace(/(\d)\s(\d+\/\d+)/g, "$1-$2").replace(/\s+/g, "").replace(/^TALLA/, "T").replace(/\.\./g, "-").replace(/[–]/g, "-").replace(/[*×]/g, "X").replace(/[.,]/g, "").replace(/(?<=[0-9A-Z])AL?(?=\d)/, "-");
   t = t.replace(/"/g, "IN");
   // "10MMX50MM" → "10X50MM", "198MM-210MM" → "198-210MM": la unidad va una sola vez, al final.
   if (new RegExp(`(?:${UNIT_RE})$`).test(t)) t = t.replace(new RegExp(`(?:${UNIT_RE})(?=[X-])`, "g"), "");
@@ -100,7 +100,7 @@ export function codeTokens(text: string): string[] {
   const out: string[] = [];
   for (const m of text.toUpperCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").matchAll(SIGNAL)) {
     if (/^\d+$/.test(m[0])) continue;
-    const t = shortMeasure(m[0]).replace(/[^A-Z0-9-]/g, "");
+    const t = shortMeasure(m[0]).replace(/[^A-Z0-9/-]/g, "");
     if (t && !out.includes(t)) out.push(t);
   }
   return out.slice(0, 4);
@@ -114,7 +114,7 @@ const isMeasureToken = (t: string) => {
 };
 
 // Un código no lleva puntos ni símbolos raros: ".." y "." pasan a "-", sin guiones repetidos ni sobrantes.
-export const cleanCode = (code: string) => code.replace(/[^A-Za-z0-9-]+/g, "-").replace(/-{2,}/g, "-").replace(/^-|-$/g, "");
+export const cleanCode = (code: string) => code.replace(/[^A-Za-z0-9/-]+/g, "-").replace(/-{2,}/g, "-").replace(/^-|-$/g, "");
 
 // Palabras que indican cantidad: un número seguido de ellas no es un código ("1000 unidades", "12 pz").
 const COUNT_RE = "UNIDADES|UNIDAD|UNID|UNDS|UND|UDS|PZAS|PZA|PZ|PIEZAS|PIEZA|SET|JUEGO|JUEGOS|KIT|CAJA|CAJAS|DOCENA|PAR|PARES|ROLLO|ROLLOS";
