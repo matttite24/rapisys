@@ -25,7 +25,7 @@ export function CellHeader({
   return (
     <header className={cn(CELL_ROW, "gap-2 px-4", className)}>
       {leading}
-      <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+      <div className="flex min-w-0 flex-[1_1_auto] flex-col gap-0.5">
         <span className="truncate caps-md font-medium">{title}</span>
         {subtitle && <span className={cn("truncate text-xs text-muted-foreground", subtitleClassName)}>{subtitle}</span>}
       </div>

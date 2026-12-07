@@ -45,7 +45,7 @@ export function SectionHeader({
       }
       subtitleClassName="max-md:hidden"
       leading={leading}
-      center={<div ref={setSearchSlot} className="peer/c flex min-w-0 flex-[0_1_36rem] justify-center empty:hidden max-md:order-last max-md:flex-none max-md:basis-full" />}
+      center={<div ref={setSearchSlot} className="peer/c flex min-w-0 flex-[0_8_36rem] justify-center empty:hidden max-md:order-last max-md:flex-none max-md:basis-full" />}
       action={<div ref={setSlot} className="flex items-center gap-2" />}
     />
     {children}
