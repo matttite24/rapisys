@@ -17,7 +17,7 @@ import { paymentState, type MovementKind, type PaymentState } from "@/lib/paymen
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { getContract } from "@/lib/contract-data";
 import { formatIso, todayEcuador } from "@/lib/dates";
-import { SCHEMA_MESSAGE, isSchemaError, logDbError, ok } from "@/lib/db-error";
+import { SCHEMA_MESSAGE, isSchemaError, logDbError, ok, fetchAll, fetchAllRes } from "@/lib/db-error";
 import { formatCents } from "@/lib/money";
 import { readPage } from "@/lib/pagination";
 import { summarizeProfit } from "@/lib/profit";
@@ -396,8 +396,8 @@ function ConsolidatedPanel({ rows, base }: { rows: ConsolidatedRow[]; base: stri
 
 async function listPurchases(supabase: Supabase, contractId: string) {
   const [p, t] = await Promise.all([
-    supabase.from("purchases").select("id, number, supplier_id, purchased_on, status").eq("contract_id", contractId).order("purchased_on", { ascending: false }).limit(500),
-    supabase.from("purchase_totals").select("purchase_id, subtotal_cents, vat_cents, payable_cents").eq("contract_id", contractId).limit(500),
+    fetchAllRes<Record<string, unknown>>("facturas", (from, to) => supabase.from("purchases").select("id, number, supplier_id, purchased_on, status").eq("contract_id", contractId).order("purchased_on", { ascending: false }).order("id").range(from, to)),
+    fetchAllRes<Record<string, unknown>>("totales de facturas", (from, to) => supabase.from("purchase_totals").select("purchase_id, subtotal_cents, vat_cents, payable_cents").eq("contract_id", contractId).order("purchase_id").range(from, to)),
   ]);
   const purchases = (p.data ?? []) as { id: string; number: string | null; supplier_id: string | null; purchased_on: string; status: string }[];
   const totals = new Map(((t.data ?? []) as { purchase_id: string; subtotal_cents: number; vat_cents: number; payable_cents: number }[]).map((x) => [x.purchase_id, x]));
@@ -427,12 +427,13 @@ async function listPurchases(supabase: Supabase, contractId: string) {
 }
 
 async function listExpenses(supabase: Supabase, contractId: string) {
-  const { data } = ok("revisión: gastos", await supabase
+  const data = await fetchAll<Record<string, unknown>>("revisión: gastos", (from, to) => supabase
     .from("contract_expenses")
     .select("id, spent_on, concept, payee, amount_cents")
     .eq("contract_id", contractId)
     .order("spent_on", { ascending: false })
-    .limit(500));
+    .order("id")
+    .range(from, to));
   return (data ?? []) as { id: string; spent_on: string; concept: string; payee: string; amount_cents: number }[];
 }
 

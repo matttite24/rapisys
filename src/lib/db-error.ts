@@ -53,3 +53,11 @@ export async function fetchIn<T>(
   const parts = await Promise.all(groups.map(async (g) => ok(scope, await build(g)).data ?? []));
   return { data: parts.flat() };
 }
+
+// Como `fetchAll`, pero con la forma `{ data, error }` de una consulta normal, para reemplazar un `.limit(n)` sin tocar quien la usa.
+export async function fetchAllRes<T>(
+  scope: string,
+  build: (from: number, to: number) => PromiseLike<{ data: T[] | null; error: DbError | null }>,
+): Promise<{ data: T[]; error: null }> {
+  return { data: await fetchAll(scope, build), error: null };
+}

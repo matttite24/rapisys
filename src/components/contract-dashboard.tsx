@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { ok } from "@/lib/db-error";
+import { ok, fetchAllRes } from "@/lib/db-error";
 import {
   ArrowRight01Icon,
   Building03Icon,
@@ -87,14 +87,17 @@ export async function ContractDashboard({
     supabase.from("contract_managers").select("name, ruc").eq("id", c.manager_id).maybeSingle(),
     supabase.rpc("contract_state_counts", { p_contract_id: id }),
     supabase.from("contract_lists").select("id, name").eq("contract_id", id).order("created_at"),
-    supabase
-      .from("purchases")
-      .select("id, number, supplier_id, purchased_on, status")
-      .eq("contract_id", id)
-      .order("purchased_on", { ascending: false })
-      .order("created_at", { ascending: false })
-      .limit(500),
-    supabase.from("purchase_totals").select("purchase_id, units, subtotal_cents, vat_cents, payable_cents, received").eq("contract_id", id).limit(500),
+    fetchAllRes<Record<string, unknown>>("facturas", (from, to) =>
+      supabase
+        .from("purchases")
+        .select("id, number, supplier_id, purchased_on, status")
+        .eq("contract_id", id)
+        .order("purchased_on", { ascending: false })
+        .order("created_at", { ascending: false })
+        .order("id")
+        .range(from, to)),
+    fetchAllRes<Record<string, unknown>>("totales de facturas", (from, to) =>
+      supabase.from("purchase_totals").select("purchase_id, units, subtotal_cents, vat_cents, payable_cents, received").eq("contract_id", id).order("purchase_id").range(from, to)),
     supabase
       .from("deliveries")
       .select("id, list_id, number, delivered_on, received_by")

@@ -1,5 +1,6 @@
 import { PageLoading } from "@/components/page-loading";
-import { fetchIn, ok } from "@/lib/db-error";
+import { FormLoading } from "@/components/form-loading";
+import { fetchIn, ok, fetchAllRes } from "@/lib/db-error";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Badge } from "@/components/ui/badge";
 import { purchaseState } from "@/lib/purchase-state";
@@ -48,18 +49,22 @@ async function List({ params }: { params: IdParams }) {
 
   const [found, pRes, totRes] = await Promise.all([
     getContract(org, id),
-    supabase
-      .from("purchases")
-      .select("id, number, supplier_id, purchased_on, status")
-      .eq("contract_id", id)
-      .order("purchased_on", { ascending: false })
-      .order("created_at", { ascending: false })
-      .limit(200),
-    supabase
-      .from("purchase_totals")
-      .select("purchase_id, lines, units, subtotal_cents, vat_cents, payable_cents, unassigned, received")
-      .eq("contract_id", id)
-      .limit(200),
+    fetchAllRes<Record<string, unknown>>("facturas", (from, to) =>
+      supabase
+        .from("purchases")
+        .select("id, number, supplier_id, purchased_on, status")
+        .eq("contract_id", id)
+        .order("purchased_on", { ascending: false })
+        .order("created_at", { ascending: false })
+        .order("id")
+        .range(from, to)),
+    fetchAllRes<Record<string, unknown>>("totales de facturas", (from, to) =>
+      supabase
+        .from("purchase_totals")
+        .select("purchase_id, lines, units, subtotal_cents, vat_cents, payable_cents, unassigned, received")
+        .eq("contract_id", id)
+        .order("purchase_id")
+        .range(from, to)),
   ]);
   if (!found) notFound();
   ok("facturas", pRes);
@@ -214,7 +219,7 @@ export function PurchaseNewPage({ params }: { params: IdParams }) {
   return (
     <>
       <h1 className="sr-only">Nueva factura de compra</h1>
-      <Suspense fallback={<PageSection label="Cargando…" />}>
+      <Suspense fallback={<FormLoading />}>
         <NewForm params={params} />
       </Suspense>
     </>
@@ -641,7 +646,7 @@ function Info({ label, value }: { label: string; value: React.ReactNode }) {
 
 export function PurchaseDetailPage({ params }: { params: PurchaseParams }) {
   return (
-    <Suspense fallback={<PageSection label="Cargando…" />}>
+    <Suspense fallback={<FormLoading />}>
       <Detail params={params} />
     </Suspense>
   );
@@ -746,7 +751,7 @@ export function PurchaseEditPage({ params }: { params: PurchaseParams }) {
   return (
     <>
       <h1 className="sr-only">Borrador de factura de compra</h1>
-      <Suspense fallback={<PageSection label="Cargando…" />}>
+      <Suspense fallback={<FormLoading />}>
         <Edit params={params} />
       </Suspense>
     </>

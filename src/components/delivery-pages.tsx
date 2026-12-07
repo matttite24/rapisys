@@ -1,5 +1,5 @@
 import { DeliveryList } from "@/components/delivery-list";
-import { fetchAll, ok } from "@/lib/db-error";
+import { fetchAll, ok, fetchAllRes } from "@/lib/db-error";
 import { PageLoading } from "@/components/page-loading";
 import { Suspense } from "react";
 import { connection } from "next/server";
@@ -44,12 +44,13 @@ async function List({ params }: { params: IdParams }) {
 
   const [found, delRes, listRes] = await Promise.all([
     getContract(org, id),
-    supabase
-      .from("deliveries")
-      .select("id, list_id, number, delivered_on, received_by, notes, voided_at, void_reason, voided_lines")
-      .eq("contract_id", id)
-      .order("number", { ascending: false })
-      .limit(500),
+    fetchAllRes<Record<string, unknown>>("entregas", (from, to) =>
+      supabase
+        .from("deliveries")
+        .select("id, list_id, number, delivered_on, received_by, notes, voided_at, void_reason, voided_lines")
+        .eq("contract_id", id)
+        .order("number", { ascending: false })
+        .range(from, to)),
     supabase.from("contract_lists").select("id, name").eq("contract_id", id),
   ]);
   if (!found) notFound();
