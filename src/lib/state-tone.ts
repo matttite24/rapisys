@@ -2,7 +2,7 @@
 //   · tinte:  fondo = marca al 15 % sobre el fondo de la página, texto = variante oscura/clara (--state-*-ink).
 //   · sólido: fondo = --state-*-solid (más profundo en claro, más claro en oscuro), texto = --state-*-on: contraste alto.
 //   · punto:  solo la marca, para los círculos de color.
-export type Tone = "pending" | "partial" | "arriving" | "stock" | "delivered" | "running" | "quoted";
+export type Tone = "pending" | "partial" | "arriving" | "stock" | "delivered" | "running" | "quoted" | "collect";
 
 export const TONE_CLASS: Record<Tone, string> = {
   pending: "bg-state-pending/15 text-state-pending-ink",
@@ -12,6 +12,7 @@ export const TONE_CLASS: Record<Tone, string> = {
   delivered: "bg-state-delivered/15 text-state-delivered-ink",
   running: "bg-state-running/15 text-state-running-ink",
   quoted: "bg-state-quoted/15 text-state-quoted-ink",
+  collect: "bg-state-collect/15 text-state-collect-ink",
 };
 
 export const TONE_SOLID: Record<Tone, string> = {
@@ -22,6 +23,7 @@ export const TONE_SOLID: Record<Tone, string> = {
   delivered: "bg-state-delivered-solid text-state-delivered-on",
   running: "bg-state-running-solid text-state-running-on",
   quoted: "bg-state-quoted-solid text-state-quoted-on",
+  collect: "bg-state-collect-solid text-state-collect-on",
 };
 
 export const TONE_DOT: Record<Tone, string> = {
@@ -32,4 +34,5 @@ export const TONE_DOT: Record<Tone, string> = {
   delivered: "bg-state-delivered",
   running: "bg-state-running",
   quoted: "bg-state-quoted",
+  collect: "bg-state-collect",
 };

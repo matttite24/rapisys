@@ -26,6 +26,7 @@ const badgeVariants = cva(
         delivered: `${CHIP} ${TONE_CLASS.delivered}`,
         running: `${CHIP} ${TONE_CLASS.running}`,
         quoted: `${CHIP} ${TONE_CLASS.quoted}`,
+        collect: `${CHIP} ${TONE_CLASS.collect}`,
         // Relleno pleno (estado de las facturas).
         "solid-pending": `${CHIP} ${TONE_SOLID.pending}`,
         "solid-partial": `${CHIP} ${TONE_SOLID.partial}`,
@@ -34,6 +35,7 @@ const badgeVariants = cva(
         "solid-delivered": `${CHIP} ${TONE_SOLID.delivered}`,
         "solid-running": `${CHIP} ${TONE_SOLID.running}`,
         "solid-quoted": `${CHIP} ${TONE_SOLID.quoted}`,
+        "solid-collect": `${CHIP} ${TONE_SOLID.collect}`,
       },
     },
     defaultVariants: {

@@ -66,22 +66,22 @@ export const PHASE_LABEL: Record<Phase, string> = {
 export const NEEDS_FULL_RECEIPT: Phase[] = ["in_stock", "ready", "delivered"];
 
 // Lenguaje de color de las fases del proceso (cada fase tiene el suyo, y es el mismo en la lista, el encabezado y el menú):
-//   gris = sin empezar (Nuevo) · azul = abierto, listo para recibir trabajo (Abierto) · naranja = trabajo en curso
-//   (En ejecución, Entregando) · tinta = terminado (Finalizado) · violeta = facturado · azul verdoso = por cobrar · verde = cobrado.
+//   gris = sin empezar (Nuevo) · azul = abierto, listo para recibir trabajo (Abierto) · naranja = en ejecución · azul verdoso =
+//   entregando (proceso a crédito con entregas) · tinta = terminado (Finalizado) · violeta = facturado · rosa = por cobrar · verde = cobrado.
 // El texto siempre acompaña: el color no va solo.
 export const STATUS_TONE: Record<string, Tone> = {
   new: "pending",
   in_progress: "running",
   finished: "delivered",
   invoiced: "quoted",
-  pending_payment: "partial",
+  pending_payment: "collect",
   paid: "stock",
 };
 
 // Tono de una fase según el tipo de proceso: un proceso a crédito abierto y sin entregas es «Abierto» (azul); con entregas pasa a
-// «Entregando», que es trabajo en curso (naranja, como En ejecución).
+// «Entregando» (azul verdoso), que no se confunde con En ejecución (naranja).
 export function statusTone(status: string, kind?: string, deliveries = 0): Tone {
-  if (kind === "credit" && status === "in_progress" && deliveries === 0) return "arriving";
+  if (kind === "credit" && status === "in_progress") return deliveries === 0 ? "arriving" : "partial";
   return STATUS_TONE[status] ?? "pending";
 }
 

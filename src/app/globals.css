@@ -37,6 +37,7 @@
   --color-state-delivered: var(--state-delivered);
   --color-state-running: var(--state-running);
   --color-state-quoted: var(--state-quoted);
+  --color-state-collect: var(--state-collect);
   --color-state-pending-ink: var(--state-pending-ink);
   --color-state-partial-ink: var(--state-partial-ink);
   --color-state-arriving-ink: var(--state-arriving-ink);
@@ -44,6 +45,7 @@
   --color-state-delivered-ink: var(--state-delivered-ink);
   --color-state-running-ink: var(--state-running-ink);
   --color-state-quoted-ink: var(--state-quoted-ink);
+  --color-state-collect-ink: var(--state-collect-ink);
   --color-brand: var(--brand);
   --color-brand-foreground: var(--brand-foreground);
   --color-brand-mark: var(--brand-mark);
@@ -57,6 +59,7 @@
   --color-state-delivered-on: var(--state-delivered-on);
   --color-state-running-on: var(--state-running-on);
   --color-state-quoted-on: var(--state-quoted-on);
+  --color-state-collect-on: var(--state-collect-on);
   --color-state-pending-solid: var(--state-pending-solid);
   --color-state-partial-solid: var(--state-partial-solid);
   --color-state-arriving-solid: var(--state-arriving-solid);
@@ -64,6 +67,7 @@
   --color-state-delivered-solid: var(--state-delivered-solid);
   --color-state-running-solid: var(--state-running-solid);
   --color-state-quoted-solid: var(--state-quoted-solid);
+  --color-state-collect-solid: var(--state-collect-solid);
   --color-input: var(--input);
   --color-border: var(--border);
   --color-popover-border: var(--popover-border);
@@ -159,6 +163,8 @@
   --nav-marker: oklch(0.28 0 0);
   --state-running: oklch(0.67 0.17 50);
   --state-quoted: oklch(0.58 0.2 305);
+  /* Por cobrar (Pendiente de cobro): rosa, distinto del naranja de lo que está en curso y del violeta de Facturado. */
+  --state-collect: oklch(0.62 0.19 355);
   /* Texto de los chips de estado (sobre su tinte al 15 %): mismo tono que la marca pero oscuro, con 4,5:1 o más. */
   --state-pending-ink: oklch(0.42 0 0);
   --state-partial-ink: oklch(0.4 0.08 195);
@@ -167,6 +173,7 @@
   --state-delivered-ink: oklch(0.2 0 0);
   --state-running-ink: oklch(0.45 0.12 50);
   --state-quoted-ink: oklch(0.42 0.15 305);
+  --state-collect-ink: oklch(0.45 0.16 355);
   /* Texto sobre el relleno pleno del estado (badges sólidos de factura): sobre el relleno --state-*-solid: blanco en claro y tinta en oscuro (más de 4,5:1). */
   --state-pending-on: oklch(0.99 0 0);
   --state-partial-on: oklch(0.99 0 0);
@@ -175,6 +182,7 @@
   --state-delivered-on: oklch(0.99 0 0);
   --state-running-on: oklch(0.99 0 0);
   --state-quoted-on: oklch(0.99 0 0);
+  --state-collect-on: oklch(0.99 0 0);
   --state-pending-solid: oklch(0.45 0 0);
   --state-partial-solid: oklch(0.5 0.09 195);
   --state-arriving-solid: oklch(0.5 0.17 255);
@@ -182,6 +190,7 @@
   --state-delivered-solid: oklch(0.205 0 0);
   --state-running-solid: oklch(0.56 0.16 50);
   --state-quoted-solid: oklch(0.5 0.19 305);
+  --state-collect-solid: oklch(0.52 0.19 355);
   /* Esquinas, una escala corta: botones, tablas, barras y celdas del marco, cuadrados; etiquetas, contadores y teclas
      rounded-sm; miniaturas rounded-md; campos y tarjetas rounded-lg; lo que flota (diálogos, menús) rounded-xl.
      No se redondea lo que toca una línea recta del marco (la pestaña activa solo arriba). */
@@ -249,6 +258,7 @@
   --nav-marker: oklch(0.72 0 0);
   --state-running: oklch(0.75 0.16 55);
   --state-quoted: oklch(0.72 0.16 305);
+  --state-collect: oklch(0.74 0.15 355);
   --state-pending-ink: oklch(0.82 0 0);
   --state-partial-ink: oklch(0.86 0.07 195);
   --state-arriving-ink: oklch(0.86 0.08 250);
@@ -256,6 +266,7 @@
   --state-delivered-ink: oklch(0.95 0 0);
   --state-running-ink: oklch(0.87 0.1 55);
   --state-quoted-ink: oklch(0.86 0.09 305);
+  --state-collect-ink: oklch(0.87 0.09 355);
   --state-pending-on: oklch(0.16 0 0);
   --state-partial-on: oklch(0.16 0 0);
   --state-arriving-on: oklch(0.16 0 0);
@@ -263,6 +274,7 @@
   --state-delivered-on: oklch(0.16 0 0);
   --state-running-on: oklch(0.16 0 0);
   --state-quoted-on: oklch(0.16 0 0);
+  --state-collect-on: oklch(0.16 0 0);
   --state-pending-solid: oklch(0.78 0 0);
   --state-partial-solid: oklch(0.8 0.09 195);
   --state-arriving-solid: oklch(0.78 0.11 250);
@@ -270,6 +282,7 @@
   --state-delivered-solid: oklch(0.922 0 0);
   --state-running-solid: oklch(0.8 0.13 55);
   --state-quoted-solid: oklch(0.8 0.12 305);
+  --state-collect-solid: oklch(0.8 0.12 355);
   --sidebar: oklch(0.205 0 0);
   --sidebar-foreground: oklch(0.985 0 0);
   --sidebar-primary: oklch(0.488 0.243 264.376);
