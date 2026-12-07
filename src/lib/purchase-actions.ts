@@ -209,11 +209,13 @@ export async function suggestForLines(org: string, lines: { key: string; descrip
 
 // Códigos para varias líneas a la vez (el botón del encabezado): como `generateLineCode`, pero cada código generado cuenta como usado
 // para los siguientes, así dos líneas parecidas no reciben el mismo. Devuelve línea → código.
+// `style` es la versión del código (0 la primera vez; sube cada vez que se borra y se vuelve a generar) y `avoid` los códigos que
+// ya se generaron para esa línea.
 export async function generateLineCodes(
   org: string,
-  lines: { key: string; text: string }[],
+  lines: { key: string; text: string; style?: number; avoid?: string[] }[],
   taken: string[] = [],
-): Promise<{ key: string; code: string }[]> {
+): Promise<{ key: string; code: string; from: "text" | "generated"; style: number }[]> {
   await requireUser();
   const orgId = await getOrgId(org);
   if (!orgId || lines.length === 0 || lines.length > 500) return [];
@@ -221,19 +223,20 @@ export async function generateLineCodes(
   const catalog = await fetchAll<{ sku: string | null; part_numbers: string[] }>("código sugerido: productos", (from, to) =>
     supabase.from("items").select("sku, part_numbers").eq("organization_id", orgId).order("id").range(from, to));
   const used = new Set<string>([...taken, ...catalog.flatMap((i) => [i.sku ?? "", ...(i.part_numbers ?? [])])].filter(Boolean).map((c) => c.trim().toUpperCase()));
-  const out: { key: string; code: string }[] = [];
+  const out: { key: string; code: string; from: "text" | "generated"; style: number }[] = [];
   for (const l of lines) {
     if (!l.text.trim()) continue;
-    const { code } = codeForText(l.text.slice(0, 1000), used);
-    used.add(code.toUpperCase());
-    out.push({ key: l.key, code });
+    const local = new Set([...used, ...(l.avoid ?? []).map((c) => c.trim().toUpperCase())]);
+    const res = codeForText(l.text.slice(0, 1000), local, Math.max(0, Math.floor(l.style ?? 0)));
+    used.add(res.code.toUpperCase());
+    out.push({ key: l.key, ...res });
   }
   return out;
 }
 
 // Código para UNA línea, a pedido: usa todo su texto (nombre y descripción del XML). Si ahí hay un número de parte lo toma; si no,
 // genera uno nuevo que no choque con los SKU ni números de parte de la bodega ni con los códigos que ya están en la factura (`taken`).
-export async function generateLineCode(org: string, text: string, taken: string[] = []): Promise<{ code: string; from: "text" | "generated" } | undefined> {
+export async function generateLineCode(org: string, text: string, taken: string[] = [], style = 0): Promise<{ code: string; from: "text" | "generated"; style: number } | undefined> {
   await requireUser();
   const orgId = await getOrgId(org);
   if (!orgId || !text.trim()) return undefined;
@@ -241,7 +244,7 @@ export async function generateLineCode(org: string, text: string, taken: string[
   const catalog = await fetchAll<{ sku: string | null; part_numbers: string[] }>("código sugerido: productos", (from, to) =>
     supabase.from("items").select("sku, part_numbers").eq("organization_id", orgId).order("id").range(from, to));
   const used = new Set<string>([...taken, ...catalog.flatMap((i) => [i.sku ?? "", ...(i.part_numbers ?? [])])].filter(Boolean).map((c) => c.trim().toUpperCase()));
-  return codeForText(text.slice(0, 1000), used);
+  return codeForText(text.slice(0, 1000), used, Math.max(0, Math.floor(style)));
 }
 
 // Datos de la factura electrónica del SRI que se cargó; se guardan con la factura.

@@ -158,10 +158,17 @@ export function PurchaseForm({
     if (generatingAll || needCode.length === 0) return;
     setGeneratingAll(true);
     try {
-      const res = await generateLineCodes(org, needCode.map((r) => ({ key: r.key, text: textOf(r) })), rows.map((r) => r.code.trim()).filter(Boolean));
-      const byKey = new Map(res.map((x) => [x.key, x.code]));
+      const res = await generateLineCodes(
+        org,
+        needCode.map((r) => ({ key: r.key, text: textOf(r), style: r.gen?.styles ?? 0, avoid: r.gen?.codes ?? [] })),
+        rows.map((r) => r.code.trim()).filter(Boolean),
+      );
+      const byKey = new Map(res.map((x) => [x.key, x]));
       // Solo se llenan las líneas que siguen sin código (la persona pudo escribir uno mientras tanto).
-      setRows((rs) => rs.map((r) => (byKey.has(r.key) && !r.code.trim() && !r.item ? { ...r, code: byKey.get(r.key)! } : r)));
+      setRows((rs) => rs.map((r) => {
+        const g = byKey.get(r.key);
+        return g && !r.code.trim() && !r.item ? { ...r, code: g.code, gen: nextGen(r, g) } : r;
+      }));
       toast.success(`${res.length} ${res.length === 1 ? "código generado" : "códigos generados"}.`);
     } catch {
       toast.error("No se pudieron generar los códigos. Inténtalo de nuevo.");
@@ -170,18 +177,24 @@ export function PurchaseForm({
     }
   }
 
+  // Qué recuerda la línea de lo generado: los códigos (para no repetirlos) y cuántos estilos usó (para dar una versión nueva).
+  const nextGen = (r: Row, g: { code: string; from: "text" | "generated"; style: number }) => ({
+    styles: g.from === "generated" ? g.style + 1 : (r.gen?.styles ?? 0),
+    codes: [...(r.gen?.codes ?? []), g.code],
+  });
+
   // Genera el código de UNA línea con todo su texto (nombre y descripción del XML), a pedido de la persona.
   async function generateCode(key: string) {
     const r = rows.find((x) => x.key === key);
     if (!r) return;
     const text = [r.name, r.xml?.description].filter((t, i, all) => t && all.indexOf(t) === i).join(" ");
     try {
-      const res = await generateLineCode(org, text, rows.filter((x) => x.key !== key).map((x) => x.code.trim()).filter(Boolean));
+      const res = await generateLineCode(org, text, [...rows.filter((x) => x.key !== key).map((x) => x.code.trim()), ...(r.gen?.codes ?? [])].filter(Boolean), r.gen?.styles ?? 0);
       if (!res) {
         toast.error("Escribe primero el nombre o la descripción del producto.");
         return;
       }
-      patch(key, { code: res.code });
+      patch(key, { code: res.code, gen: nextGen(r, res) });
     } catch {
       toast.error("No se pudo generar el código. Inténtalo de nuevo.");
     }

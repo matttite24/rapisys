@@ -63,14 +63,16 @@ const UNITS: Record<string, string> = {
   PSI: "PSI", BAR: "BAR", HP: "HP", KW: "KW", V: "V", VOLT: "V", VOLTIO: "V", VOLTIOS: "V", W: "W", VATIO: "W", VATIOS: "W", A: "A", AMP: "A", AMPERIO: "A", AMPERIOS: "A", RPM: "RPM",
 };
 const num = String.raw`\d+(?:[.,]\d+)?`;
+// Un término de medida: número, fracción (3/4) o número mixto (1 3/4).
+const TERM = String.raw`(?:\d+\s\d+/\d+|\d+/\d+|\d+(?:[.,]\d+)?)`;
 const UNIT_RE = Object.keys(UNITS).sort((a, b) => b.length - a.length).join("|");
 // Medidas y tamaños de una descripción, en orden: 10X50MM, 205/55R16, M10X1.5, 1/2IN, 5L, 12V, TALLA 40, R15.
 const MEASURE_PARTS = [
     String.raw`(?<![A-Z0-9])\d{3}/\d{2}\s?R\d{2}(?![A-Z0-9])`, // llanta 205/55R16
     String.raw`(?<![A-Z0-9])M\d{1,2}(?:\s?X\s?${num})*(?![A-Z0-9])`, // rosca M10, M10X1.5 o M16X1.50X35X45
-    String.raw`(?<![A-Z0-9])${num}(?:\s?(?:${UNIT_RE}|"))?(?:\s?[X*×]\s?${num}(?:\s?(?:${UNIT_RE}|"))?)+(?![A-Z0-9])`, // 10X50MM o 10 mm x 50 mm
+    String.raw`(?<![A-Z0-9/])${TERM}(?:\s?(?:${UNIT_RE}|"))?(?:\s?[X*×]\s?${TERM}(?:\s?(?:${UNIT_RE}|"))?)+(?![A-Z0-9/])`, // 10X50MM, 10 mm x 50 mm, 3/4X14, 1 3/4X14
     String.raw`(?<![A-Z0-9])${num}(?:\s?(?:${UNIT_RE}))?\s?(?:-|\.\.|–|A|AL)\s?${num}\s?(?:${UNIT_RE})(?![A-Z0-9])`, // rango 198 a 210 mm
-    String.raw`(?<![A-Z0-9])\d+/\d+\s?(?:${UNIT_RE}|")?(?![A-Z0-9])`, // 1/2 PULG
+    String.raw`(?<![A-Z0-9/])(?:\d+\s)?\d+/\d+(?:\s?(?:${UNIT_RE}|"))?(?![A-Z0-9/])`, // 1/2 PULG, 1 3/4"
     String.raw`(?<![A-Z0-9])${num}\s?(?:${UNIT_RE})(?![A-Z0-9])`, // 10MM, 5 L
     String.raw`(?<![A-Z0-9])${num}"`, // 3/4"
     String.raw`(?<![A-Z0-9])TALLA\s?(?:\d{1,2}|XXL|XL|XS|S|M|L)(?![A-Z0-9])`,
@@ -84,7 +86,7 @@ const SIGNAL = new RegExp([...MEASURE_PARTS, GENERIC].join("|"), "g");
 // Forma corta de una medida para el código: sin espacios, sin puntos (1.50 → 150; el ".." de un rango pasa a "-") y "/" como "-".
 function shortMeasure(m: string): string {
   // Sin puntos ni símbolos: ".." de un rango y el decimal pasan a "-", "x" y "/" se normalizan.
-  let t = m.replace(/\s+/g, "").replace(/^TALLA/, "T").replace(/\.\./g, "-").replace(/[–]/g, "-").replace(/[*×]/g, "X").replace(/\//g, "-").replace(/[.,]/g, "").replace(/(?<=[0-9A-Z])AL?(?=\d)/, "-");
+  let t = m.replace(/(\d)\s(\d+\/\d+)/g, "$1-$2").replace(/\s+/g, "").replace(/^TALLA/, "T").replace(/\.\./g, "-").replace(/[–]/g, "-").replace(/[*×]/g, "X").replace(/\//g, "-").replace(/[.,]/g, "").replace(/(?<=[0-9A-Z])AL?(?=\d)/, "-");
   t = t.replace(/"/g, "IN");
   // "10MMX50MM" → "10X50MM", "198MM-210MM" → "198-210MM": la unidad va una sola vez, al final.
   if (new RegExp(`(?:${UNIT_RE})$`).test(t)) t = t.replace(new RegExp(`(?:${UNIT_RE})(?=[X-])`, "g"), "");
@@ -114,19 +116,47 @@ const isMeasureToken = (t: string) => {
 // Un código no lleva puntos ni símbolos raros: ".." y "." pasan a "-", sin guiones repetidos ni sobrantes.
 export const cleanCode = (code: string) => code.replace(/[^A-Za-z0-9-]+/g, "-").replace(/-{2,}/g, "-").replace(/^-|-$/g, "");
 
-// Código nuevo armado con el texto. Con medidas o datos con números: las iniciales de las palabras completas seguidas de esos datos,
-// sin puntos: "PERNO DIESEL M16X1.50X35X45 2-H" → PDM16X150X35X45-2-H. Sin ellos: tres letras de las dos primeras palabras
-// ("Filtro de aceite" → FIL-ACE). Si ya existe en `taken`, se le agrega -2, -3…
-export function suggestCode(text: string, taken: Iterable<string>): string {
+// Palabras que indican cantidad: un número seguido de ellas no es un código ("1000 unidades", "12 pz").
+const COUNT_RE = "UNIDADES|UNIDAD|UNID|UNDS|UND|UDS|PZAS|PZA|PZ|PIEZAS|PIEZA|SET|JUEGO|JUEGOS|KIT|CAJA|CAJAS|DOCENA|PAR|PARES|ROLLO|ROLLOS";
+
+// Números sueltos de 4 a 7 dígitos que son el código real del producto (32211, 6203): no son medidas (se tapan antes), ni años, ni
+// cantidades. Se devuelven en el orden del texto.
+export function standaloneCodes(text: string): string[] {
+  const upper = text.toUpperCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(MEASURE, (m) => " ".repeat(m.length));
+  const re = new RegExp(String.raw`(?<![A-Z0-9.,/-])(\d{4,7})(?![A-Z0-9.,/]|-[A-Z0-9])(?!\s?(?:${UNIT_RE}|${COUNT_RE})(?![A-Z0-9]))`, "g");
+  const out: string[] = [];
+  for (const m of upper.matchAll(re)) {
+    const n = m[1];
+    const year = n.length === 4 && Number(n) >= 1980 && Number(n) <= 2035;
+    const before = upper.slice(Math.max(0, (m.index ?? 0) - 12), m.index).trim();
+    if (year || /(?:ANO|MODELO|MOD|DESDE|HASTA)$/.test(before)) continue;
+    if (!out.includes(n)) out.push(n);
+  }
+  return out;
+}
+
+// Estilos de código nuevo. Cada vez que se borra y se vuelve a generar se pasa al siguiente: 0 iniciales, 1 tres letras de las tres
+// primeras palabras, 2 la primera palabra completa. Pasados los tres se agrega -2, -3… (por `taken`).
+export const CODE_STYLES = 3;
+
+// Código nuevo armado con el texto. Con medidas o datos con números: las palabras seguidas de esos datos, sin puntos:
+// "PERNO DIESEL M16X1.50X35X45 2-H" → PDM16X150X35X45-2-H; "MANGUERA RADIADOR 1 3/4X14" → MR-1-3-4X14 (con guion cuando el dato
+// empieza con número). Sin datos: tres letras de las dos primeras palabras ("Filtro de aceite" → FIL-ACE).
+export function suggestCode(text: string, taken: Iterable<string>, style = 0): string {
   const used = new Set([...taken].map((c) => c.trim().toUpperCase()));
   const ws = words(text);
   const data = codeTokens(text);
+  const st = ((style % CODE_STYLES) + CODE_STYLES) % CODE_STYLES;
   let base: string;
-  if (data.length > 0) {
-    const head = ws.length >= 2 ? ws.slice(0, 4).map((w) => w[0].toUpperCase()).join("") : ws[0] ? stem(ws[0]) : "";
-    base = head + data.join("-");
+  if (st === 0) {
+    if (data.length > 0) {
+      const head = ws.length >= 2 ? ws.slice(0, 4).map((w) => w[0].toUpperCase()).join("") : ws[0] ? stem(ws[0]) : "";
+      base = head + (/^\d/.test(data[0]) && head ? "-" : "") + data.join("-");
+    } else base = [ws[0] ? stem(ws[0]) : "ITM", ...(ws[1] ? [stem(ws[1])] : [])].join("-");
+  } else if (st === 1) {
+    base = [...(ws.length ? ws.slice(0, 3).map(stem) : ["ITM"]), ...data].join("-");
   } else {
-    base = [ws[0] ? stem(ws[0]) : "ITM", ...(ws[1] ? [stem(ws[1])] : [])].join("-");
+    base = [ws[0] ? ws[0].slice(0, 10).toUpperCase() : "ITM", ...(ws[1] && data.length === 0 ? [stem(ws[1])] : []), ...data].join("-");
   }
   base = cleanCode(base).slice(0, 52);
   if (!used.has(base)) return base;
@@ -136,12 +166,13 @@ export function suggestCode(text: string, taken: Iterable<string>): string {
   }
 }
 
-// Código para una línea a partir de todo su texto (nombre y descripción del XML): si ahí aparece algo con forma de número de parte
-// ("CR: FS31180-FCI1273") se usa tal cual; si no, se arma uno con las primeras palabras y las medidas. Nunca repite uno de `taken`.
-export function codeForText(text: string, taken: Set<string>): { code: string; from: "text" | "generated" } {
-  for (const raw of codesInText(text)) {
+// Código para una línea a partir de todo su texto (nombre y descripción del XML): si ahí aparece el código real (un número de parte
+// como "FS31180-FCI1273" o un número suelto como 32211) se usa solo; si no, se arma uno con las palabras y las medidas, en el
+// estilo `style` (una versión nueva cada vez que se vuelve a generar). Nunca repite uno de `taken`.
+export function codeForText(text: string, taken: Set<string>, style = 0): { code: string; from: "text" | "generated"; style: number } {
+  for (const raw of [...codesInText(text), ...standaloneCodes(text)]) {
     const c = cleanCode(raw);
-    if (c && !taken.has(c) && !isMeasureToken(raw)) return { code: c, from: "text" };
+    if (c && !taken.has(c) && !isMeasureToken(raw)) return { code: c, from: "text", style };
   }
-  return { code: suggestCode(text, taken), from: "generated" };
+  return { code: suggestCode(text, taken, style), from: "generated", style };
 }

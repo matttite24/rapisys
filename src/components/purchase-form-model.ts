@@ -19,6 +19,8 @@ export type Row = {
   verified: boolean; // la persona confirmó el producto emparejado
   // Sugerencias para una línea sin producto (items parecidos de la bodega). Se piden al cargar el XML; no se guardan.
   hint?: Pick<LineHint, "items">;
+  // Códigos generados para esta línea y cuántos estilos se usaron: al borrar el código y volver a generar sale una versión nueva.
+  gen?: { styles: number; codes: string[] };
   // Línea de transporte / logística: no es un producto, no se asigna ni se recibe; su valor se reparte entre los demás.
   freight: boolean;
 };

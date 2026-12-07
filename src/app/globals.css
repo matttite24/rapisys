@@ -125,8 +125,8 @@
   --border: oklch(0.922 0 0);
   /* Contorno opaco de los menús y diálogos flotantes: se ve igual sobre cualquier fondo (el borde normal es translúcido). */
   --popover-border: oklch(0.86 0 0);
-  /* Contorno de los campos y anillo de foco: 3:1 o más sobre el fondo (WCAG 1.4.11). El borde de las tablas y tarjetas sigue siendo --border, más suave. */
-  --input: oklch(0.64 0 0);
+  /* Contorno de los campos: suave para que mande el texto; el foco se marca con el anillo --ring. El borde de las tablas y tarjetas sigue siendo --border. */
+  --input: oklch(0.8 0 0);
   --ring: oklch(0.62 0 0);
   /* Capas del marco: 1 = barra principal (la más oscura), 2 = opciones cambiantes, 3 = contenido (--background). */
   --layer-1: oklch(0.93 0 0);
