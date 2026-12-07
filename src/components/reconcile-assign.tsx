@@ -17,7 +17,7 @@ export function AssignTo({ rc, target }: { rc: Reconcile; target: Target }) {
   const adding = target.addToListId !== undefined;
   const showName = target.open > 0 && (canStock || canArrive) && (adding || target.description !== undefined);
   // Alta directa: crea la línea con el producto y se la asigna; o asigna a la línea abierta.
-  const run = (how: "bodega" | "llegar") => void (target.addToListId ? rc.addToList(target.addToListId, how) : rc.assign(target, how));
+  const run = (how: "bodega" | "llegar") => rc.requestAssign(target, how);
   return (
     <div className="flex flex-col gap-2 px-4 pt-1 pb-3">
       {showName && (

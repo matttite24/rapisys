@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { invoiceBalance, paymentState } from "./payments";
 
-const m = (kind: "payment" | "credit" | "advance" | "credit_note", amount_cents: number, due_on: string | null = null) => ({ kind, amount_cents, due_on });
+const m = (kind: "payment" | "credit" | "advance" | "credit_note" | "discount", amount_cents: number, due_on: string | null = null) => ({ kind, amount_cents, due_on });
 
 describe("paymentState", () => {
   it("sin movimientos: sin pagos", () => {
@@ -26,6 +26,9 @@ describe("paymentState", () => {
 
 describe("invoiceBalance", () => {
   it("pagos, anticipos y notas de crédito reducen lo que falta; el crédito va aparte", () => {
-    expect(invoiceBalance(10000, [m("payment", 2000), m("advance", 1000), m("credit_note", 500), m("credit", 3000)])).toEqual({ total: 10000, paid: 3500, credit: 3000, pending: 3500 });
+    expect(invoiceBalance(10000, [m("payment", 2000), m("advance", 1000), m("credit_note", 500), m("credit", 3000)])).toEqual({ total: 10000, paid: 3500, discount: 0, credit: 3000, pending: 3500 });
+  });
+  it("el descuento al pagar cuadra la factura: 1000 con 10% = pago 900 + descuento 100", () => {
+    expect(invoiceBalance(100000, [m("discount", 10000), m("payment", 90000)])).toEqual({ total: 100000, paid: 90000, discount: 10000, credit: 0, pending: 0 });
   });
 });

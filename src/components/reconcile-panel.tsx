@@ -9,6 +9,17 @@ import { HugeiconsIcon } from "@hugeicons/react";
 import type { SupplyLine } from "@/components/supply-board";
 import { NEW_LINE, type Reconcile } from "@/components/use-reconcile";
 import { Button } from "@/components/ui/button";
+import { Progress } from "@/components/ui/progress";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
 import { formatCents } from "@/lib/money";
 import { getLineSupply, type SourceView } from "@/lib/supply-actions";
 import { cn } from "@/lib/utils";
@@ -63,6 +74,14 @@ export function ReconcilePanel({
   // Esc cierra el panel. Si hay un producto elegido o una revisión abierta, ese Esc lo atiende la lista y no llega aquí:
   // primero se quita lo elegido y el siguiente Esc cierra. No actúa dentro de un diálogo ni si otro control ya lo usó.
   const closeRef = useRef(onClose);
+  // Mientras se asigna una factura completa, el navegador avisa si se intenta cerrar o recargar la pestaña.
+  const bulking = !!rc.bulk;
+  useEffect(() => {
+    if (!bulking) return;
+    const warn = (e: BeforeUnloadEvent) => e.preventDefault();
+    window.addEventListener("beforeunload", warn);
+    return () => window.removeEventListener("beforeunload", warn);
+  }, [bulking]);
   useEffect(() => {
     closeRef.current = onClose;
   });
@@ -185,7 +204,42 @@ export function ReconcilePanel({
           </button>
         ))}
       </div>
-      <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
+      <div className="relative flex min-h-0 flex-1 flex-col overflow-hidden" aria-busy={!!rc.bulk}>
+      <AlertDialog open={!!rc.askAssign} onOpenChange={(o) => !o && rc.clearAskAssign()}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>¿Confirmas la asignación?</AlertDialogTitle>
+            <AlertDialogDescription>{rc.askAssign?.text}</AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Cancelar</AlertDialogCancel>
+            <AlertDialogAction
+              onClick={() => {
+                const go = rc.askAssign?.go;
+                rc.clearAskAssign();
+                go?.();
+              }}
+            >
+              Sí, asignar
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+      {rc.bulk && (
+        <div role="status" className="absolute inset-0 z-10 flex flex-col items-center justify-center gap-3 bg-background/80 backdrop-blur-[1px]">
+          <span aria-hidden className="size-7 animate-spin rounded-full border-2 border-muted-foreground/30 border-t-foreground" />
+          <span className="text-sm">{rc.bulk.text}…</span>
+          {rc.bulk.total > 0 && (
+            <div className="flex w-56 flex-col gap-1.5">
+              <Progress value={Math.round((rc.bulk.done / rc.bulk.total) * 100)} aria-label="Avance de la asignación" className="gap-0 [&_[data-slot=progress-track]]:h-2" />
+              <span className="num text-center font-mono text-xs text-muted-foreground">
+                {rc.bulk.done} de {rc.bulk.total} {rc.bulk.total === 1 ? "línea" : "líneas"}
+              </span>
+            </div>
+          )}
+          <span className="text-xs text-muted-foreground">No cierres esta ventana hasta que termine.</span>
+        </div>
+      )}
       {!focus && !(addTarget && canAct && (rc.source === "facturas" || rc.source === "bodega")) ? (
         <p className="p-6 text-sm text-muted-foreground">
           {addTarget
@@ -206,7 +260,7 @@ export function ReconcilePanel({
       ) : !focus && rc.source !== "facturas" && rc.source !== "bodega" ? null : !canAct ? (
         <p className="p-6 text-sm text-muted-foreground">El abastecimiento se trabaja cuando el proceso está En ejecución.</p>
       ) : rc.source === "facturas" ? (
-        <InvoiceMode rc={rc} target={(target ?? addTarget)!} partNumber={focus?.partNumber ?? ""} />
+        <InvoiceMode rc={rc} target={(target ?? addTarget)!} partNumber={focus?.partNumber ?? ""} listId={addToListId} />
       ) : (
         <StockMode rc={rc} target={(target ?? addTarget)!} partNumber={focus?.partNumber ?? ""} />
       )}

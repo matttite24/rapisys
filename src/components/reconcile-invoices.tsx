@@ -3,11 +3,21 @@
 import { SelectableRow } from "@/components/selectable-row";
 import { PanelLoading } from "@/components/panel-loading";
 import { useEffect, useRef, useState } from "react";
-import { AiMagicIcon, ArrowRight01Icon, Exchange01Icon, Invoice01Icon, Wrench01Icon } from "@hugeicons/core-free-icons";
+import { AiMagicIcon, ArrowRight01Icon, Exchange01Icon, Invoice01Icon, CheckListIcon, Wrench01Icon } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
 import type { Reconcile } from "@/components/use-reconcile";
 import { STATE } from "@/components/supply-progress";
 import { Button } from "@/components/ui/button";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { formatCents } from "@/lib/money";
 import type { InvoiceLine } from "@/lib/reconcile-actions";
@@ -20,11 +30,37 @@ import { useEnterToAssign } from "@/components/use-enter-to-assign";
 import { GroupBar } from "@/components/reconcile-group-bar";
 import { AssignTo } from "@/components/reconcile-assign";
 
-export function InvoiceMode({ rc, target, partNumber }: { rc: Reconcile; target: Target; partNumber: string }) {
+export function InvoiceMode({ rc, target, partNumber, listId }: { rc: Reconcile; target: Target; partNumber: string; listId?: string }) {
   useEnterToAssign(rc, target);
   const [filter, setFilter] = useState("");
   const [showCovered, setShowCovered] = useState(false);
   const root = useRef<HTMLDivElement>(null);
+  // Asignar una factura completa crea líneas en la lista: se pide confirmar para evitar un toque accidental.
+  const [ask, setAsk] = useState<{ invoiceId?: string; number: string } | null>(null);
+  const confirmAll = (
+    <AlertDialog open={!!ask && !!listId} onOpenChange={(o) => !o && setAsk(null)}>
+      <AlertDialogContent>
+        <AlertDialogHeader>
+          <AlertDialogTitle>¿Asignar toda la factura {ask?.number} a la lista?</AlertDialogTitle>
+          <AlertDialogDescription>
+            Se crea una línea en la lista por cada producto de la factura que aún tenga unidades libres, y se asignan todas juntas. Puedes deshacerlo desde el aviso que aparece al terminar.
+          </AlertDialogDescription>
+        </AlertDialogHeader>
+        <AlertDialogFooter>
+          <AlertDialogCancel>Cancelar</AlertDialogCancel>
+          <AlertDialogAction
+            onClick={() => {
+              const a = ask;
+              setAsk(null);
+              if (a && listId) void rc.addAll(listId, a.invoiceId);
+            }}
+          >
+            Sí, asignar toda la factura
+          </AlertDialogAction>
+        </AlertDialogFooter>
+      </AlertDialogContent>
+    </AlertDialog>
+  );
 
   const invoice = rc.invoices?.find((i) => i.id === rc.invoiceId) ?? null;
   // El campo responde al instante; la lista (hasta cientos de líneas) se refiltra cuando se deja de escribir.
@@ -73,15 +109,17 @@ export function InvoiceMode({ rc, target, partNumber }: { rc: Reconcile; target:
     return (
       rc.invoiceError ? <PanelError message={rc.invoiceError} onRetry={() => void rc.loadInvoices(true)} /> :
       rc.invoices === null ? <PanelLoading label="Cargando facturas" /> :
+      <>
+      {confirmAll}
       <ul className="min-h-0 flex-1 divide-y overflow-y-auto">
         {rc.invoices.length === 0 ? (
           <li className="px-4 py-4 text-sm text-muted-foreground">Este proceso aún no tiene facturas completas.</li>
         ) : (
           rc.invoices.map((i) => (
-            <li key={i.id}>
+            <li key={i.id} className="flex items-stretch hover:bg-accent">
               <button
                 type="button"
-                className="flex w-full items-center justify-between gap-4 px-4 py-3 text-left hover:bg-accent"
+                className="flex min-w-0 flex-1 items-center justify-between gap-4 py-3 pl-4 text-left"
                 onClick={() => void rc.chooseInvoice(i.id)}
               >
                 <span className="flex min-w-0 flex-col">
@@ -99,15 +137,37 @@ export function InvoiceMode({ rc, target, partNumber }: { rc: Reconcile; target:
                   </span>
                 </span>
               </button>
+              {listId && i.available > 0 && (
+                <Tooltip>
+                  <TooltipTrigger
+                    render={
+                      <Button
+                        variant="outline"
+                        size="icon"
+                        className="my-auto mr-3 ml-1 size-8 shrink-0"
+                        aria-label={`Asignar toda la factura ${i.number} a la lista`}
+                        disabled={rc.busy}
+                        onClick={() => setAsk({ invoiceId: i.id, number: i.number })}
+                      />
+                    }
+                  >
+                    <HugeiconsIcon icon={CheckListIcon} className="size-5" />
+                  </TooltipTrigger>
+                  <TooltipContent>Asignar toda la factura a la lista</TooltipContent>
+                </Tooltip>
+              )}
+              {!(listId && i.available > 0) && <span className="w-4 shrink-0" />}
             </li>
           ))
         )}
       </ul>
+      </>
     );
   }
 
   return (
     <div ref={root} onKeyDown={onKeyDown} className="flex min-h-0 flex-1 flex-col">
+      {confirmAll}
       {/* Mismo alto que la fila de datos del activo de la izquierda (3,5 rem). */}
       <div className="flex h-14 shrink-0 items-center gap-3 border-b bg-surface-strong px-4">
         <HugeiconsIcon icon={Invoice01Icon} aria-hidden className="size-6 shrink-0 text-muted-foreground" />
@@ -143,6 +203,25 @@ export function InvoiceMode({ rc, target, partNumber }: { rc: Reconcile; target:
       ) : (
         <>
           <SearchRow label="Buscar en la factura" placeholder="Código o nombre" value={filter} onChange={setFilter} autoFocus>
+            {rc.lines && listId && rc.lines.some((l) => l.free > 0) && (
+              <Tooltip>
+                <TooltipTrigger
+                  render={
+                    <Button
+                      variant="outline"
+                      size="icon"
+                      className="size-8"
+                      aria-label="Asignar toda la factura a la lista"
+                      disabled={rc.busy}
+                      onClick={() => setAsk({ number: invoice?.number ?? "" })}
+                    />
+                  }
+                >
+                  <HugeiconsIcon icon={CheckListIcon} className="size-5" />
+                </TooltipTrigger>
+                <TooltipContent>Asignar toda la factura a la lista: crea una línea por producto y las cubre todas juntas</TooltipContent>
+              </Tooltip>
+            )}
             {rc.lines && rc.lines.some((l) => l.free > 0) && (
               <Tooltip>
                 <TooltipTrigger

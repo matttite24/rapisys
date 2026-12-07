@@ -10,6 +10,7 @@ import { requireUser } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import { SCHEMA_MESSAGE, fetchAll, fetchIn, isSchemaError, logDbError, type DbError } from "@/lib/db-error";
 import { codeForText, suggestItems, type CatalogItem } from "@/lib/item-suggest";
+import { logPurchase, purchaseLabel, purchaseTotal } from "@/lib/purchase-log";
 
 function friendly(error: DbError) {
   const m = error.message;
@@ -376,6 +377,10 @@ export async function savePurchaseDraft(
   });
   if (error) return { error: friendly(error) };
   refresh(org, contractId);
+  // Solo el primer guardado se anota: cada ajuste del borrador llenaría el historial.
+  if (!draftId) {
+    await logPurchase(org, contractId, `Guardó un borrador de factura${input.number.trim() ? ` ${input.number.trim()}` : ""}`, "purchase_draft");
+  }
   return { id: data as string };
 }
 
@@ -386,6 +391,8 @@ export async function completePurchase(org: string, contractId: string, purchase
   const { error } = await supabase.rpc("purchase_complete", { p_purchase_id: purchaseId });
   if (error) return { error: friendly(error) };
   refresh(org, contractId);
+  const [label, total] = await Promise.all([purchaseLabel(supabase, purchaseId), purchaseTotal(supabase, purchaseId)]);
+  await logPurchase(org, contractId, `Cargó ${label.text}${total ? ` (${total})` : ""}`, "purchase_complete");
   return { id: purchaseId };
 }
 
@@ -402,18 +409,22 @@ export async function setPurchaseFreight(
   if (!Number.isInteger(freightCents) || freightCents < 0 || freightCents > MAX_CENTS) return { error: "Revisa el valor del transporte." };
   if (vat === null || vat < 0 || vat > 100) return { error: "El IVA del transporte debe estar entre 0 y 100." };
   const supabase = await createClient();
+  const label = await purchaseLabel(supabase, purchaseId);
   const { error } = await supabase.rpc("purchase_set_freight", { p_purchase_id: purchaseId, p_cents: freightCents, p_vat: vat });
   if (error) return { error: friendly(error) };
   refresh(org, contractId);
+  await logPurchase(org, contractId, `Cambió el transporte de ${label.text}`, "purchase_freight");
   return { id: purchaseId };
 }
 
 export async function deletePurchase(org: string, contractId: string, purchaseId: string): Promise<PurchaseResult> {
   await requireUser();
   const supabase = await createClient();
+  const label = await purchaseLabel(supabase, purchaseId);
   const { error } = await supabase.rpc("purchase_delete", { p_purchase_id: purchaseId });
   if (error) return { error: friendly(error) };
   refresh(org, contractId);
+  await logPurchase(org, contractId, label.status === "draft" ? `Descartó el borrador de ${label.text}` : `Eliminó ${label.text}`, "purchase_delete");
   return {};
 }
 
@@ -421,9 +432,11 @@ export async function deletePurchase(org: string, contractId: string, purchaseId
 export async function voidPurchaseReceipt(org: string, contractId: string, purchaseId: string, remove: boolean): Promise<PurchaseResult> {
   await requireUser();
   const supabase = await createClient();
+  const label = await purchaseLabel(supabase, purchaseId);
   const { error } = await supabase.rpc("purchase_void_receipt", { p_purchase_id: purchaseId, p_delete: remove });
   if (error) return { error: friendly(error) };
   refresh(org, contractId);
+  await logPurchase(org, contractId, remove ? `Anuló la recepción y eliminó ${label.text}` : `Anuló la recepción de ${label.text}`, "purchase_void");
   return {};
 }
 
@@ -508,6 +521,7 @@ export async function assignPurchase(
   const { data, error } = await supabase.rpc("purchase_assign", { p_purchase_line_id: purchaseLineId, p_line_id: lineId, p_qty: qty });
   if (error) return { error: friendly(error) };
   refresh(org, contractId);
+  await logPurchase(org, contractId, `Asignó ${qty} u. de una factura a una línea del proceso`, "purchase_assign");
   // `id` es el tramo creado en la línea del proceso: sirve para deshacer.
   return { id: data as string };
 }
@@ -526,6 +540,7 @@ export async function receivePurchaseLine(
   const { error } = await supabase.rpc("purchase_receive", { p_purchase_line_id: purchaseLineId, p_qty: qty });
   if (error) return { error: friendly(error) };
   refresh(org, contractId);
+  await logPurchase(org, contractId, `Recibió ${qty} u. de una línea de factura`, "purchase_receive");
   return {};
 }
 
@@ -533,9 +548,11 @@ export async function receivePurchaseLine(
 export async function receiveAllPurchase(org: string, contractId: string, purchaseId: string): Promise<PurchaseResult> {
   await requireUser();
   const supabase = await createClient();
+  const label = await purchaseLabel(supabase, purchaseId);
   const { error } = await supabase.rpc("purchase_receive_all", { p_purchase_id: purchaseId });
   if (error) return { error: friendly(error) };
   refresh(org, contractId);
+  await logPurchase(org, contractId, `Recibió todo lo pendiente de ${label.text}`, "purchase_receive");
   return {};
 }
 
@@ -546,6 +563,7 @@ export async function createListFromPurchase(org: string, contractId: string, pu
   const { data, error } = await supabase.rpc("purchase_create_list", { p_purchase_id: purchaseId });
   if (error) return { error: friendly(error) };
   refresh(org, contractId);
+  await logPurchase(org, contractId, `Creó una lista y la abasteció con ${(await purchaseLabel(supabase, purchaseId)).text}`, "purchase_list");
   return { listId: data as string };
 }
 
@@ -563,6 +581,7 @@ export async function updatePurchaseInfo(
   if (!/^\d{4}-\d{2}-\d{2}$/.test(input.date)) return { error: "Elige la fecha de la factura." };
   if (input.notes.length > 500) return { error: "Las notas admiten máximo 500 caracteres." };
   const supabase = await createClient();
+  const { data: was } = await supabase.from("purchases").select("number, purchased_on, notes").eq("id", purchaseId).maybeSingle();
   const { error } = await supabase.rpc("purchase_update_info", {
     p_purchase_id: purchaseId,
     p_number: number,
@@ -571,5 +590,11 @@ export async function updatePurchaseInfo(
   });
   if (error) return { error: friendly(error) };
   refresh(org, contractId);
+  const before = (was ?? {}) as { number?: string | null; purchased_on?: string | null; notes?: string | null };
+  const detail: Record<string, [string, string]> = {};
+  if ((before.number ?? "") !== number) detail["Número"] = [before.number ?? "—", number];
+  if ((before.purchased_on ?? "") !== input.date) detail["Fecha"] = [before.purchased_on ?? "—", input.date];
+  if ((before.notes ?? "") !== input.notes.trim() && (before.notes ?? "") !== input.notes) detail["Notas"] = [before.notes || "—", input.notes.trim() || "—"];
+  await logPurchase(org, contractId, `Corrigió los datos de la factura ${number}`, "purchase_update", Object.keys(detail).length ? detail : undefined);
   return { id: purchaseId };
 }

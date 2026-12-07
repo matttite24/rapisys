@@ -3,7 +3,8 @@
 import { revalidatePath } from "next/cache";
 import { requireUser } from "@/lib/auth";
 import { SCHEMA_MESSAGE, isSchemaError, logDbError, type DbError } from "@/lib/db-error";
-import { parseCents } from "@/lib/money";
+import { formatCents, parseCents } from "@/lib/money";
+import { logPurchase, purchaseLabel } from "@/lib/purchase-log";
 import { getOrgId } from "@/lib/orgs";
 import { isMovementKind, isPayMethod } from "@/lib/payments";
 import { createClient } from "@/lib/supabase/server";
@@ -40,6 +41,9 @@ export async function addPurchaseMovement(org: string, contractId: string, purch
   const method = text(form, "method");
   const bank = text(form, "bank_account_id");
   const advance = text(form, "advance_id");
+  // Descuento obtenido al pagar (opcional, solo con un pago): se registra como movimiento aparte y cuadra la factura.
+  const discountRaw = text(form, "discount");
+  const discount = kind === "payment" && discountRaw ? parseCents(discountRaw) : null;
 
   const fields: Record<string, string> = {};
   if (!isMovementKind(kind) || kind === "credit_note") return { error: "Elige el tipo de movimiento." };
@@ -51,11 +55,25 @@ export async function addPurchaseMovement(org: string, contractId: string, purch
   if (kind === "payment" && !isPayMethod(method)) fields.method = "Elige cómo se pagó.";
   if (bank && !UUID.test(bank)) fields.bank_account_id = "Elige una cuenta de la lista.";
   if (kind === "advance" && !UUID.test(advance)) fields.advance_id = "Elige el anticipo que se aplica.";
+  if (discount && !discount.ok) fields.discount = discount.error;
+  else if (discount && discount.cents < 0) fields.discount = "El descuento no puede ser negativo.";
   if (Object.keys(fields).length || !amount.ok) return { fields };
+  const discountCents = discount && discount.ok ? discount.cents : 0;
 
   const orgId = await getOrgId(org);
   if (!orgId) return { error: "No encontramos la organización." };
   const supabase = await createClient();
+  // Con descuento, primero se registra el descuento (si el pago no cabe, se deshace) y luego el pago.
+  let discountId: string | null = null;
+  if (discountCents > 0) {
+    const { data: made, error: discountError } = await supabase.rpc("purchase_movement_add", {
+      p_purchase_id: purchaseId, p_kind: "discount", p_amount_cents: discountCents, p_moved_on: date,
+      p_due_on: null, p_method: null, p_bank_account_id: null, p_advance_id: null,
+      p_reference: text(form, "reference").slice(0, 100), p_notes: "Descuento al pagar",
+    });
+    if (discountError) return { error: friendly(discountError) };
+    discountId = made as string;
+  }
   const { error } = await supabase.rpc("purchase_movement_add", {
     p_purchase_id: purchaseId,
     p_kind: kind,
@@ -68,18 +86,30 @@ export async function addPurchaseMovement(org: string, contractId: string, purch
     p_reference: text(form, "reference").slice(0, 100),
     p_notes: text(form, "notes").slice(0, 500),
   });
-  if (error) return { error: friendly(error) };
+  if (error) {
+    if (discountId) await supabase.from("purchase_payments").delete().eq("id", discountId);
+    return { error: friendly(error) };
+  }
   refresh(org, contractId);
+  const label = await purchaseLabel(supabase, purchaseId);
+  const what = kind === "payment" ? "Registró un pago" : kind === "credit" ? "Registró a crédito" : kind === "discount" ? "Aplicó un descuento" : "Aplicó un anticipo";
+  await logPurchase(org, contractId, `${what} de ${formatCents(amount.cents)} en ${label.text}${discountCents > 0 ? ` (con un descuento de ${formatCents(discountCents)})` : ""}`, "purchase_payment");
   return { ok: true };
 }
 
 export async function deletePurchaseMovement(org: string, contractId: string, movementId: string): Promise<PaymentResult> {
   await requireUser();
   const supabase = await createClient();
+  const { data: was } = await supabase.from("purchase_payments").select("purchase_id, kind, amount_cents").eq("id", movementId).maybeSingle();
   const { data, error } = await supabase.from("purchase_payments").delete().eq("id", movementId).select("id");
   if (error) return { error: friendly(error) };
   if (!data?.length) return { error: "No tienes permiso o el movimiento ya no existe." };
   refresh(org, contractId);
+  const gone = was as { purchase_id: string; kind: string; amount_cents: number } | null;
+  if (gone) {
+    const label = await purchaseLabel(supabase, gone.purchase_id);
+    await logPurchase(org, contractId, `Eliminó un movimiento de pago de ${formatCents(Number(gone.amount_cents))} de ${label.text}`, "purchase_payment_delete");
+  }
   return { ok: true };
 }
 

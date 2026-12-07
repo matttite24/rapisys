@@ -13,7 +13,7 @@ import { applyCreditNote } from "@/lib/credit-note-actions";
 import { addPurchaseMovement, deletePurchaseMovement, type PaymentResult } from "@/lib/payment-actions";
 import { MOVEMENT_LABEL, PAY_METHODS, invoiceBalance, type AdvanceOption, type BankOption, type CreditNoteOption, type Movement, type MovementKind } from "@/lib/payments";
 import { formatIso, todayEcuador } from "@/lib/dates";
-import { centsToInput, formatCents } from "@/lib/money";
+import { centsToInput, formatCents, parseCents, parseDecimal } from "@/lib/money";
 import { cn } from "@/lib/utils";
 
 // Movimientos de una factura de compra: pagos, registro a crédito (con vencimiento) y anticipos aplicados.
@@ -56,6 +56,7 @@ export function PurchasePayments({
       <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3 border-b px-4 py-3">
         <p className="flex flex-wrap items-baseline gap-x-5 gap-y-1 text-sm">
           <span className={part}><span className="text-muted-foreground">Pagado</span><span className="num font-mono font-medium">{formatCents(bal.paid)}</span></span>
+          {bal.discount > 0 && <span className={part}><span className="text-muted-foreground">Descuento</span><span className="num font-mono font-medium">{formatCents(bal.discount)}</span></span>}
           <span className={part}><span className="text-muted-foreground">A crédito</span><span className="num font-mono font-medium">{formatCents(bal.credit)}</span></span>
           <span className={part}>
             <span className="text-muted-foreground">Por registrar</span>
@@ -66,6 +67,15 @@ export function PurchasePayments({
           <div className="flex flex-wrap gap-2">
             <Button size="sm" variant={mode === "payment" ? "secondary" : "outline"} onClick={() => setMode(mode === "payment" ? null : "payment")}>Registrar pago</Button>
             <Button size="sm" variant={mode === "credit" ? "secondary" : "outline"} onClick={() => setMode(mode === "credit" ? null : "credit")}>Registrar a crédito</Button>
+            <Button
+              size="sm"
+              variant={mode === "discount" ? "secondary" : "outline"}
+              disabled={bal.pending <= 0}
+              title={bal.pending <= 0 ? "La factura ya está cubierta" : "Descuento obtenido sin pago: baja lo que falta por registrar"}
+              onClick={() => setMode(mode === "discount" ? null : "discount")}
+            >
+              Aplicar descuento
+            </Button>
             <Button
               size="sm"
               variant={mode === "advance" ? "secondary" : "outline"}
@@ -132,6 +142,7 @@ export function PurchasePayments({
                     m.kind === "credit" && m.due_on ? `vence ${formatIso(m.due_on)}` : null,
                     m.kind === "advance" ? m.advance_ref : null,
                     m.kind === "credit_note" ? m.credit_note_ref : null,
+                    m.kind === "discount" ? "no sale de bancos" : null,
                     m.reference ? `Ref. ${m.reference}` : null,
                     m.notes || null,
                   ].filter(Boolean).join(" · ") || "—"}
@@ -189,6 +200,33 @@ function MovementForm({
   const note = creditNotes.find((n) => n.id === noteId);
   const suggested = kind === "advance" ? Math.min(pendingCents, advance?.remainingCents ?? 0) : kind === "credit_note" ? Math.min(pendingCents, note?.remainingCents ?? 0) : pendingCents;
   const [amount, setAmount] = useState(suggested > 0 ? centsToInput(suggested) : "");
+  // Descuento al pagar: en porcentaje o en dólares (uno calcula el otro) sobre lo que falta de la factura; el pago baja en ese valor.
+  const [pct, setPct] = useState("");
+  const [disc, setDisc] = useState("");
+  const base = pendingCents;
+  const centsOf = (v: string) => { const c = parseCents(v); return c.ok ? c.cents : 0; };
+  const onPct = (v: string) => {
+    setPct(v);
+    const p = parseDecimal(v);
+    const cents = p === null || p < 0 || p > 100 ? 0 : Math.round((base * p) / 100);
+    if (kind === "discount") setAmount(cents > 0 ? centsToInput(cents) : "");
+    else {
+      setDisc(cents > 0 ? centsToInput(cents) : "");
+      setAmount(centsToInput(Math.max(0, base - cents)));
+    }
+  };
+  const onDisc = (v: string) => {
+    setDisc(v);
+    const cents = centsOf(v);
+    setPct(base > 0 && cents > 0 ? String(Math.round((cents / base) * 10000) / 100).replace(".", ",") : "");
+    setAmount(centsToInput(Math.max(0, base - cents)));
+  };
+  const onDiscountAmount = (v: string) => {
+    setAmount(v);
+    const cents = centsOf(v);
+    setPct(base > 0 && cents > 0 ? String(Math.round((cents / base) * 10000) / 100).replace(".", ",") : "");
+  };
+  const discountCents = kind === "payment" ? centsOf(disc) : 0;
   const [state, setState] = useState<PaymentResult>();
   const [saving, setSaving] = useState(false);
   const errors = state?.fields ?? {};
@@ -217,9 +255,24 @@ function MovementForm({
       <FormField name="moved_on" label={kind === "credit" ? "Fecha del crédito" : "Fecha"} error={errors.moved_on}>
         {(a11y) => <DatePicker {...a11y} name="moved_on" value={date} onChange={setDate} />}
       </FormField>
-      <FormField name="amount" label="Monto (USD, con IVA)" error={errors.amount}>
-        {(a11y) => <MoneyInput {...a11y} name="amount" value={amount} onChange={setAmount} />}
+      <FormField
+        name="amount"
+        label={kind === "payment" ? "Pago: lo que sale (USD, con IVA)" : kind === "discount" ? "Descuento (USD, con IVA)" : "Monto (USD, con IVA)"}
+        error={errors.amount}
+        hint={kind === "payment" && discountCents > 0 ? `Factura ${formatCents(base)} − descuento ${formatCents(discountCents)} = ${formatCents(Math.max(0, base - discountCents))}` : undefined}
+      >
+        {(a11y) => <MoneyInput {...a11y} name="amount" value={amount} onChange={kind === "discount" ? onDiscountAmount : setAmount} />}
       </FormField>
+      {kind === "payment" && (
+        <FormField name="discount" label="Descuento obtenido (USD, opcional)" error={errors.discount} hint="Se registra aparte: la factura queda cuadrada con el pago.">
+          {(a11y) => <MoneyInput {...a11y} name="discount" value={disc} onChange={onDisc} />}
+        </FormField>
+      )}
+      {(kind === "payment" || kind === "discount") && (
+        <FormField name="discount_pct" label={kind === "payment" ? "o descuento en %" : "Descuento en %"} hint={`Sobre lo que falta de la factura (${formatCents(base)}).`}>
+          {(a11y) => <Input {...a11y} name="discount_pct" inputMode="decimal" maxLength={6} placeholder="10" value={pct} onChange={(e) => onPct(e.target.value)} className="font-mono" />}
+        </FormField>
+      )}
       {kind === "credit" && (
         <FormField name="due_on" label="Vence el" error={errors.due_on}>
           {(a11y) => <DatePicker {...a11y} name="due_on" value={due} onChange={setDue} />}

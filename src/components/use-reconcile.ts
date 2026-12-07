@@ -71,6 +71,10 @@ export function useReconcile(org: string, contractId: string, hooks?: ReconcileH
   // Revisión de «cubrir las que coinciden»: propuestas por número de parte; se pueden desmarcar antes de confirmar.
   const [review, setReview] = useState<{ proposals: Proposal[]; unmatched: number; skipped: Set<string> } | null>(null);
   const [proposing, setProposing] = useState(false);
+  // Confirmación antes de asignar lo elegido (clic o Enter): evita asignar por un toque accidental.
+  const [askAssign, setAskAssign] = useState<{ text: string; go: () => void } | null>(null);
+  // Texto mientras se asigna una factura completa a la lista (varias líneas y asignaciones: tarda unos segundos).
+  const [bulk, setBulk] = useState<{ text: string; done: number; total: number } | null>(null);
 
   const picked = lines?.find((l) => l.id === pickedId) ?? null;
   const stockRows = stock.loading || stock.error ? null : (stock.results?.rows ?? null);
@@ -376,6 +380,108 @@ export function useReconcile(org: string, contractId: string, hooks?: ReconcileH
     }
   }
 
+  // Toda la factura a una lista: crea una línea por cada producto con unidades libres (código, nombre TDR o de la factura, cantidad
+  // completa) y las cubre juntas, primero con lo que ya llegó y luego con lo que viene. Si algo falla, se quitan las líneas creadas.
+  async function addAllImpl(listId: string, fromInvoice?: string) {
+    if (busy || adding.current) return;
+    adding.current = true;
+    setBusy(true);
+    setBulk({ text: "Cargando la factura…", done: 0, total: 0 });
+    let source = lines;
+    if (fromInvoice) {
+      try {
+        source = await getInvoiceLines(org, contractId, fromInvoice);
+      } catch {
+        toast.error("No se pudieron cargar los productos de la factura.");
+        adding.current = false;
+        setBusy(false);
+        setBulk(null);
+        return;
+      }
+    }
+    const todo = (source ?? []).filter((l) => l.free > 0);
+    if (!todo.length) {
+      toast.info("Toda la factura ya está cubierta.");
+      adding.current = false;
+      setBusy(false);
+      setBulk(null);
+      return;
+    }
+    setBulk({ text: "Creando las líneas", done: 0, total: todo.length });
+    const created: { id: string; line: InvoiceLine }[] = [];
+    const rollback = async () => {
+      for (const c of created) await removeLine(org, contractId, c.id);
+      await refresh();
+    };
+    try {
+      for (const l of todo) {
+        const r = await addLineForProduct(org, contractId, listId, {
+          partNumber: l.code || l.sku || l.partNumbers[0] || "",
+          description: (l.tdrName || l.name).trim(),
+          quantity: l.free,
+        });
+        if (r.error || !r.id) {
+          await rollback();
+          toast.error(`${l.code || l.name}: ${r.error ?? "no se pudo crear la línea."}`);
+          return;
+        }
+        created.push({ id: r.id, line: l });
+        setBulk({ text: "Creando las líneas", done: created.length, total: todo.length });
+      }
+      setBulk({ text: "Asignando las unidades", done: todo.length, total: todo.length });
+      const items: { purchaseLineId: string; targetId: string; qty: number; lotId?: string }[] = [];
+      for (const c of created) {
+        let left = c.line.free;
+        for (const lot of c.line.lots) {
+          if (left <= 0) break;
+          const take = Math.min(left, lot.remaining);
+          if (take > 0) items.push({ purchaseLineId: c.line.id, targetId: c.id, qty: take, lotId: lot.id });
+          left -= Math.max(0, take);
+        }
+        if (left > 0) items.push({ purchaseLineId: c.line.id, targetId: c.id, qty: left });
+      }
+      const res = await applyMatches(org, contractId, items);
+      if (res.error || !res.ids) {
+        await rollback();
+        toast.error(res.error ?? "No se pudo asignar la factura.");
+        return;
+      }
+      const ids = res.ids;
+      const lineIds = created.map((c) => c.id);
+      toast.success(`Factura asignada: ${created.length} ${created.length === 1 ? "línea" : "líneas"}`, {
+        action: {
+          label: "Deshacer",
+          onClick: async () => {
+            const undone = await undoMatches(org, contractId, ids);
+            if (undone?.error) return void toast.error(undone.error);
+            for (const id of lineIds) await removeLine(org, contractId, id);
+            await refresh();
+          },
+        },
+      });
+      unpick();
+      await refresh();
+    } catch {
+      await rollback().catch(() => {});
+      toast.error("No se pudo asignar la factura. Inténtalo de nuevo.");
+    } finally {
+      adding.current = false;
+      setBusy(false);
+      setBulk(null);
+    }
+  }
+
+  // Pide confirmar y, si se acepta, asigna: a una línea abierta o creando la línea en la lista.
+  function requestAssign(target: { id: string; open: number; description?: string; addToListId?: string }, how?: How) {
+    if (!current || busy) return;
+    const h: How = how ?? (current.inStock > 0 ? "bodega" : "llegar");
+    const room = h === "bodega" ? current.inStock : current.available;
+    const asked = qty.trim() ? parseDecimal(qty) : null;
+    const n = asked ?? (target.addToListId ? room : Math.min(room, target.open));
+    const text = `${h === "bodega" ? "Asignar" : "Reservar"} ${n && n > 0 ? n : ""} ${n && n > 0 ? "de " : ""}«${current.label}»${target.addToListId ? " en una línea nueva de la lista" : " a esta línea"}.`.replace(/\s+/g, " ");
+    setAskAssign({ text, go: () => void (target.addToListId ? addImpl(target.addToListId, how) : assign(target, how)) });
+  }
+
   // Si una petición falla (red, servidor), el panel no queda bloqueado en "ocupado". No actúan si ya hay una en curso.
   async function assign(target: { id: string; open: number; description?: string }, how?: How) {
     if (busy) return;
@@ -428,6 +534,11 @@ export function useReconcile(org: string, contractId: string, hooks?: ReconcileH
     busy,
     assign,
     addToList: addImpl,
+    addAll: addAllImpl,
+    requestAssign,
+    askAssign,
+    clearAskAssign: () => setAskAssign(null),
+    bulk,
     listNameFor,
     setListName,
     review,

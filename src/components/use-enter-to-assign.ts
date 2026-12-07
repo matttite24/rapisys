@@ -17,14 +17,14 @@ export function useEnterToAssign(rc: Reconcile, target: Target) {
       if (!rc.current || rc.busy || rc.review) return;
       const t = e.target;
       if (t instanceof HTMLElement) {
-        if (t.closest('[role="dialog"]') || t.isContentEditable) return;
+        if (t.closest('[role="dialog"], [role="alertdialog"]') || t.isContentEditable) return;
         if (t.tagName === "TEXTAREA" || t.tagName === "SELECT") return;
         if (t.tagName === "INPUT" && t.getAttribute("aria-label") !== "Cantidad a asignar") return;
         // Un botón con su propia acción (cerrar, pestañas, Asignar…) maneja su Enter; solo la fila elegida es "neutra".
         if (t.tagName === "BUTTON" && !t.hasAttribute("aria-pressed")) return;
       }
       e.preventDefault();
-      void (target.addToListId ? rc.addToList(target.addToListId) : rc.assign(target));
+      rc.requestAssign(target);
     }
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);

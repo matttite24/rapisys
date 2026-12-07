@@ -4,7 +4,7 @@ export type PayMethod = keyof typeof PAY_METHODS;
 export const isPayMethod = (v: string): v is PayMethod => Object.hasOwn(PAY_METHODS, v);
 
 // Tipos de movimiento de una factura.
-export const MOVEMENT_LABEL = { payment: "Pago", credit: "A crédito", advance: "Anticipo aplicado", credit_note: "Nota de crédito" } as const;
+export const MOVEMENT_LABEL = { payment: "Pago", credit: "A crédito", advance: "Anticipo aplicado", credit_note: "Nota de crédito", discount: "Descuento" } as const;
 export type MovementKind = keyof typeof MOVEMENT_LABEL;
 export const isMovementKind = (v: string): v is MovementKind => Object.hasOwn(MOVEMENT_LABEL, v);
 
@@ -45,12 +45,14 @@ export type AdvanceOption = { id: string; label: string; remainingCents: number 
 export type CreditNoteOption = { id: string; label: string; remainingCents: number };
 export type BankOption = { id: string; label: string };
 
-// Lo registrado en una factura: pagado = pagos + anticipos y notas de crédito aplicados; a crédito aparte; saldo = lo que falta registrar.
+// Lo registrado en una factura: pagado = pagos + anticipos y notas de crédito aplicados; el descuento obtenido va aparte (no es dinero
+// que sale, pero cuadra la factura); a crédito aparte; saldo = lo que falta registrar.
 export function invoiceBalance(totalCents: number, movements: { kind: MovementKind; amount_cents: number }[]) {
   const sum = (kinds: MovementKind[]) => movements.filter((m) => kinds.includes(m.kind)).reduce((s, m) => s + m.amount_cents, 0);
   const paid = sum(["payment", "advance", "credit_note"]);
+  const discount = sum(["discount"]);
   const credit = sum(["credit"]);
-  return { total: totalCents, paid, credit, pending: Math.max(0, totalCents - paid - credit) };
+  return { total: totalCents, paid, discount, credit, pending: Math.max(0, totalCents - paid - discount - credit) };
 }
 
 // Estado de pago de una factura, para la lista de compras. Pagado = pagos + anticipos aplicados; el crédito
