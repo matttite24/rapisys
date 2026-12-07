@@ -14,7 +14,7 @@ import { Button, buttonVariants } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { Input } from "@/components/ui/input";
 import { centsToInput, formatCents, parseCents, vatOf } from "@/lib/money";
-import { completePurchase, savePurchaseDraft, type ItemOption, type PurchaseInput, type XmlInfo } from "@/lib/purchase-actions";
+import { completePurchase, savePurchaseDraft, generateLineCode, suggestForLines, type ItemOption, type PurchaseInput, type XmlInfo } from "@/lib/purchase-actions";
 import { DeletePurchase } from "@/components/purchase-actions-ui";
 import { PageShortcuts, useModKey } from "@/components/page-shortcuts";
 import { FormError } from "@/components/form-page";
@@ -109,8 +109,7 @@ export function PurchaseForm({
       subtotalCents: inv.subtotalCents,
       totalCents: inv.totalCents,
     });
-    setRows(
-      inv.lines.map((l, i) => {
+    const built: Row[] = inv.lines.map((l, i) => {
         // Una línea que parece transporte se propone como tal (sin producto); la persona la confirma o la cambia.
         const freight = looksLikeFreight(l.description);
         return {
@@ -127,11 +126,45 @@ export function PurchaseForm({
         create: false,
         verified: false,
       };
-      }),
-    );
+    });
+    setRows(built);
+    loadHints(built);
     setReview({ invoice: inv, fileName, supplierFound: !!supplier });
     setReviewHidden(false);
     setRowErrors({});
+  }
+
+  // Para las líneas sin producto, pide items parecidos de la bodega por su descripción. Llega después y solo se aplica a las líneas
+  // que siguen sin producto.
+  function loadHints(list: Row[]) {
+    const need = list.filter((r) => !r.item && !r.freight && r.name.trim());
+    if (need.length === 0) return;
+    suggestForLines(org, need.map((r) => ({ key: r.key, description: r.name })))
+      .then((hints) => {
+        const byKey = new Map(hints.map((h) => [h.key, h]));
+        setRows((rs) => rs.map((r) => {
+          const h = byKey.get(r.key);
+          return h && !r.item && !r.freight && h.items.length > 0 ? { ...r, hint: { items: h.items } } : r;
+        }));
+      })
+      .catch(() => {}); // las sugerencias son una ayuda: si fallan, la factura se llena igual
+  }
+
+  // Genera el código de UNA línea con todo su texto (nombre y descripción del XML), a pedido de la persona.
+  async function generateCode(key: string) {
+    const r = rows.find((x) => x.key === key);
+    if (!r) return;
+    const text = [r.name, r.xml?.description].filter((t, i, all) => t && all.indexOf(t) === i).join(" ");
+    try {
+      const res = await generateLineCode(org, text, rows.filter((x) => x.key !== key).map((x) => x.code.trim()).filter(Boolean));
+      if (!res) {
+        toast.error("Escribe primero el nombre o la descripción del producto.");
+        return;
+      }
+      patch(key, { code: res.code });
+    } catch {
+      toast.error("No se pudo generar el código. Inténtalo de nuevo.");
+    }
   }
 
   const patch = (key: string, change: Partial<Row>) => {
@@ -513,6 +546,7 @@ export function PurchaseForm({
               canRemove={rows.length > 1}
               onPatch={(change) => patch(r.key, change)}
               onPick={(item) => pickItem(r.key, item)}
+              onGenerateCode={() => generateCode(r.key)}
               onRemove={() => setRows((rs) => rs.filter((x) => x.key !== r.key))}
               error={rowErrors[r.key]}
             />

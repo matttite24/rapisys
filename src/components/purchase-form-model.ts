@@ -1,5 +1,5 @@
 import { lineAmounts, parseCents, parseDecimal } from "@/lib/money";
-import { type ItemOption, type XmlInfo } from "@/lib/purchase-actions";
+import { type ItemOption, type LineHint, type XmlInfo } from "@/lib/purchase-actions";
 import type { SriInvoice } from "@/lib/sri-xml";
 
 export type Row = {
@@ -17,6 +17,8 @@ export type Row = {
   name: string;
   create: boolean;
   verified: boolean; // la persona confirmó el producto emparejado
+  // Sugerencias para una línea sin producto (items parecidos de la bodega). Se piden al cargar el XML; no se guardan.
+  hint?: Pick<LineHint, "items">;
   // Línea de transporte / logística: no es un producto, no se asigna ni se recibe; su valor se reparte entre los demás.
   freight: boolean;
 };

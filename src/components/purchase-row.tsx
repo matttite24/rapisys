@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { ArrowLeft01Icon, Cancel01Icon, DeliveryTruck01Icon, Search01Icon } from "@hugeicons/core-free-icons";
+import { ArrowLeft01Icon, Cancel01Icon, DeliveryTruck01Icon, MagicWand01Icon, Search01Icon } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
 import { NativeSelect } from "@/components/ui/native-select";
 import { MoneyInput } from "@/components/money-input";
@@ -22,6 +22,7 @@ export function PurchaseRow({
   canRemove,
   onPatch,
   onPick,
+  onGenerateCode,
   onRemove,
   error,
 }: {
@@ -31,6 +32,8 @@ export function PurchaseRow({
   canRemove: boolean;
   onPatch: (change: Partial<Row>) => void;
   onPick: (item: ItemOption) => void;
+  // Genera el código de esta línea con su nombre y descripción (a pedido).
+  onGenerateCode: () => Promise<void>;
   onRemove: () => void;
   // Qué le falta a esta línea (se marca la fila y se dice aquí, no solo en la banda de arriba).
   error?: string;
@@ -38,6 +41,7 @@ export function PurchaseRow({
   const hint = "caps text-muted-foreground lg:hidden";
   const [searching, setSearching] = useState(false);
   const [confirmChange, setConfirmChange] = useState(false);
+  const [generating, setGenerating] = useState(false);
   const subtotal = rowSubtotal(row);
   return (
     <li
@@ -55,16 +59,30 @@ export function PurchaseRow({
             {row.code || "—"}
           </span>
         ) : (
-          <Input
-            data-col="code"
-            aria-label={`Código de la línea ${n} (número de parte)`}
-            className="h-8 font-mono max-sm:col-span-2 sm:max-lg:col-span-2 lg:h-8"
-            autoComplete="off"
-            maxLength={60}
-            placeholder="Código"
-            value={row.code}
-            onChange={(e) => onPatch({ code: e.target.value })}
-          />
+          <div className="relative min-w-0 max-sm:col-span-2 sm:max-lg:col-span-2">
+            <Input
+              data-col="code"
+              aria-label={`Código de la línea ${n} (número de parte)`}
+              className="h-8 pr-8 font-mono"
+              autoComplete="off"
+              maxLength={60}
+              placeholder="Código"
+              value={row.code}
+              onChange={(e) => onPatch({ code: e.target.value })}
+            />
+            {!row.freight && (
+              <button
+                type="button"
+                disabled={generating || !(row.name.trim() || row.xml?.description)}
+                aria-label={`Generar código de la línea ${n} con su descripción`}
+                title="Generar un código con el texto de esta línea"
+                onClick={async () => { setGenerating(true); try { await onGenerateCode(); } finally { setGenerating(false); } }}
+                className="absolute top-1/2 right-1 grid size-6 -translate-y-1/2 place-items-center rounded text-muted-foreground transition-colors hover:bg-accent hover:text-foreground disabled:opacity-40"
+              >
+                <HugeiconsIcon icon={MagicWand01Icon} className={cn("size-3.5", generating && "animate-pulse")} />
+              </button>
+            )}
+          </div>
         )}
         <div className="min-w-0 max-sm:col-span-2 sm:max-lg:col-span-5">
         <div className="flex min-w-0 items-center gap-2">
@@ -245,6 +263,31 @@ export function PurchaseRow({
         </DialogContent>
       </Dialog>
       {error && <p role="alert" className="pb-1 pl-8 text-xs text-destructive max-lg:pl-0">{error}</p>}
+      {/* Líneas sin producto: items de la bodega parecidos por la descripción. */}
+      {!row.item && !row.freight && row.hint && row.hint.items.length > 0 && (
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 pb-1 pl-8 text-xs max-lg:pl-0">
+          <HugeiconsIcon icon={MagicWand01Icon} className="size-3.5 shrink-0 text-muted-foreground" aria-hidden />
+          {row.hint.items.length > 0 && (
+            <>
+              <span className="text-muted-foreground">¿Es alguno de estos?</span>
+              {row.hint.items.map((it) => (
+                <button
+                  key={it.id}
+                  type="button"
+                  onClick={() => onPick(it)}
+                  title={`Usar «${it.name}»`}
+                  className="max-w-72 truncate rounded-md border bg-background px-2 py-1 text-left transition-colors hover:bg-accent"
+                >
+                  <span className="font-medium">{it.name}</span>
+                  {[it.sku, ...it.partNumbers].filter(Boolean).length > 0 && (
+                    <span className="ml-1.5 font-mono text-muted-foreground">{[it.sku, ...it.partNumbers].filter(Boolean)[0]}</span>
+                  )}
+                </button>
+              ))}
+            </>
+          )}
+        </div>
+      )}
       {row.xml && row.item && (
         <p className="truncate pb-1 pl-8 font-mono text-2xs text-muted-foreground max-lg:pl-0" title={row.xml.description}>
           XML: {[row.xml.code, row.xml.description].filter(Boolean).join(" · ")}

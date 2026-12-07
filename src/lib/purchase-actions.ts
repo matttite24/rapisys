@@ -8,7 +8,8 @@ import { codesInText } from "@/lib/sri-xml";
 import { cleanSearch } from "@/lib/search";
 import { requireUser } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
-import { SCHEMA_MESSAGE, isSchemaError, logDbError, type DbError } from "@/lib/db-error";
+import { SCHEMA_MESSAGE, fetchAll, fetchIn, isSchemaError, logDbError, type DbError } from "@/lib/db-error";
+import { codeForText, suggestItems, type CatalogItem } from "@/lib/item-suggest";
 
 function friendly(error: DbError) {
   const m = error.message;
@@ -175,6 +176,48 @@ export async function matchXmlLines(
       : { item: null, how: null },
   );
   return { supplier, lines };
+}
+
+export type LineHint = {
+  key: string;
+  // Items de la bodega parecidos a la descripción (del más al menos parecido).
+  items: ItemOption[];
+};
+
+// Para las líneas sin producto: items de la bodega parecidos según su descripción.
+export async function suggestForLines(org: string, lines: { key: string; description: string }[]): Promise<LineHint[]> {
+  await requireUser();
+  const orgId = await getOrgId(org);
+  if (!orgId || lines.length === 0 || lines.length > 500) return [];
+  const supabase = await createClient();
+  const catalog = await fetchAll<CatalogItem>("sugerencias: productos", (from, to) =>
+    supabase.from("items").select("id, sku, name, part_numbers, is_active").eq("organization_id", orgId).order("id").range(from, to));
+
+  const picked = lines.map((l) => ({ l, found: suggestItems(l.description, catalog) }));
+  const ids = [...new Set(picked.flatMap((p) => p.found.map((f) => f.id)))];
+  const prices = new Map<string, ItemOption["prices"]>();
+  if (ids.length) {
+    const { data } = await fetchIn<{ item_id: string; supplier_id: string; unit_cost_cents: number; vat_rate: number }>("sugerencias: precios", ids, (group) =>
+      supabase.from("item_supplier_prices").select("item_id, supplier_id, unit_cost_cents, vat_rate").in("item_id", group));
+    for (const p of data) prices.set(p.item_id, [...(prices.get(p.item_id) ?? []), { supplierId: p.supplier_id, costCents: Number(p.unit_cost_cents), vat: Number(p.vat_rate) }]);
+  }
+  return picked.map(({ l, found }) => ({
+    key: l.key,
+    items: found.map((f) => ({ id: f.id, name: f.name, sku: f.sku, partNumbers: f.partNumbers, prices: prices.get(f.id) ?? [] })),
+  }));
+}
+
+// Código para UNA línea, a pedido: usa todo su texto (nombre y descripción del XML). Si ahí hay un número de parte lo toma; si no,
+// genera uno nuevo que no choque con los SKU ni números de parte de la bodega ni con los códigos que ya están en la factura (`taken`).
+export async function generateLineCode(org: string, text: string, taken: string[] = []): Promise<{ code: string; from: "text" | "generated" } | undefined> {
+  await requireUser();
+  const orgId = await getOrgId(org);
+  if (!orgId || !text.trim()) return undefined;
+  const supabase = await createClient();
+  const catalog = await fetchAll<{ sku: string | null; part_numbers: string[] }>("código sugerido: productos", (from, to) =>
+    supabase.from("items").select("sku, part_numbers").eq("organization_id", orgId).order("id").range(from, to));
+  const used = new Set<string>([...taken, ...catalog.flatMap((i) => [i.sku ?? "", ...(i.part_numbers ?? [])])].filter(Boolean).map((c) => c.trim().toUpperCase()));
+  return codeForText(text.slice(0, 1000), used);
 }
 
 // Datos de la factura electrónica del SRI que se cargó; se guardan con la factura.
