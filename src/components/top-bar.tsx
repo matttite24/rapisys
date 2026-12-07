@@ -51,7 +51,8 @@ export function Breadcrumbs({ crumb }: { crumb?: React.ReactNode }) {
     );
   } else {
     // Fuera de un proceso: el módulo y, si la hay, la opción que se está viendo (Todos, En ejecución, Crédito…).
-    const leaf = crumb ?? (currentItem && currentItem.title !== active.title ? currentItem.title : null);
+    // En los módulos con pestañas (Ajustes) la opción activa ya se ve en el segmented control: no se repite en las migas.
+    const leaf = crumb ?? (!active.tabs && currentItem && currentItem.title !== active.title ? currentItem.title : null);
     items = leaf ? (
       <>
         <Crumb href={to(active.href)}>{active.title}</Crumb>

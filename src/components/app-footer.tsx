@@ -29,7 +29,8 @@ export function SectionHeader({
   const currentItem = useCurrentNavItem();
   const showProcess = /^\/contratos\/[0-9a-f-]{36}/i.test(path);
   // Fuera de un proceso: la opción que se está viendo (Todos, En ejecución, Crédito…) o, sin coincidencia, el módulo.
-  const sectionTitle = currentItem?.title ?? active.title;
+  // En los módulos con pestañas (Ajustes) el título es el del módulo: la opción activa la marca el segmented control.
+  const sectionTitle = active.tabs ? active.title : (currentItem?.title ?? active.title);
   return (
     // Por encima de las filas fijas de las pantallas (buscadores y pestañas, z-20) para que su sombra siempre se vea, y por
     // debajo de las columnas laterales y los cajones (z-30 y más).

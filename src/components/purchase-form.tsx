@@ -7,7 +7,7 @@ import { usePathname, useRouter } from "next/navigation";
 import { Add01Icon, File01Icon, Tick02Icon, FloppyDiskIcon } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
 import { DatePicker, toIsoDate } from "@/components/date-picker";
-import { HeaderSlot } from "@/components/header-action";
+import { HeaderAction, HeaderSlot, HeaderTitle } from "@/components/header-action";
 import { FormField } from "@/components/form-field";
 import { PageSection } from "@/components/page-section";
 import { Button, buttonVariants } from "@/components/ui/button";
@@ -407,27 +407,16 @@ export function PurchaseForm({
             toast.success(`Proveedor «${sup.name}» creado.`);
           }}
       />
-      <PageSection
-        label={draftId ? "Editar factura" : "Subir factura"}
-        className="p-0"
-        meta={
-          <>
-          <Button
-            variant="ghost"
-            size="sm"
-            className="gap-2"
-            disabled={saving || !!xmlInfo}
-            title={xmlInfo ? "Ya se cargó un XML en esta factura" : "Llena la factura con el XML del SRI"}
-            onClick={() => {
-              setXmlOpen(true);
-            }}
-          >
-            <HugeiconsIcon icon={File01Icon} className="size-4" />
-            Cargar XML
-          </Button>
-          </>
-        }
-      >
+      <HeaderTitle>{draftId ? "Editar factura" : "Subir factura"}</HeaderTitle>
+      <HeaderAction
+        icon={File01Icon}
+        label="Cargar XML"
+        secondary
+        disabled={saving || !!xmlInfo}
+        title={xmlInfo ? "Ya se cargó un XML en esta factura" : "Llena la factura con el XML del SRI"}
+        onClick={() => setXmlOpen(true)}
+      />
+      <PageSection className="p-0">
         <div className="m-4 grid gap-x-4 gap-y-5 rounded-xl bg-muted/40 p-4 sm:grid-cols-2 xl:grid-cols-[minmax(0,2fr)_minmax(0,1fr)_minmax(0,1fr)] [&_input]:bg-background">
           <FormField name="supplier" className="min-w-0 sm:col-span-2 xl:col-span-1" label={<XmlLabel text="Proveedor" fromXml={fromXml.supplier} />}>
             {(a11y) => (

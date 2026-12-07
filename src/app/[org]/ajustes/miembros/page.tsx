@@ -92,9 +92,7 @@ async function Members({ params }: { params: PageProps<"/[org]/ajustes/miembros"
 export default function MembersPage({ params }: PageProps<"/[org]/ajustes/miembros">) {
   return (
     <>
-      <PageSection>
-        <h1 className="text-xl font-semibold tracking-tight">Miembros</h1>
-      </PageSection>
+      <h1 className="sr-only">Miembros</h1>
       <Suspense fallback={<PageLoading />}>
         <Members params={params} />
       </Suspense>
