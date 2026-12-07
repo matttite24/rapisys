@@ -29,6 +29,21 @@ const KIND: Record<SearchKind, { label: string; icon: IconSvgElement }> = {
 };
 const ORDER: SearchKind[] = ["process", "item", "asset", "supplier", "client", "manager"];
 
+// Filtro de la búsqueda: todo, un tipo de registro o solo las pantallas del menú.
+type Scope = "all" | "pages" | SearchKind;
+const SCOPES: { key: Scope; label: string }[] = [
+  { key: "all", label: "Todo" },
+  { key: "process", label: "Procesos" },
+  { key: "item", label: "Items" },
+  { key: "asset", label: "Activos" },
+  { key: "supplier", label: "Proveedores" },
+  { key: "client", label: "Clientes" },
+  { key: "manager", label: "Responsables" },
+  { key: "pages", label: "Pantallas" },
+];
+// Escribir una letra y un espacio al empezar (`p laboratorio`) elige el filtro sin tocar el ratón.
+const PREFIX: Record<string, Scope> = { p: "process", i: "item", a: "asset", v: "supplier", c: "client", r: "manager" };
+
 type Row = { key: string; group: string; title: string; subtitle: string; href: string; icon: IconSvgElement };
 
 const fold = (s: string) => s.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
@@ -40,7 +55,12 @@ export function CommandPalette({ org, open, onOpenChange }: { org: string; open:
   const [q, setQ] = useState("");
   const [active, setActive] = useState(0);
   const listRef = useRef<HTMLUListElement>(null);
-  const { results, loading, error, run, clear } = useDebouncedSearch((text: string) => globalSearch(org, text));
+  const [scope, setScope] = useState<Scope>("all");
+  // La consulta lee el filtro de aquí: así un cambio de filtro y la búsqueda que lo sigue usan el mismo valor.
+  const scopeRef = useRef<Scope>("all");
+  const { results, loading, error, run, clear } = useDebouncedSearch((text: string) =>
+    globalSearch(org, text, scopeRef.current === "all" || scopeRef.current === "pages" ? undefined : scopeRef.current),
+  );
 
   // Atajo global: Ctrl/⌘ + K abre y cierra.
   useEffect(() => {
@@ -72,10 +92,11 @@ export function CommandPalette({ org, open, onOpenChange }: { org: string; open:
 
   const term = q.trim();
   const searching = term.length >= 2;
+  const records = scope !== "pages";
   const rows = useMemo<Row[]>(() => {
-    const matchPages = searching ? pages.filter((p) => fold(p.title).includes(fold(term))) : pages;
+    const matchPages = scope === "all" || scope === "pages" ? (searching ? pages.filter((p) => fold(p.title).includes(fold(term))) : pages) : [];
     const hits: Row[] = [];
-    if (searching && results) {
+    if (searching && records && results) {
       for (const kind of ORDER) {
         for (const h of results.filter((r: SearchHit) => r.kind === kind)) {
           hits.push({ key: `${kind}:${h.id}`, group: KIND[kind].label, title: h.title, subtitle: h.subtitle, href: h.href, icon: KIND[kind].icon });
@@ -83,12 +104,27 @@ export function CommandPalette({ org, open, onOpenChange }: { org: string; open:
       }
     }
     return [...hits, ...matchPages];
-  }, [pages, results, searching, term]);
+  }, [pages, results, searching, term, scope, records]);
 
   function reset() {
     setQ("");
     setActive(0);
+    setScope("all");
+    scopeRef.current = "all";
     clear();
+  }
+
+  function search(text: string, next: Scope) {
+    setQ(text);
+    setActive(0);
+    if (text.trim().length < 2 || next === "pages") clear();
+    else run(text);
+  }
+
+  function changeScope(next: Scope) {
+    scopeRef.current = next;
+    setScope(next);
+    search(q, next);
   }
 
   function go(row: Row) {
@@ -98,7 +134,14 @@ export function CommandPalette({ org, open, onOpenChange }: { org: string; open:
   }
 
   function onKeyDown(e: React.KeyboardEvent) {
-    if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+    if (e.key === "Tab") {
+      // Tab y Mayús + Tab recorren los filtros sin salir del campo.
+      e.preventDefault();
+      const i = SCOPES.findIndex((x) => x.key === scope);
+      changeScope(SCOPES[(i + (e.shiftKey ? -1 : 1) + SCOPES.length) % SCOPES.length].key);
+    } else if (e.key === "Backspace" && q === "" && scope !== "all") {
+      changeScope("all");
+    } else if (e.key === "ArrowDown" || e.key === "ArrowUp") {
       e.preventDefault();
       if (!rows.length) return;
       const next = (active + (e.key === "ArrowDown" ? 1 : -1) + rows.length) % rows.length;
@@ -132,6 +175,7 @@ export function CommandPalette({ org, open, onOpenChange }: { org: string; open:
         <div className="flex h-12 items-center gap-3 border-b px-4">
           <HugeiconsIcon icon={Search01Icon} aria-hidden className="size-4 shrink-0 text-muted-foreground" />
           <input
+            id="command-input"
             autoFocus
             role="combobox"
             aria-expanded
@@ -140,21 +184,52 @@ export function CommandPalette({ org, open, onOpenChange }: { org: string; open:
             value={q}
             placeholder="Buscar procesos, items, activos, clientes…"
             onChange={(e) => {
-              setQ(e.target.value);
-              setActive(0);
-              if (e.target.value.trim().length < 2) clear();
-              else run(e.target.value);
+              let text = e.target.value;
+              let next = scope;
+              const prefix = scope === "all" ? /^([piavcr])\s+(.*)$/i.exec(text) : null;
+              if (prefix) {
+                next = PREFIX[prefix[1].toLowerCase()];
+                text = prefix[2];
+                scopeRef.current = next;
+                setScope(next);
+              }
+              search(text, next);
             }}
             onKeyDown={onKeyDown}
             className="h-full min-w-0 flex-1 bg-transparent text-sm outline-none placeholder:text-muted-foreground"
           />
+          <Kbd className="max-sm:hidden">Tab</Kbd>
           <Kbd>Esc</Kbd>
+        </div>
+        <div role="tablist" aria-label="Filtrar la búsqueda" className="flex items-center gap-1 overflow-x-auto border-b px-3 py-2 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+          {SCOPES.map((x) => (
+            <button
+              key={x.key}
+              type="button"
+              role="tab"
+              tabIndex={-1}
+              aria-selected={scope === x.key}
+              onClick={() => {
+                changeScope(x.key);
+                (document.getElementById("command-input") as HTMLInputElement | null)?.focus();
+              }}
+              className={cn(
+                "h-6 shrink-0 rounded-md px-2 text-xs font-medium whitespace-nowrap transition-colors",
+                scope === x.key ? "bg-foreground/[0.1] text-foreground" : "text-muted-foreground hover:bg-foreground/[0.06] hover:text-foreground",
+              )}
+            >
+              {x.label}
+            </button>
+          ))}
         </div>
         <ul id="command-results" ref={listRef} role="listbox" aria-label="Resultados" className="max-h-[22rem] overflow-y-auto p-1.5">
           {searching && error && <li role="alert" className="px-3 py-3 text-sm text-destructive">{error}</li>}
           {searching && loading && !error && <li className="px-3 py-2 text-xs text-muted-foreground">Buscando…</li>}
-          {searching && !loading && !error && rows.length === 0 && (
+          {(searching || scope === "pages") && !loading && !error && rows.length === 0 && (
             <li className="px-3 py-6 text-center text-sm text-muted-foreground">Nada coincide con «{term}».</li>
+          )}
+          {!searching && scope !== "all" && scope !== "pages" && (
+            <li className="px-3 py-6 text-center text-sm text-muted-foreground">Escribe al menos 2 letras para buscar en {SCOPES.find((x) => x.key === scope)?.label.toLowerCase()}.</li>
           )}
           {groups.map((g) => (
             <li key={g.name} role="presentation">
