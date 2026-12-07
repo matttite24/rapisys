@@ -1,6 +1,9 @@
+import Link from "next/link";
 import { Suspense } from "react";
+import { buttonVariants } from "@/components/ui/button";
+import { PageFooterActions } from "@/components/page-shortcuts";
 import { HugeiconsIcon } from "@hugeicons/react";
-import { Building03Icon } from "@hugeicons/core-free-icons";
+import { Building03Icon, Clock01Icon } from "@hugeicons/core-free-icons";
 import { connection } from "next/server";
 import { notFound } from "next/navigation";
 import { StatusControl } from "@/components/status-control";
@@ -89,6 +92,13 @@ async function ContractChrome({ params }: { params: LayoutProps<"/[org]/contrato
           <span className="truncate text-foreground max-md:text-xs max-md:text-muted-foreground">{c.name}</span>
         </span>
       </HeaderTitle>
+      {/* Historial de cambios: acceso secundario en la barra inferior (en el móvil, la pestaña ya no existe; se llega por esta barra de escritorio y por la dirección). */}
+      <PageFooterActions desktopOnly>
+        <Link href={`/${org}/contratos/${id}/historial`} className={buttonVariants({ variant: "ghost", size: "sm" })}>
+          <HugeiconsIcon icon={Clock01Icon} className="size-4" aria-hidden />
+          Historial
+        </Link>
+      </PageFooterActions>
       <HeaderSlot>
         <OnlyAtDetail>
           {c.status !== "new" && (

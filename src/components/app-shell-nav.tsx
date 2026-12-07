@@ -45,7 +45,8 @@ export function useContractNav(): { groups: NavGroup[]; back: { title: string; h
   return {
     groups: [
       {
-        items: CONTRACT_SECTIONS.map((s) => ({
+        // El historial no es una pestaña: va como acción secundaria en el encabezado.
+        items: CONTRACT_SECTIONS.filter((s) => s.slug !== "historial").map((s) => ({
           title: s.title,
           href: `/contratos/${m[1]}${s.slug ? `/${s.slug}` : ""}`,
           icon: s.icon,
