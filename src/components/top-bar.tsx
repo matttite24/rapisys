@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { HugeiconsIcon } from "@hugeicons/react";
-import { ArrowRight01Icon, Search01Icon, SidebarLeftIcon } from "@hugeicons/core-free-icons";
+import { ArrowRight01Icon, SearchList01Icon, SidebarLeftIcon } from "@hugeicons/core-free-icons";
 import { OrgLogo } from "@/components/org-switcher-menu";
 import { contractSection, contractSubsection } from "@/components/nav-config";
 import { Kbd } from "@/components/ui/kbd";
@@ -108,16 +108,24 @@ export function TopBar({
       <nav aria-label="Migas" className="min-w-0 flex-1">
         <Breadcrumbs crumb={crumb} />
       </nav>
-      <button
-        type="button"
-        onClick={onSearch}
-        aria-label="Buscar en todo (búsqueda global)"
-        className="ml-auto flex h-8 w-64 shrink-0 items-center gap-2 rounded-md bg-foreground/[0.06] px-2.5 text-left text-sm text-muted-foreground transition-colors outline-none hover:bg-foreground/[0.1] focus-visible:ring-2 focus-visible:ring-ring max-lg:w-auto"
-      >
-        <HugeiconsIcon icon={Search01Icon} aria-hidden className="size-4 shrink-0" />
-        <span className="flex-1 truncate max-lg:hidden">Buscar…</span>
-        <Kbd soft className="max-lg:hidden">{mod} K</Kbd>
-      </button>
+      {/* Búsqueda global: no es un campo, es un botón con su ícono, la palabra «Buscador» y el atajo al lado (así no se confunde con los buscadores de cada pantalla). */}
+      <Tooltip>
+        <TooltipTrigger
+          render={
+            <button
+              type="button"
+              onClick={onSearch}
+              aria-label="Buscar en todo el sistema (búsqueda global)"
+              className="ml-auto flex h-8 shrink-0 items-center gap-2 rounded-lg pr-1.5 pl-2 text-muted-foreground transition-colors outline-none hover:bg-foreground/[0.07] hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
+            />
+          }
+        >
+          <HugeiconsIcon icon={SearchList01Icon} aria-hidden className="size-5" />
+          <span className="text-sm font-medium max-lg:hidden">Buscador</span>
+          <Kbd soft className="max-lg:hidden">{mod} K</Kbd>
+        </TooltipTrigger>
+        <TooltipContent side="bottom">Buscar en todo el sistema</TooltipContent>
+      </Tooltip>
     </div>
   );
 }
