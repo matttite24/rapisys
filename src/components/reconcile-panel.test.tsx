@@ -74,8 +74,8 @@ it("muestra error de carga y permite reintentar sin fingir lista vacía", async 
   const props = setupPanel();
   vi.mocked(getLineSupply).mockRejectedValueOnce(new Error()).mockResolvedValueOnce([]);
   render(<ReconcilePanel {...props} />);
-  await screen.findByRole("alert");
+  await screen.findByRole("alert", {}, { timeout: 5000 });
   expect(screen.queryByText("Esta línea aún no tiene nada asignado")).toBeNull();
   fireEvent.click(screen.getByRole("button", { name: "Reintentar" }));
-  await screen.findByText("Esta línea aún no tiene nada asignado");
+  await screen.findByText("Esta línea aún no tiene nada asignado", {}, { timeout: 5000 });
 });

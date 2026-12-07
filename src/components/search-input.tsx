@@ -100,7 +100,7 @@ export function SearchInput({
     <div
       className={cn(
         "group/search relative flex min-w-0 flex-1 items-center",
-        inHeader && "h-9 max-w-xl rounded-lg bg-foreground/[0.06] transition-[background-color,box-shadow] duration-150 focus-within:bg-background focus-within:ring-2 focus-within:ring-ring/40",
+        inHeader && "h-8 max-w-xl rounded-lg bg-foreground/[0.06] transition-[background-color,box-shadow] duration-150 focus-within:bg-background focus-within:ring-2 focus-within:ring-ring/40",
         row && "h-full transition-[background-color,box-shadow] duration-150 focus-within:z-10 focus-within:bg-background focus-within:shadow-[0_4px_14px_-4px_rgb(0_0_0/0.18)]",
         className,
       )}

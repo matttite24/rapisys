@@ -49,7 +49,7 @@ export function PurchaseTabs({
             onClick={() => pick(i.key)}
             className={cn(
               "-mb-px flex h-11 items-center gap-2 border-b-2 px-5 text-sm transition-colors",
-              tab === i.key ? "border-b-brand font-bold text-foreground" : "border-b-transparent text-muted-foreground hover:text-foreground",
+              tab === i.key ? "border-b-brand font-semibold text-foreground" : "border-b-transparent text-muted-foreground hover:text-foreground",
             )}
           >
             {i.label}

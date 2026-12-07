@@ -50,7 +50,7 @@ export function SectionTabs({ trailing }: { trailing?: React.ReactNode }) {
                     if (!e.metaKey && !e.ctrlKey && !e.shiftKey && e.button === 0) setTarget(item.href);
                   }}
                   className={cn(
-                    "flex h-9 items-center gap-2 rounded-lg px-4 text-sm whitespace-nowrap max-md:h-11 focus-visible:ring-2 focus-visible:ring-ring/40 focus-visible:outline-none",
+                    "flex h-8 items-center gap-2 rounded-lg px-4 text-sm whitespace-nowrap max-md:h-11 focus-visible:ring-2 focus-visible:ring-ring/40 focus-visible:outline-none",
                     on
                       ? "bg-background font-semibold text-foreground shadow-raised"
                       : "font-medium text-muted-foreground transition-colors hover:text-foreground",

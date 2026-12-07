@@ -118,7 +118,7 @@ export function InvoiceMode({ rc, target, partNumber }: { rc: Reconcile; target:
               <Button
                 variant="outline"
                 size="icon"
-                className="size-9 shrink-0"
+                className="size-8 shrink-0"
                 aria-label="Cambiar de factura"
                 onClick={() => {
                   setFilter("");
@@ -144,7 +144,7 @@ export function InvoiceMode({ rc, target, partNumber }: { rc: Reconcile; target:
                     <Button
                       variant="ghost"
                       size="icon"
-                      className="size-9 text-foreground hover:text-foreground"
+                      className="size-8 text-foreground hover:text-foreground"
                       aria-label="Cubrir coincidencias automáticamente"
                       disabled={rc.proposing}
                       onClick={() => void rc.propose()}

@@ -89,7 +89,7 @@ export function AllLists({
                   )}
                 >
                   <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-                    <span className={cn("break-words", active && "font-bold")}>{l.name}</span>
+                    <span className={cn("break-words", active && "font-semibold")}>{l.name}</span>
                     {detail && <span className="truncate font-mono text-xs text-muted-foreground">{detail}</span>}
                   </span>
                   <TabCount n={counts[l.id] ?? 0} active={active} />

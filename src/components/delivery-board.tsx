@@ -14,7 +14,7 @@ type Tab = "lines" | "photos";
 function Fact({ label, children }: { label: string; children: React.ReactNode }) {
   return (
     <div className="flex min-w-0 flex-col gap-0.5">
-      <dt className="caps text-[0.6875rem] text-muted-foreground">{label}</dt>
+      <dt className="caps text-2xs text-muted-foreground">{label}</dt>
       <dd className="text-sm font-medium break-words">{children}</dd>
     </div>
   );

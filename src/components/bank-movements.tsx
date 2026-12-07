@@ -239,7 +239,7 @@ async function Movements({ params, searchParams }: Props) {
               aria-current={t.key === state ? "page" : undefined}
               className={cn(
                 "-mb-px flex h-11 shrink-0 items-center gap-2 border-b-2 px-4 text-sm transition-colors",
-                t.key === state ? "border-b-brand font-bold text-foreground" : "border-b-transparent text-muted-foreground hover:text-foreground",
+                t.key === state ? "border-b-brand font-semibold text-foreground" : "border-b-transparent text-muted-foreground hover:text-foreground",
               )}
             >
               {t.label}

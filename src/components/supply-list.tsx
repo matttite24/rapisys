@@ -272,12 +272,12 @@ export function SupplyList({
                     <div role="cell" />
                     <div role="cell" />
                     <div role="cell" className="min-w-0 pl-5">
-                      <span className="block truncate text-[0.8125rem] text-foreground/85" title={a.name}>{a.name}</span>
+                      <span className="block truncate text-sm text-foreground/85" title={a.name}>{a.name}</span>
                       <span className={cn("block truncate font-mono text-xs", a.code ? "text-muted-foreground" : "text-muted-foreground/70")}>{a.code || "Sin código"}</span>
                     </div>
                     {cols.has("asset") && <div role="cell" />}
                     {cols.has("quantity") && (
-                      <div role="cell" className={cn(NUM, "text-[0.8125rem]")}>
+                      <div role="cell" className={cn(NUM, "text-sm")}>
                         {a.quantity} <span className="font-sans text-xs text-muted-foreground">{unit}</span>
                       </div>
                     )}
@@ -285,7 +285,7 @@ export function SupplyList({
                     {cols.has("cost") && (
                       <div
                         role="cell"
-                        className={cn(NUM, "text-[0.8125rem]")}
+                        className={cn(NUM, "text-sm")}
                         title={a.costCents === null ? undefined : `${formatCents(a.costCents)} c/u`}
                       >
                         {a.costCents === null ? <span className="text-muted-foreground">Sin costo</span> : formatCents(Math.round(a.costCents * a.quantity))}

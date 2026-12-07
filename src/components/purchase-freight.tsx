@@ -61,13 +61,13 @@ export function FreightRow({
         </div>
         <label className="grid w-40 gap-1">
           <span className="caps text-muted-foreground">Valor sin IVA</span>
-          <MoneyInput name="freight" aria-label="Valor del transporte sin IVA" className="h-9" value={value} onChange={onValue} disabled={readOnly} />
+          <MoneyInput name="freight" aria-label="Valor del transporte sin IVA" className="h-8" value={value} onChange={onValue} disabled={readOnly} />
         </label>
         <label className="grid w-24 gap-1">
           <span className="caps text-muted-foreground">IVA</span>
           <NativeSelect
             aria-label="IVA del transporte"
-            className="w-full font-mono [&_select]:h-9 [&_select]:py-0"
+            className="w-full font-mono [&_select]:h-8 [&_select]:py-0"
             value={rate}
             onChange={(e) => onRate(e.target.value)}
             disabled={readOnly}
@@ -79,7 +79,7 @@ export function FreightRow({
         </label>
         <div className="grid w-28 gap-1 text-right">
           <span className="caps text-muted-foreground">Con IVA</span>
-          <span className="num flex h-9 items-center justify-end font-mono text-sm font-medium">{formatCents(gross)}</span>
+          <span className="num flex h-8 items-center justify-end font-mono text-sm font-medium">{formatCents(gross)}</span>
         </div>
         {action}
       </div>
@@ -134,7 +134,7 @@ export function PurchaseFreight({
       readOnly={!canEdit}
       action={
         !canEdit ? undefined : (
-        <Button type="button" className="h-9" disabled={!dirty || pending} onClick={save}>
+        <Button type="button" className="h-8" disabled={!dirty || pending} onClick={save}>
           {pending ? "Guardando…" : "Guardar"}
         </Button>
         )

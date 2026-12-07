@@ -1,5 +1,5 @@
 import { PageLoading } from "@/components/page-loading";
-import { ok } from "@/lib/db-error";
+import { fetchIn, ok } from "@/lib/db-error";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Badge } from "@/components/ui/badge";
 import { purchaseState } from "@/lib/purchase-state";
@@ -36,7 +36,7 @@ type IdParams = Promise<{ org: string; id: string }>;
 type PurchaseParams = Promise<{ org: string; id: string; purchaseId: string }>;
 
 const NEW_BTN = (org: string, id: string) => (
-  <Link href={`/${org}/contratos/${id}/compras/nueva`} className={cn(buttonVariants(), "h-9")}>
+  <Link href={`/${org}/contratos/${id}/compras/nueva`} className={cn(buttonVariants(), "h-8")}>
     Subir factura
   </Link>
 );
@@ -274,9 +274,9 @@ async function Detail({ params }: { params: PurchaseParams }) {
   const productIds = lines.filter((l) => !l.is_freight).map((l) => l.id);
   // Dónde quedó lo que trae cada línea: asignado a líneas del proceso, por llegar sin reservar y libre en la bodega.
   const [{ data: itemRows }, { data: sourceRows }, { data: lotRows }] = await Promise.all([
-    itemIds.length ? supabase.from("items").select("id, name, sku, part_numbers").in("id", itemIds) : { data: [] },
-    productIds.length ? supabase.from("supply_sources").select("purchase_line_id, kind, quantity").in("purchase_line_id", productIds).limit(5000) : { data: [] },
-    productIds.length ? supabase.from("stock_lots").select("purchase_line_id, remaining_qty").in("purchase_line_id", productIds).gt("remaining_qty", 0).limit(5000) : { data: [] },
+    fetchIn<Record<string, unknown>>("productos de la factura", itemIds, (g) => supabase.from("items").select("id, name, sku, part_numbers").in("id", g)),
+    fetchIn<Record<string, unknown>>("asignaciones de la factura", productIds, (g) => supabase.from("supply_sources").select("purchase_line_id, kind, quantity").in("purchase_line_id", g).limit(5000)),
+    fetchIn<Record<string, unknown>>("lotes de la factura", productIds, (g) => supabase.from("stock_lots").select("purchase_line_id, remaining_qty").in("purchase_line_id", g).gt("remaining_qty", 0).limit(5000)),
   ]);
   const placed = new Map<string, { assigned: number; reserved: number; inStock: number }>();
   const slot = (id: string) => placed.get(id) ?? { assigned: 0, reserved: 0, inStock: 0 };
@@ -697,9 +697,7 @@ async function Edit({ params }: { params: PurchaseParams }) {
     is_freight: boolean;
   }[];
   const itemIds = [...new Set(lines.flatMap((l) => (l.item_id ? [l.item_id] : [])))];
-  const { data: itemRows } = itemIds.length
-    ? await supabase.from("items").select("id, name, sku, part_numbers").in("id", itemIds)
-    : { data: [] };
+  const { data: itemRows } = await fetchIn<Record<string, unknown>>("productos de la factura", itemIds, (g) => supabase.from("items").select("id, name, sku, part_numbers").in("id", g));
   const items = new Map(
     ((itemRows ?? []) as { id: string; name: string; sku: string | null; part_numbers: string[] }[]).map((i) => [
       i.id,

@@ -35,7 +35,7 @@ export function EditContract({ org, contractId }: { org: string; contractId: str
     <>
       <HeaderSlot>
         <span className="flex max-md:hidden">
-          <Button variant="ghost" className="h-9 gap-2 px-4" onClick={openEditor}>
+          <Button variant="ghost" className="h-8 gap-2 px-4" onClick={openEditor}>
             <HugeiconsIcon icon={Edit02Icon} className="size-4" />
             Editar
           </Button>

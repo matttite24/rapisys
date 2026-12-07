@@ -69,7 +69,7 @@ export function HeaderAction({ icon, label, href, onClick, disabled, title, seco
 
   const className = cn(
     buttonVariants({ variant: secondary ? "ghost" : "brand" }),
-    "h-9 min-h-9 shrink-0 gap-2 px-4 max-md:hidden",
+    "h-8 min-h-8 shrink-0 gap-2 px-4 max-md:hidden",
     // Las secundarias van a la izquierda y la principal al borde derecho, sin importar en qué orden se monten.
     secondary ? "order-first" : "order-last",
   );

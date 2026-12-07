@@ -205,7 +205,7 @@ export function LineForm({
           type="submit"
           size="icon"
           disabled={saving}
-          className="h-9 gap-2 rounded-full px-5"
+          className="h-8 gap-2 rounded-full px-5"
           aria-label={editing ? "Guardar cambios" : "Agregar línea"}
           title={editing ? "Guardar cambios" : "Agregar línea"}
         >

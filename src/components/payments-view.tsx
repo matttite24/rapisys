@@ -42,7 +42,7 @@ export function PaymentTabs({ base, active, byKind }: { base: string; active: Pa
           aria-current={i.key === active ? "page" : undefined}
           className={cn(
             "-mb-px flex h-11 shrink-0 items-center gap-2 border-b-2 px-4 text-sm transition-colors",
-            i.key === active ? "border-b-brand font-bold text-foreground" : "border-b-transparent text-muted-foreground hover:text-foreground",
+            i.key === active ? "border-b-brand font-semibold text-foreground" : "border-b-transparent text-muted-foreground hover:text-foreground",
           )}
         >
           {i.label}

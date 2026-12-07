@@ -286,10 +286,10 @@ function DeliveryBody({
             {selected.length} {selected.length === 1 ? "línea" : "líneas"} · {units} unidades
           </span>
           <div className="flex items-center gap-2">
-            <Button variant="ghost" className="h-9" disabled={saving} onClick={onClose}>
+            <Button variant="ghost" className="h-8" disabled={saving} onClick={onClose}>
               Cancelar
             </Button>
-            <Button variant="brand" className="h-9" disabled={saving || selected.length === 0 || selected.some((row) => row.products.length === 0)} onClick={submit}>
+            <Button variant="brand" className="h-8" disabled={saving || selected.length === 0 || selected.some((row) => row.products.length === 0)} onClick={submit}>
               {saving ? "Generando…" : "Generar entrega y reporte"}
             </Button>
           </div>

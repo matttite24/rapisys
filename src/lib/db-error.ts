@@ -23,3 +23,33 @@ export function ok<T extends { error: DbError | null }>(scope: string, res: T): 
   }
   return res;
 }
+
+// Lee todas las filas de una consulta: la base devuelve como máximo 1.000 por petición y lo demás se perdería sin avisar.
+// `build` arma la consulta para el rango pedido (con `.range(from, to)`); un fallo se lanza como en `ok`.
+export async function fetchAll<T>(
+  scope: string,
+  build: (from: number, to: number) => PromiseLike<{ data: T[] | null; error: DbError | null }>,
+  pageSize = 1000,
+): Promise<T[]> {
+  const all: T[] = [];
+  for (let from = 0; ; from += pageSize) {
+    const { data } = ok(scope, await build(from, from + pageSize - 1));
+    const rows = data ?? [];
+    all.push(...rows);
+    if (rows.length < pageSize) return all;
+  }
+}
+
+// Consulta con `.in(columna, ids)` repartida en grupos: con cientos de ids la dirección de la petición se pasa del largo permitido y la
+// lectura falla o llega vacía. Devuelve `{ data }` como una consulta normal.
+export async function fetchIn<T>(
+  scope: string,
+  ids: readonly string[],
+  build: (group: string[]) => PromiseLike<{ data: T[] | null; error: DbError | null }>,
+  size = 100,
+): Promise<{ data: T[] }> {
+  const groups: string[][] = [];
+  for (let i = 0; i < ids.length; i += size) groups.push(ids.slice(i, i + size) as string[]);
+  const parts = await Promise.all(groups.map(async (g) => ok(scope, await build(g)).data ?? []));
+  return { data: parts.flat() };
+}

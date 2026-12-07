@@ -180,7 +180,7 @@ function EntryForm({
       {/* Mismo alto que una etiqueta, para que el botón quede a la altura de los campos. */}
       <div className="flex flex-col gap-3">
         <FieldLabel aria-hidden className="invisible max-md:hidden">.</FieldLabel>
-        <Button type="submit" disabled={saving} className="h-9 gap-2">
+        <Button type="submit" disabled={saving} className="h-8 gap-2">
           <HugeiconsIcon icon={Add01Icon} className="size-5" />
           {saving ? "Guardando…" : "Registrar entrada"}
         </Button>
@@ -259,10 +259,10 @@ function AdjustDialog({
               {state?.error && <FieldError>{state.error}</FieldError>}
             </div>
             <div className="flex gap-2 border-t p-4">
-              <Button type="submit" disabled={saving} className="h-9">
+              <Button type="submit" disabled={saving} className="h-8">
                 {saving ? "Guardando…" : "Aplicar ajuste"}
               </Button>
-              <Button type="button" variant="outline" className="h-9" disabled={saving} onClick={close}>
+              <Button type="button" variant="outline" className="h-8" disabled={saving} onClick={close}>
                 Cancelar
               </Button>
             </div>

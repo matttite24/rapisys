@@ -475,7 +475,7 @@ export function BulkImport({
                   <p className="font-medium">Pega una captura con Ctrl + V</p>
                   <p className="text-sm text-muted-foreground">o arrastra aquí un PDF, un Excel, un CSV o una imagen</p>
                 </div>
-                <Button type="button" variant="outline" className="h-9" onClick={() => fileInput.current?.click()}>
+                <Button type="button" variant="outline" className="h-8" onClick={() => fileInput.current?.click()}>
                   Elegir archivo
                 </Button>
                 <input
@@ -508,7 +508,7 @@ export function BulkImport({
                   aria-label="Páginas a leer"
                   aria-invalid={rangeError || undefined}
                   placeholder="Ej.: 3-7, 12"
-                  className="h-9 w-44 font-mono"
+                  className="h-8 w-44 font-mono"
                   value={rangeText}
                   onChange={(e) => applyRange(e.target.value)}
                 />
@@ -596,8 +596,8 @@ export function BulkImport({
                 <table className="w-full min-w-[40rem] text-sm">
                   <thead className="sticky top-0 z-10 bg-muted">
                     <tr className="border-b text-left">
-                      <th className="w-px px-3 py-2 caps font-bold">Usar</th>
-                      <th className="w-px px-2 py-2 text-right caps font-bold">Fila</th>
+                      <th className="w-px px-3 py-2 caps font-semibold">Usar</th>
+                      <th className="w-px px-2 py-2 text-right caps font-semibold">Fila</th>
                       {(grid[0] ?? []).map((_, c) => (
                         <th key={c} className="min-w-40 px-2 py-2 font-normal">
                           <NativeSelect
@@ -702,7 +702,7 @@ export function BulkImport({
               <div className="overflow-x-auto">
                 <table className="w-full min-w-[40rem] text-sm">
                   <thead className="sticky top-0 z-10 bg-muted">
-                    <tr className="border-b text-left caps font-bold">
+                    <tr className="border-b text-left caps font-semibold">
                       <th className="w-px px-4 py-2 text-right">N.º</th>
                       <th className="w-56 px-2 py-2">Part. num.</th>
                       <th className="px-2 py-2">Descripción</th>
@@ -765,10 +765,10 @@ export function BulkImport({
             <div className="relative z-10 shrink-0 border-t bg-popover [box-shadow:0_-8px_16px_-10px_color-mix(in_oklch,var(--foreground)_30%,transparent)]">
               {error && <div className="border-b p-4"><FieldError>{error}</FieldError></div>}
               <div className="flex flex-wrap items-center gap-2 p-4">
-                <Button type="button" className="h-9" disabled={!mapping.includes("description") || !mapping.includes("quantity") || grid.length - skipRows.size - (hasHeader ? 1 : 0) <= 0} onClick={applyColumns}>
+                <Button type="button" className="h-8" disabled={!mapping.includes("description") || !mapping.includes("quantity") || grid.length - skipRows.size - (hasHeader ? 1 : 0) <= 0} onClick={applyColumns}>
                   Continuar
                 </Button>
-                <Button type="button" variant="outline" className="h-9" onClick={reset}>Otro archivo</Button>
+                <Button type="button" variant="outline" className="h-8" onClick={reset}>Otro archivo</Button>
                 {(!mapping.includes("description") || !mapping.includes("quantity")) && (
                   <span className="text-sm text-muted-foreground">Elige al menos la columna de Descripción y la de Cantidad.</span>
                 )}
@@ -788,13 +788,13 @@ export function BulkImport({
               )}
               {error && <div className="border-b p-4"><FieldError>{error}</FieldError></div>}
               <div className="flex flex-wrap gap-2 p-4">
-                <Button type="button" className="h-9" disabled={saving || rows.length === 0 || overBy > 0} onClick={load}>
+                <Button type="button" className="h-8" disabled={saving || rows.length === 0 || overBy > 0} onClick={load}>
                   {saving ? "Cargando…" : `Cargar ${rows.length} ${rows.length === 1 ? "línea" : "líneas"}`}
                 </Button>
-                <Button type="button" variant="outline" className="h-9" disabled={saving || grid.length === 0} onClick={() => setStep("map")}>
+                <Button type="button" variant="outline" className="h-8" disabled={saving || grid.length === 0} onClick={() => setStep("map")}>
                   Cambiar columnas
                 </Button>
-                <Button type="button" variant="outline" className="h-9" disabled={saving} onClick={reset}>
+                <Button type="button" variant="outline" className="h-8" disabled={saving} onClick={reset}>
                   Otro archivo
                 </Button>
               </div>

@@ -2,7 +2,7 @@
 
 import { useSupplyFilter } from "@/components/use-supply-filter";
 import { EmptyState, NO_RESULTS_IMAGE } from "@/components/empty-state";
-import { setRightPanelOpen, useMobileScreen } from "@/components/use-side-panel";
+import { claimRightPanel, setRightPanelOpen, useMobileScreen, useOnRightPanelClaimed } from "@/components/use-side-panel";
 import { useMobileAction } from "@/components/mobile-bar";
 import { useEffect, useOptimistic, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
@@ -148,6 +148,18 @@ export function SupplyBoard({
       setRightPanelOpen(false);
     };
   }, [panelShown]);
+
+  // La columna de asignar activo ocupa el mismo lugar: si se abre, esta se cierra (con aviso, por si había algo a medias).
+  useEffect(() => {
+    if (rc.open) claimRightPanel("reconcile");
+  }, [rc.open]);
+  useOnRightPanelClaimed("reconcile", () => {
+    if (!rc.open) return;
+    rc.hide();
+    setSelectedLine(null);
+    setClosing(false);
+    toast.info("Se cerró el panel de Abastecimiento para asignar el activo.");
+  });
 
   // Se deja correr la animación de salida antes de quitar el panel.
   function closePanel() {
@@ -298,7 +310,7 @@ export function SupplyBoard({
 
       <section className="flex min-h-0 flex-1 flex-col">
         {/* Búsqueda (un botón que se abre en la fila) y filtros por estado, con su recuento (de líneas). */}
-        <div className="flex shrink-0 items-center gap-2 border-b px-6 py-2">
+        <div className="flex shrink-0 items-center gap-2 px-6 py-2">
           {/* La clave no incluye el texto: si cambiara al buscar, el campo se recrearía y perdería el cursor a cada pausa. */}
           <InlineSearch
             key={`${loaded?.id}:${searchReset}`}

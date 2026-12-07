@@ -82,7 +82,7 @@ export function ListInfo({
                     aria-controls={`datos-${list.id}`}
                     aria-label={expanded ? "Ocultar los demás datos del activo" : `Ver ${hidden} ${hidden === 1 ? "dato más" : "datos más"} del activo`}
                     onClick={() => setExpanded((v) => !v)}
-                    className="flex h-9 items-center justify-end gap-1 px-1 text-xs text-muted-foreground transition-colors hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                    className="flex h-8 items-center justify-end gap-1 px-1 text-xs text-muted-foreground transition-colors hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                   >
                     <span className="num">+{hidden}</span>
                     <HugeiconsIcon

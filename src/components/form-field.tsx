@@ -32,7 +32,7 @@ export function FormField({
         "aria-describedby": describedBy || undefined,
       })}
       {hint && (
-        <FieldDescription id={`${name}-hint`} className="font-mono text-xs">
+        <FieldDescription id={`${name}-hint`} className="text-xs">
           {hint}
         </FieldDescription>
       )}

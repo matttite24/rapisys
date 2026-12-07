@@ -23,7 +23,7 @@ export function ProductCell({
     <>
       <span className={cn("block text-sm leading-snug text-foreground", bold ? "font-semibold" : "font-medium")}>{description}</span>
       <span className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
-        <span className={cn("font-mono text-[0.8125rem]", partNumber && "text-foreground/65")}>{partNumber || "Sin n.º de parte"}</span>
+        <span className={cn("font-mono text-sm", partNumber && "text-foreground/65")}>{partNumber || "Sin n.º de parte"}</span>
         {internalCode && <CodeChip code={internalCode} />}
         {reference && <span>· {reference}</span>}
         {extra}

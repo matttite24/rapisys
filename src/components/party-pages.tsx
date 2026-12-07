@@ -1,4 +1,5 @@
 import { SCHEMA_MESSAGE, isSchemaError, logDbError } from "@/lib/db-error";
+import { FormLoading } from "@/components/form-loading";
 import { Suspense } from "react";
 import { connection } from "next/server";
 import { notFound } from "next/navigation";
@@ -25,7 +26,7 @@ export function PartyNewPage({ kind, params, searchParams }: { kind: PartyKind; 
     <>
       {/* El título lo pone el encabezado de la sección; aquí solo queda para lectores de pantalla. */}
       <h1 className="sr-only">{PARTIES[kind].newLabel}</h1>
-      <Suspense>
+      <Suspense fallback={<FormLoading />}>
         <NewForm kind={kind} params={params} searchParams={searchParams} />
       </Suspense>
     </>
@@ -57,7 +58,7 @@ export function PartyEditPage({ kind, params }: { kind: PartyKind; params: IdPar
   return (
     <>
       <h1 className="sr-only">Editar {PARTIES[kind].singular}</h1>
-      <Suspense>
+      <Suspense fallback={<FormLoading />}>
         <EditForm kind={kind} params={params} />
       </Suspense>
     </>

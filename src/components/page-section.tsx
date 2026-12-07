@@ -14,7 +14,7 @@ export function SectionBar({
   bare?: boolean;
 }) {
   return (
-    <div className={cn("flex h-12 items-center justify-between gap-4 px-4 caps-md font-bold", !bare && "border-b")}>
+    <div className={cn("flex h-12 items-center justify-between gap-4 px-4 caps-md font-semibold", !bare && "border-b")}>
       <span className="flex min-w-0 items-center gap-3 truncate text-foreground">
         {index && (
           <span className="bg-primary px-1.5 py-0.5 text-primary-foreground">{index}</span>

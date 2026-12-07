@@ -2,6 +2,8 @@
 
 import { createContext, useContext, useEffect, useMemo, useState, useTransition } from "react";
 import { toast } from "sonner";
+import { Cancel01Icon } from "@hugeicons/core-free-icons";
+import { HugeiconsIcon } from "@hugeicons/react";
 import { PageShortcuts, useModKey } from "@/components/page-shortcuts";
 import { Button } from "@/components/ui/button";
 import { setMovementsReconciled } from "@/lib/bank-actions";
@@ -131,8 +133,8 @@ export function ReconcileProvider({
                     Quitar conciliación ({toUndo.length})
                   </Button>
                 )}
-                <Button type="button" variant="ghost" size="sm" disabled={pending} onClick={() => value.setAll(false)}>
-                  Limpiar
+                <Button type="button" variant="ghost" size="icon-sm" className="text-muted-foreground" aria-label="Limpiar selección" title="Limpiar selección" disabled={pending} onClick={() => value.setAll(false)}>
+                  <HugeiconsIcon icon={Cancel01Icon} className="size-4" />
                 </Button>
               </>
             ) : (

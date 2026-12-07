@@ -450,7 +450,7 @@ export function PurchaseForm({
                   type="button"
                   variant="ghost"
                   size="icon"
-                  className="size-10 shrink-0 self-stretch font-bold text-foreground"
+                  className="size-10 shrink-0 self-stretch font-semibold text-foreground"
                   aria-label="Crear proveedor"
                   title="Crear proveedor"
                   onClick={() => {
@@ -472,7 +472,7 @@ export function PurchaseForm({
             )}
           </FormField>
           <FormField name="date" label={<XmlLabel text="Fecha" fromXml={fromXml.date} />}>
-            {(a11y) => <DatePicker {...a11y} className="rounded-lg border border-input bg-background text-base font-normal shadow-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/30 md:text-sm" name="date" value={date} onChange={(d) => {
+            {(a11y) => <DatePicker {...a11y} className="rounded-md border border-input bg-background text-base font-normal shadow-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/30 md:text-sm" name="date" value={date} onChange={(d) => {
               setDate(d);
               clearFromXml("date");
             }} />}

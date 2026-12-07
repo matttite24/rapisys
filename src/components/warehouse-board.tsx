@@ -63,7 +63,7 @@ export function WarehouseBoard({ org, initial }: { org: string; initial: Warehou
               onClick={() => void select(kind, 1, q, true, false, f.key)}
               className={cn(
                 "-mb-px flex h-11 shrink-0 items-center border-b-2 px-4 text-sm transition-colors",
-                f.key === stock ? "border-b-brand font-bold text-foreground" : "border-b-transparent text-muted-foreground hover:text-foreground",
+                f.key === stock ? "border-b-brand font-semibold text-foreground" : "border-b-transparent text-muted-foreground hover:text-foreground",
               )}
             >
               {f.label}

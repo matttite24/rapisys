@@ -1,4 +1,5 @@
 import { Suspense } from "react";
+import { PageLoading } from "@/components/page-loading";
 import { ok } from "@/lib/db-error";
 import { connection } from "next/server";
 import { notFound } from "next/navigation";
@@ -92,9 +93,9 @@ export default function MembersPage({ params }: PageProps<"/[org]/ajustes/miembr
   return (
     <>
       <PageSection>
-        <h1 className="text-2xl font-semibold tracking-tight">Miembros</h1>
+        <h1 className="text-xl font-semibold tracking-tight">Miembros</h1>
       </PageSection>
-      <Suspense>
+      <Suspense fallback={<PageLoading />}>
         <Members params={params} />
       </Suspense>
     </>

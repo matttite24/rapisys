@@ -142,7 +142,7 @@ export function ReconcilePanel({
         <div className="flex items-center gap-2">
           {focus && (
             <span className="rounded-md bg-state-running-solid px-2 py-0.5 text-xs text-state-running-on">
-              cubierto <span className="num font-bold">{coveredQty}</span> de <span className="num font-bold">{focus.quantity}</span>
+              cubierto <span className="num font-semibold">{coveredQty}</span> de <span className="num font-semibold">{focus.quantity}</span>
             </span>
           )}
           <Button variant="ghost" size="icon" className="size-8 shrink-0 rounded-lg hover:bg-foreground/[0.08]" aria-label="Cerrar el panel" onClick={onClose}>
@@ -266,7 +266,7 @@ export function ReconcilePanel({
                 hintSide="top"
                 disabled={removing}
                 hint="Toca otra vez para quitar la línea"
-                className="size-9 text-muted-foreground hover:bg-destructive/10 hover:text-destructive"
+                className="size-8 text-muted-foreground hover:bg-destructive/10 hover:text-destructive"
                 aria-label={`Quitar la línea ${focus.n}`}
                 onConfirm={onRemove}
               >

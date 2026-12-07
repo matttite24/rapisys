@@ -58,7 +58,7 @@ export function PurchaseRow({
           <Input
             data-col="code"
             aria-label={`Código de la línea ${n} (número de parte)`}
-            className="h-9 font-mono max-sm:col-span-2 sm:max-lg:col-span-2 lg:h-8"
+            className="h-8 font-mono max-sm:col-span-2 sm:max-lg:col-span-2 lg:h-8"
             autoComplete="off"
             maxLength={60}
             placeholder="Código"
@@ -84,7 +84,7 @@ export function PurchaseRow({
           <Input
             data-col="name"
             aria-label={`Nombre del producto de la línea ${n}`}
-            className="h-9 min-w-0 flex-1 max-sm:col-span-2 sm:max-lg:col-span-5 lg:h-8"
+            className="h-8 min-w-0 flex-1 max-sm:col-span-2 sm:max-lg:col-span-5 lg:h-8"
             autoComplete="off"
             maxLength={300}
             placeholder={row.freight ? "Descripción del transporte" : "Nombre del producto"}
@@ -128,7 +128,7 @@ export function PurchaseRow({
             kind="decimal"
             data-col="qty"
             aria-label={`Cantidad de la línea ${n}`}
-            className="h-9 font-mono lg:h-8"
+            className="h-8 font-mono lg:h-8"
             value={row.quantity}
             onChange={(e) => onPatch({ quantity: e.target.value, total: undefined })}
           />
@@ -138,7 +138,7 @@ export function PurchaseRow({
           <MoneyInput
             data-col="cost"
             aria-label={`Costo unitario sin IVA de la línea ${n}`}
-            className="h-9 lg:h-8"
+            className="h-8 lg:h-8"
             name={`cost-${row.key}`}
             value={row.cost}
             onChange={(cost) => onPatch({ cost, total: undefined })}
@@ -150,7 +150,7 @@ export function PurchaseRow({
             data-col="vat"
             aria-label={`IVA de la línea ${n}`}
             // El className va al contenedor: se llena la columna y el select interno toma el alto de los demás campos.
-            className="w-full font-mono [&_select]:h-9 [&_select]:py-0 lg:[&_select]:h-8"
+            className="w-full font-mono [&_select]:h-8 [&_select]:py-0 lg:[&_select]:h-8"
             value={row.vat}
             onChange={(e) => onPatch({ vat: e.target.value })}
           >
@@ -162,7 +162,7 @@ export function PurchaseRow({
         <label className="flex min-w-0 flex-col gap-1">
           <span className={hint}>Subtotal</span>
           <span
-            className="num flex h-9 items-center justify-end rounded-lg border border-input bg-muted/40 px-2 font-mono text-sm lg:h-8"
+            className="num flex h-8 items-center justify-end rounded-md border border-input bg-muted/40 px-2 font-mono text-sm lg:h-8"
             aria-label={`Subtotal sin IVA de la línea ${n}`}
             aria-readonly="true"
           >
@@ -172,7 +172,7 @@ export function PurchaseRow({
         <label className="flex min-w-0 flex-col gap-1 max-sm:col-span-2 sm:max-lg:hidden">
           <span className={hint}>Total c/IVA</span>
           <span
-            className="num flex h-9 items-center justify-end px-2 font-mono text-sm text-muted-foreground lg:h-8"
+            className="num flex h-8 items-center justify-end px-2 font-mono text-sm text-muted-foreground lg:h-8"
             aria-label={`Total con IVA de la línea ${n}`}
             aria-readonly="true"
           >

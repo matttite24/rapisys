@@ -1,4 +1,5 @@
 import { Suspense } from "react";
+import { FormLoading } from "@/components/form-loading";
 import { connection } from "next/server";
 import { notFound } from "next/navigation";
 import { ItemForm, type AssetOption, type ItemData } from "@/components/item-form";
@@ -75,7 +76,7 @@ export function ItemNewPage({ params, searchParams }: { params: Params; searchPa
   return (
     <>
       <h1 className="sr-only">Nuevo item</h1>
-      <Suspense>
+      <Suspense fallback={<FormLoading />}>
         <NewForm params={params} searchParams={searchParams} />
       </Suspense>
     </>
@@ -175,7 +176,7 @@ export function ItemEditPage({ params }: { params: IdParams }) {
   return (
     <>
       <h1 className="sr-only">Editar item</h1>
-      <Suspense>
+      <Suspense fallback={<FormLoading />}>
         <EditForm params={params} />
       </Suspense>
     </>

@@ -104,7 +104,7 @@ export function StatusControl({
             <Button
               variant="brand"
               disabled={pending || Boolean(blocker)}
-              className={cn(inHeader && "h-9 min-h-9 gap-2 px-4")}
+              className={cn(inHeader && "h-8 min-h-8 gap-2 px-4")}
               onClick={() => (next === "in_progress" ? setConfirmOpen(true) : next === "paid" && collect ? setCollectOpen(true) : go(next))}
             >
               {label(next)}

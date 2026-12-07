@@ -28,7 +28,7 @@ export function DateRangeFilter({ from, to }: { from: string; to: string }) {
     go({ desde: toIsoDate(start), hasta: toIsoDate(end) });
   };
 
-  const pick = "h-9 rounded-lg border border-input bg-background text-sm font-normal shadow-none";
+  const pick = "h-8 rounded-md border border-input bg-background text-sm font-normal shadow-none";
   return (
     <div className="flex items-center gap-2 overflow-x-auto [scrollbar-width:none]">
       <div className="w-44 shrink-0">

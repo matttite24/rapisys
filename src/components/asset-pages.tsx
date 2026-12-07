@@ -1,4 +1,5 @@
 import { Suspense } from "react";
+import { FormLoading } from "@/components/form-loading";
 import { ok } from "@/lib/db-error";
 import { connection } from "next/server";
 import { notFound } from "next/navigation";
@@ -21,7 +22,7 @@ export function AssetNewPage({ params }: { params: Params }) {
     <>
       {/* El título lo pone el formulario en el encabezado; aquí solo queda para lectores de pantalla. */}
       <h1 className="sr-only">Nuevo activo</h1>
-      <Suspense>
+      <Suspense fallback={<FormLoading />}>
         <NewForm params={params} />
       </Suspense>
     </>
@@ -51,7 +52,7 @@ export function AssetEditPage({ params }: { params: IdParams }) {
   return (
     <>
       <h1 className="sr-only">Editar activo</h1>
-      <Suspense>
+      <Suspense fallback={<FormLoading />}>
         <EditForm params={params} />
       </Suspense>
     </>

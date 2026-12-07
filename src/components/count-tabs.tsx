@@ -4,7 +4,7 @@ import { cn } from "@/lib/utils";
 export const TAB = (active: boolean) =>
   cn(
     "-mb-px inline-flex items-center gap-2 border-b-[3px] pb-2.5 text-sm transition-colors",
-    active ? "border-brand font-bold text-foreground" : "border-transparent font-medium text-muted-foreground hover:text-foreground",
+    active ? "border-brand font-semibold text-foreground" : "border-transparent font-medium text-muted-foreground hover:text-foreground",
   );
 
 // Contador de una pestaña. Con `active`, en amarillo (solo la pestaña activa lleva color).

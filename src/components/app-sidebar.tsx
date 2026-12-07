@@ -116,7 +116,7 @@ export function SidebarContent({
                       className={cn(
                         "relative flex items-center rounded-md pr-3 pl-7 text-sm transition-colors",
                         touch ? "min-h-11" : "min-h-9",
-                        on ? "font-bold text-foreground" : IDLE,
+                        on ? "font-semibold text-foreground" : IDLE,
                       )}
                     >
                       {on && <span aria-hidden className="absolute top-1/2 left-3 size-1.5 -translate-y-1/2 rounded-full bg-foreground" />}
@@ -169,8 +169,8 @@ export function SidebarContent({
                       }}
                       className={cn(
                         "relative flex items-center rounded-md pr-3 pl-10 text-sm transition-colors",
-                        touch ? "min-h-11 text-[0.9375rem]" : "min-h-8",
-                        on ? "font-bold text-foreground" : IDLE,
+                        touch ? "min-h-11 text-base" : "min-h-8",
+                        on ? "font-semibold text-foreground" : IDLE,
                       )}
                     >
                       {/* Punto de selección, alineado con el ícono del módulo. */}

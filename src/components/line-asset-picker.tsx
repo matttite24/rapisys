@@ -4,9 +4,9 @@ import { useEffect, useRef, useState, useTransition } from "react";
 import { createPortal } from "react-dom";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
-import { Cancel01Icon, Search01Icon, Tick02Icon } from "@hugeicons/core-free-icons";
+import { Cancel01Icon, Car01Icon, Search01Icon, Tick02Icon } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
-import { setRightPanelOpen, useRightPanelOpen } from "@/components/use-side-panel";
+import { claimRightPanel, setRightPanelOpen, useOnRightPanelClaimed, useRightPanelOpen } from "@/components/use-side-panel";
 import { searchAssets, type AssetResult } from "@/lib/contract-list-actions";
 import { setLineAsset } from "@/lib/supply-actions";
 import { useDebouncedSearch } from "@/lib/use-debounced-search";
@@ -52,10 +52,19 @@ export function LineAssetPicker({
   const rightOpen = useRightPanelOpen();
   const wasOpen = useRef(false);
 
+  // Si se abre la columna de Abastecimiento, esta se cierra y le deja el espacio como lo puso ella.
+  useOnRightPanelClaimed("asset", () => {
+    if (!open) return;
+    wasOpen.current = true;
+    onOpenChange(false);
+  });
+
   function onOpenChange(next: boolean) {
     setOpen(next);
     if (next) {
-      wasOpen.current = rightOpen;
+      // La de Abastecimiento, si estaba abierta, se cierra al avisar: la columna queda como libre para esta.
+      claimRightPanel("asset");
+      wasOpen.current = false;
       setMounted(true);
       run("", 0);
     } else {
@@ -81,7 +90,7 @@ export function LineAssetPicker({
       if (!wasOpen.current) setRightPanelOpen(false);
     }, 200);
     return () => clearTimeout(t);
-  }, [open, mounted]);
+  }, [open, mounted, rightOpen]);
 
   // Esc cierra esta columna y no llega a la de asignar (que también lo escucha).
   useEffect(() => {
@@ -143,7 +152,10 @@ export function LineAssetPicker({
             <div className="flex h-full min-h-0 w-full flex-col gap-2 max-lg:bg-layer-2 max-lg:p-3 lg:ml-auto lg:w-[32rem] lg:shrink-0 lg:gap-0 lg:pr-3 lg:pb-3">
               {/* Encabezado suelto sobre el lienzo; el resto va en una sola tarjeta, como la de la página. */}
               <div className="flex h-10 shrink-0 items-center justify-between gap-3 pl-1 lg:h-13 lg:pt-2.5 lg:pb-1.5">
-                <span className="text-base font-semibold">Activo de la línea</span>
+                <span className="flex items-center gap-2 text-base font-semibold">
+                  <HugeiconsIcon icon={Car01Icon} className="size-5" aria-hidden />
+                  Activo de la línea
+                </span>
                 <button
                   type="button"
                   onClick={() => onOpenChange(false)}

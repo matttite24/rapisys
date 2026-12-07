@@ -1,5 +1,5 @@
 import { DeliveryList } from "@/components/delivery-list";
-import { ok } from "@/lib/db-error";
+import { fetchAll, ok } from "@/lib/db-error";
 import { PageLoading } from "@/components/page-loading";
 import { Suspense } from "react";
 import { connection } from "next/server";
@@ -58,11 +58,22 @@ async function List({ params }: { params: IdParams }) {
   ok("listas", listRes);
   const listName = new Map(((listRes.data ?? []) as { id: string; name: string }[]).map((l) => [l.id, l.name]));
 
-  const { data: lineRows } = deliveries.length
-    ? await supabase.from("delivery_lines").select("delivery_id, quantity").in("delivery_id", deliveries.map((d) => d.id))
-    : { data: [] };
+  const supabaseLines = await createClient();
+  // Con muchas entregas la lista de ids haría la dirección demasiado larga, y las líneas pueden pasar de las 1.000 filas que
+  // entrega una petición: se piden por grupos de entregas y por tandas.
+  const ids = deliveries.map((d) => d.id);
+  const groups: string[][] = [];
+  for (let i = 0; i < ids.length; i += 100) groups.push(ids.slice(i, i + 100));
+  const lineRows = (
+    await Promise.all(
+      groups.map((group) =>
+        fetchAll<{ delivery_id: string; quantity: number }>("líneas de las entregas", (from, to) =>
+          supabaseLines.from("delivery_lines").select("delivery_id, quantity").in("delivery_id", group).order("id").range(from, to)),
+      ),
+    )
+  ).flat();
   const totals = new Map<string, { lines: number; units: number }>();
-  for (const l of (lineRows ?? []) as { delivery_id: string; quantity: number }[]) {
+  for (const l of lineRows) {
     const t = totals.get(l.delivery_id) ?? { lines: 0, units: 0 };
     t.lines += 1;
     t.units += Number(l.quantity);
@@ -221,7 +232,7 @@ async function Report({ params }: { params: DeliveryParams }) {
         <header className="flex items-start justify-between gap-6 border-b-2 border-foreground pb-4">
           <div>
             <p className="caps-md text-muted-foreground">{orgRes.data?.name}</p>
-            <h1 className="pt-1 text-2xl font-semibold tracking-tight">Reporte de entrega{voided ? " (ANULADA)" : ""}</h1>
+            <h1 className="pt-1 text-xl font-semibold tracking-tight">Reporte de entrega{voided ? " (ANULADA)" : ""}</h1>
           </div>
           <div className="text-right">
             <p className="font-mono text-xl font-semibold">{code(d.number)}</p>

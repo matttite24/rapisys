@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { FormLoading } from "@/components/form-loading";
 import { Suspense } from "react";
 import { connection } from "next/server";
 import { notFound } from "next/navigation";
@@ -151,7 +152,7 @@ export function BankNewPage({ params }: { params: Params }) {
   return (
     <>
       <h1 className="sr-only">Nueva cuenta</h1>
-      <Suspense>
+      <Suspense fallback={<FormLoading />}>
         <NewForm params={params} />
       </Suspense>
     </>
@@ -182,7 +183,7 @@ export function BankEditPage({ params }: { params: IdParams }) {
   return (
     <>
       <h1 className="sr-only">Editar cuenta</h1>
-      <Suspense>
+      <Suspense fallback={<FormLoading />}>
         <EditForm params={params} />
       </Suspense>
     </>
