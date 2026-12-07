@@ -9,6 +9,13 @@ const nextConfig: NextConfig = {
   },
   cacheComponents: true,
   partialPrefetching: true,
+  // Las listas de activos y proveedores son vistas de la bodega: estas direcciones solo llevan allí (conservan ?q y ?page).
+  async redirects() {
+    return [
+      { source: "/:org/bodega/activos", destination: "/:org/bodega?vista=activos", permanent: false },
+      { source: "/:org/bodega/proveedores", destination: "/:org/bodega?vista=proveedores", permanent: false },
+    ];
+  },
   turbopack: {
     rules: {
       "*.css": {
