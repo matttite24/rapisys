@@ -2,9 +2,10 @@
 
 import Link from "next/link";
 import { HugeiconsIcon } from "@hugeicons/react";
-import { ArrowRight01Icon, SidebarLeftIcon } from "@hugeicons/core-free-icons";
+import { ArrowRight01Icon, Search01Icon, SidebarLeftIcon } from "@hugeicons/core-free-icons";
 import { OrgLogo } from "@/components/org-switcher-menu";
 import { contractSection, contractSubsection } from "@/components/nav-config";
+import { Kbd } from "@/components/ui/kbd";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { useActiveModule, useCurrentNavItem } from "@/components/app-shell-nav";
 import { cn } from "@/lib/utils";
@@ -73,6 +74,7 @@ export function TopBar({
   mod,
   orgSwitcher,
   crumb,
+  onSearch,
 }: {
   expanded: boolean;
   onToggle: () => void;
@@ -80,6 +82,8 @@ export function TopBar({
   mod: string;
   orgSwitcher: React.ReactNode;
   crumb?: React.ReactNode;
+  // Abre la búsqueda global (Ctrl/⌘ + K).
+  onSearch: () => void;
 }) {
   return (
     <div className="hidden h-13 shrink-0 items-center gap-1 px-2.5 pt-2.5 pb-1.5 md:flex print:hidden">
@@ -104,6 +108,16 @@ export function TopBar({
       <nav aria-label="Migas" className="min-w-0 flex-1">
         <Breadcrumbs crumb={crumb} />
       </nav>
+      <button
+        type="button"
+        onClick={onSearch}
+        aria-label="Buscar en todo (búsqueda global)"
+        className="ml-auto flex h-8 w-64 shrink-0 items-center gap-2 rounded-md bg-foreground/[0.06] px-2.5 text-left text-sm text-muted-foreground transition-colors outline-none hover:bg-foreground/[0.1] focus-visible:ring-2 focus-visible:ring-ring max-lg:w-auto"
+      >
+        <HugeiconsIcon icon={Search01Icon} aria-hidden className="size-4 shrink-0" />
+        <span className="flex-1 truncate max-lg:hidden">Buscar…</span>
+        <Kbd soft className="max-lg:hidden">{mod} K</Kbd>
+      </button>
     </div>
   );
 }

@@ -20,6 +20,7 @@ import { MobileNav } from "@/components/mobile-nav";
 import { MobileActionsContext, MobileBar, mobileBarHasContent, type MobileAction } from "@/components/mobile-bar";
 import { Footer, SectionHeader } from "@/components/app-footer";
 import { TopBar } from "@/components/top-bar";
+import { CommandPalette } from "@/components/command-palette";
 
 export function AppShell({
   org,
@@ -61,6 +62,7 @@ export function AppShell({
     return () => window.removeEventListener("keydown", onKey);
   });
   const [mobileOpen, setMobileOpen] = useState(false);
+  const [searchOpen, setSearchOpen] = useState(false);
   const [slot, setSlot] = useState<HTMLElement | null>(null);
   const [searchSlot, setSearchSlot] = useState<HTMLElement | null>(null);
   const [title, setTitle] = useState<React.ReactNode>(null);
@@ -101,7 +103,8 @@ export function AppShell({
       <NavBadgesContext.Provider value={navBadges}>
       {/* Con una columna lateral fija abierta (--assign-w), toda la interfaz, encabezado incluido, se empuja a la izquierda. */}
       <div className="fixed inset-0 flex flex-col bg-layer-2 lg:pr-(--assign-w,0rem) lg:transition-[padding] lg:duration-200 lg:ease-[cubic-bezier(0.2,0,0,1)] motion-reduce:lg:transition-none print:static print:block print:bg-transparent">
-      <TopBar expanded={panelOpen} onToggle={() => setPanelOpen((v) => !v)} mod={mod} orgSwitcher={orgSwitcher} crumb={crumb} />
+      <TopBar expanded={panelOpen} onToggle={() => setPanelOpen((v) => !v)} mod={mod} orgSwitcher={orgSwitcher} crumb={crumb} onSearch={() => setSearchOpen(true)} />
+      <CommandPalette org={org} open={searchOpen} onOpenChange={setSearchOpen} />
       <div className="flex h-0 min-h-0 flex-1 gap-1 md:pr-3 md:pb-3 print:block print:h-auto print:p-0">
         {/* Escritorio: barra lateral principal, sobre el lienzo, que se pliega a íconos y lleva las subsecciones de cada módulo. */}
         <Sidebar expanded={panelOpen} account={account} />
