@@ -292,6 +292,7 @@ export function SupplyBoard({
       </HeaderSlot>
       <PageFigures figures={[{ label: totalLines === 1 ? "Línea" : "Líneas", value: q || estado ? `${total} de ${totalLines}` : String(totalLines) }]} />
       <ListTabs
+        scope={contractId}
         lists={lists}
         counts={listCounts}
         activeId={active?.id ?? null}

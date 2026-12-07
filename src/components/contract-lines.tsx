@@ -183,6 +183,7 @@ export function ReferenceList({
       {canAdd && !full && <PageShortcuts shortcuts={[{ keys: ["Enter"], label: editingId ? "Guardar" : "Añadir" }]} />}
       {newListDialog}
       <ListTabs
+        scope={contractId}
         lists={lists}
         counts={counts}
         activeId={active?.id ?? null}

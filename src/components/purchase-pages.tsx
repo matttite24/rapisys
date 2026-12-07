@@ -9,9 +9,9 @@ import { connection } from "next/server";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { PageSection, STATS } from "@/components/page-section";
-import { PageFigures, PageFooterActions, type PageFigure } from "@/components/page-shortcuts";
+import { PageFigures, type PageFigure } from "@/components/page-shortcuts";
 import { AttachFiles } from "@/components/attach-files";
-import { DeletePurchase } from "@/components/purchase-actions-ui";
+import { DeletePurchase, VoidReceipt } from "@/components/purchase-actions-ui";
 import { PurchaseFreight } from "@/components/purchase-freight";
 import { EditPurchaseInfo } from "@/components/purchase-info-edit";
 import { NewPurchaseForm, PurchaseForm } from "@/components/purchase-form";
@@ -507,13 +507,23 @@ async function Detail({ params }: { params: PurchaseParams }) {
         <>
       <PageSection className="p-0">
         {/* La recepción y su acción, pegadas a la tabla. */}
-        {(totalUnits > 0 || tableAction) && (
+        {(totalUnits > 0 || tableAction || canAct) && (
           <div className="flex flex-wrap items-center justify-between gap-3 border-b px-4 py-2">
             <p className="text-sm text-muted-foreground">
               Recepción: <span className="num font-medium text-foreground">{receivedUnits} de {totalUnits}</span> unidades
               {pendingUnits > 0 && <> · faltan <span className="num font-medium text-foreground">{pendingUnits}</span></>}
             </p>
-            {tableAction && <div className="flex items-center">{tableAction}</div>}
+            {(tableAction || canAct) && (
+              <div className="flex items-center gap-2">
+                {canAct &&
+                  (received ? (
+                    <VoidReceipt org={org} contractId={id} purchaseId={purchaseId} invoice={p.number} />
+                  ) : (
+                    <DeletePurchase org={org} contractId={id} purchaseId={purchaseId} invoice={p.number} />
+                  ))}
+                {tableAction}
+              </div>
+            )}
           </div>
         )}
         <div className={`${grid} border-b bg-surface-strong/60 px-4 py-2 caps font-medium text-muted-foreground max-lg:hidden`}>
@@ -596,11 +606,6 @@ async function Detail({ params }: { params: PurchaseParams }) {
           <div className="flex min-w-0 flex-col gap-4">
             {xml && <XmlInfoList info={xml} subtotalCents={subtotal} totalCents={subtotal + vat} />}
             {/* Eliminar va en la barra inferior, lejos de las acciones del día a día. */}
-            {canAct && !received && (
-              <PageFooterActions>
-                <DeletePurchase org={org} contractId={id} purchaseId={purchaseId} invoice={p.number} />
-              </PageFooterActions>
-            )}
           </div>
           <dl className="grid w-full min-w-64 grid-cols-[1fr_auto] gap-x-8 gap-y-1 font-mono text-sm lg:w-auto">
             <dt className="text-muted-foreground">Subtotal</dt>

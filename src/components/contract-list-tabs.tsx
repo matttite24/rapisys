@@ -11,6 +11,7 @@ import { Button } from "@/components/ui/button";
 import { Sheet, SheetClose, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { cn } from "@/lib/utils";
 import { ListView } from "@/components/contract-lists-model";
+import { useHiddenLists } from "@/components/use-hidden-lists";
 
 // Botón inicial de la fila: abre un cajón con todas las listas y un buscador (sirve con muchas).
 export function AllLists({
@@ -18,11 +19,16 @@ export function AllLists({
   counts,
   activeId,
   onSelect,
+  hidden,
+  onShowAll,
 }: {
   lists: ListView[];
   counts: Record<string, number>;
   activeId: string | null;
   onSelect: (id: string) => void;
+  // Las que se quitaron de la barra: siguen aquí, con una marca, y al elegirlas vuelven a la barra.
+  hidden?: ReadonlySet<string>;
+  onShowAll?: () => void;
 }) {
   const [open, setOpen] = useState(false);
   const [q, setQ] = useState("");
@@ -73,6 +79,7 @@ export function AllLists({
           {shown.length === 0 && <li className="p-4 text-sm text-muted-foreground">Ninguna lista coincide.</li>}
           {shown.map((l) => {
             const active = l.id === activeId;
+            const off = !active && hidden?.has(l.id);
             const detail = [l.brand, l.model, l.serial].filter(Boolean).join(" · ");
             return (
               <li key={l.id}>
@@ -89,8 +96,9 @@ export function AllLists({
                   )}
                 >
                   <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-                    <span className={cn("break-words", active && "font-semibold")}>{l.name}</span>
+                    <span className={cn("break-words", active && "font-semibold", off && "text-muted-foreground")}>{l.name}</span>
                     {detail && <span className="truncate font-mono text-xs text-muted-foreground">{detail}</span>}
+                    {off && <span className="text-xs text-muted-foreground">Fuera de la barra · al abrirla vuelve</span>}
                   </span>
                   <TabCount n={counts[l.id] ?? 0} active={active} />
                 </button>
@@ -98,32 +106,65 @@ export function AllLists({
             );
           })}
         </ul>
+        {onShowAll && hidden && hidden.size > 0 && (
+          <div className="flex shrink-0 items-center justify-between gap-3 border-t px-4 py-2 text-sm text-muted-foreground">
+            <span>{hidden.size} fuera de la barra</span>
+            <Button type="button" variant="ghost" size="sm" onClick={onShowAll}>
+              Mostrar todas en la barra
+            </Button>
+          </div>
+        )}
       </SheetContent>
     </Sheet>
   );
 }
 
-// Pestañas: una por lista, con su cantidad de líneas.
+// Pestañas: una por lista, con su cantidad de líneas. Cada una se puede quitar de la barra (la x): con muchas listas las últimas
+// quedarían siempre fuera de la vista. Todas siguen en «Todas las listas»; elegir una de ahí la devuelve a la barra.
 export function ListTabs({
+  scope,
   lists,
   counts,
   activeId,
   onSelect,
   trailing,
 }: {
+  // Identifica el proceso para recordar qué listas se quitaron de la barra.
+  scope: string;
   lists: ListView[];
   counts: Record<string, number>;
   activeId: string | null;
   onSelect: (id: string) => void;
   trailing?: React.ReactNode;
 }) {
+  const { hidden, hide, show, showAll } = useHiddenLists(scope);
+  const current = lists.some((l) => l.id === activeId) ? activeId : (lists[0]?.id ?? null);
+  // La lista abierta siempre se ve, aunque se haya quitado antes (por ejemplo al llegar desde un enlace).
+  const bar = lists.filter((l) => !hidden.has(l.id) || l.id === current);
+
+  function pick(id: string) {
+    show(id);
+    onSelect(id);
+  }
+
+  function close(id: string) {
+    if (bar.length <= 1) return;
+    if (id === current) {
+      const i = bar.findIndex((l) => l.id === id);
+      const next = bar[i + 1] ?? bar[i - 1];
+      if (next) onSelect(next.id);
+    }
+    hide(id);
+  }
+
   return (
     <FolderTabs
       label="Listas del proceso"
-      tabs={lists.map((l) => ({ key: l.id, label: l.name, count: counts[l.id] ?? 0 }))}
-      activeKey={activeId}
-      onSelect={onSelect}
-      leading={<AllLists lists={lists} counts={counts} activeId={activeId} onSelect={onSelect} />}
+      tabs={bar.map((l) => ({ key: l.id, label: l.name, count: counts[l.id] ?? 0 }))}
+      activeKey={current}
+      onSelect={pick}
+      onClose={bar.length > 1 ? close : undefined}
+      leading={<AllLists lists={lists} counts={counts} activeId={current} onSelect={pick} hidden={hidden} onShowAll={showAll} />}
       trailing={trailing}
     />
   );

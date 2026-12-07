@@ -32,6 +32,9 @@ function friendly(error: DbError) {
   if (m === "purchase_draft") return "La factura sigue en borrador: complétala primero.";
   if (m === "already_created") return "Esta factura ya tiene su lista creada.";
   if (m === "not_received") return "Recibe todas las unidades de la factura antes de crear la lista.";
+  if (m === "nothing_received") return "Esta factura no tiene unidades recibidas.";
+  if (m === "already_delivered") return "Parte de lo recibido ya se entregó en el proceso: anula primero esas entregas.";
+  if (m === "has_payments") return "La factura tiene pagos registrados: elimínalos primero en Pagos.";
   if (m === "has_received") return "La factura ya tiene unidades recibidas: no se puede eliminar.";
   logDbError("compras", error);
   if (isSchemaError(error)) return SCHEMA_MESSAGE;
@@ -401,6 +404,16 @@ export async function deletePurchase(org: string, contractId: string, purchaseId
   await requireUser();
   const supabase = await createClient();
   const { error } = await supabase.rpc("purchase_delete", { p_purchase_id: purchaseId });
+  if (error) return { error: friendly(error) };
+  refresh(org, contractId);
+  return {};
+}
+
+// Anula la recepción: da de baja lo que entró a la bodega, libera lo reservado y, si se pide, elimina la factura.
+export async function voidPurchaseReceipt(org: string, contractId: string, purchaseId: string, remove: boolean): Promise<PurchaseResult> {
+  await requireUser();
+  const supabase = await createClient();
+  const { error } = await supabase.rpc("purchase_void_receipt", { p_purchase_id: purchaseId, p_delete: remove });
   if (error) return { error: friendly(error) };
   refresh(org, contractId);
   return {};
