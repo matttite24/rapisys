@@ -6,6 +6,7 @@ import { AdvanceDialog, DeleteAdvance } from "@/components/advance-dialog";
 import { EmptyState } from "@/components/empty-state";
 import { PageLoading } from "@/components/page-loading";
 import { PageSection } from "@/components/page-section";
+import { PageFigures } from "@/components/page-shortcuts";
 import { Pager } from "@/components/pager";
 import { Badge } from "@/components/ui/badge";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
@@ -95,6 +96,7 @@ async function Payments({ params, searchParams }: Props) {
           banks={((banks.data ?? []) as { id: string; bank: string; account_number: string }[]).map((b) => ({ id: b.id, label: `${b.bank} · ${b.account_number}` }))}
         />
       )}
+      <PageFigures figures={[{ label: count === 1 ? "Movimiento" : "Movimientos", value: String(count) }, { label: "Total", value: formatCents(Number(view.total_cents)) }]} />
       <PageSection label={`${count} ${count === 1 ? "movimiento" : "movimientos"}`} meta={formatCents(Number(view.total_cents))} className="p-0">
         <PaymentTabs base={base} active={kind} byKind={view.by_kind} />
         {rows.length === 0 ? (

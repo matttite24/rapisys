@@ -1,9 +1,7 @@
-import Link from "next/link";
-import { buttonVariants } from "@/components/ui/button";
-import { pageCount } from "@/lib/pagination";
-import { cn } from "@/lib/utils";
+import { PagePagination } from "@/components/page-shortcuts";
 
-// Navegación entre páginas de un listado. `params` conserva otros filtros (p. ej. la búsqueda).
+// Paginación de un listado: vive siempre en el pie fijo (y en la barra del móvil), con la misma forma en todas las pantallas.
+// `params` conserva otros filtros (p. ej. la búsqueda). No pinta nada en la página.
 export function Pager({
   basePath,
   page,
@@ -11,7 +9,6 @@ export function Pager({
   params = {},
   size,
   always,
-  className,
 }: {
   basePath: string;
   page: number;
@@ -22,30 +19,5 @@ export function Pager({
   always?: boolean;
   className?: string;
 }) {
-  const pages = pageCount(total, size);
-  if (pages <= 1 && !always) return null;
-
-  const href = (p: number) => {
-    const q = new URLSearchParams({ ...params, page: String(p) });
-    return `${basePath}?${q}`;
-  };
-  const btn = buttonVariants({ variant: "outline" });
-
-  return (
-    <nav aria-label="Páginas" className={cn("flex items-center justify-between gap-4 border-t px-4 py-3", className)}>
-      {page > 1 ? (
-        <Link href={href(page - 1)} className={btn} rel="prev">← Anterior</Link>
-      ) : (
-        <span />
-      )}
-      <span className="caps-md text-muted-foreground">
-        Página {page} de {pages}
-      </span>
-      {page < pages ? (
-        <Link href={href(page + 1)} className={btn} rel="next">Siguiente →</Link>
-      ) : (
-        <span />
-      )}
-    </nav>
-  );
+  return <PagePagination basePath={basePath} page={page} total={total} params={params} size={size} always={always} />;
 }

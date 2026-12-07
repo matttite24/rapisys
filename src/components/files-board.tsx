@@ -102,7 +102,7 @@ export function FilesBoard({
     <PageSection className={cn("p-0 transition-opacity", pending && "opacity-60")}>
       <h1 className="sr-only">Archivos del proceso</h1>
       <HeaderAction icon={Upload01Icon} label="Cargar" onClick={() => setUploadOpen(true)} />
-      <PageFigures figures={[{ label: "", value: String(counts.all), note: `${counts.all === 1 ? "archivo" : "archivos"} · ${formatBytes(bytes)}` }]} />
+      <PageFigures figures={[{ label: counts.all === 1 ? "Archivo" : "Archivos", value: String(counts.all), note: formatBytes(bytes) }]} />
       <FilesUploadDialog org={org} contractId={contractId} open={uploadOpen} onOpenChange={setUploadOpen} />
 
       <nav aria-label="Origen de los archivos" className={TABS_ROW}>

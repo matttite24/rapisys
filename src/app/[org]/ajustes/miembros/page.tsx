@@ -66,7 +66,7 @@ async function Members({ params }: { params: PageProps<"/[org]/ajustes/miembros"
   return (
     <>
       {/* El conteo va en la barra inferior; la tabla no necesita su propio título. */}
-      <PageFigures figures={[{ label: "", value: String(members.length), note: members.length === 1 ? "miembro" : "miembros" }]} />
+      <PageFigures figures={[{ label: members.length === 1 ? "Miembro" : "Miembros", value: String(members.length) }]} />
       <PageSection className="p-0">
         <MembersTable org={org} members={members} meId={user?.id ?? ""} canManage={isAdmin} />
       </PageSection>

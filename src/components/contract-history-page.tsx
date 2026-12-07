@@ -28,7 +28,7 @@ async function History({ params, searchParams }: { params: IdParams; searchParam
 
   return (
     <>
-      <PageFigures figures={[{ label: "", value: String(res.total), note: res.total === 1 ? "cambio" : "cambios" }]} />
+      <PageFigures figures={[{ label: res.total === 1 ? "Cambio" : "Cambios", value: String(res.total) }]} />
       <PageSection className="p-0">
         <ActivityList rows={res.rows} empty="Todavía no hay cambios registrados en este proceso." />
         <Pager basePath={`/${org}/contratos/${id}/historial`} page={page} total={res.total} size={ACTIVITY_PAGE_SIZE} />

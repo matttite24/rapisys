@@ -15,7 +15,7 @@ import { PageSection } from "@/components/page-section";
 import { DeliveryActions } from "@/components/delivery-sheet";
 import { ReconcilePanel } from "@/components/reconcile-panel";
 import { HeaderSlot } from "@/components/header-action";
-import { PageFooterContext, PagePagination } from "@/components/page-shortcuts";
+import { PageFigures, PagePagination } from "@/components/page-shortcuts";
 import { useReconcile, type OptimisticAssign } from "@/components/use-reconcile";
 import { STATE, type SupplyState } from "@/components/supply-progress";
 import { Button } from "@/components/ui/button";
@@ -290,11 +290,7 @@ export function SupplyBoard({
           </Button>
         </div>
       </HeaderSlot>
-      <PageFooterContext>
-        <span aria-live="polite" className="whitespace-nowrap text-sm text-muted-foreground">
-          <span className="num">{q || estado ? `${total} de ${totalLines}` : totalLines}</span> líneas
-        </span>
-      </PageFooterContext>
+      <PageFigures figures={[{ label: totalLines === 1 ? "Línea" : "Líneas", value: q || estado ? `${total} de ${totalLines}` : String(totalLines) }]} />
       <ListTabs
         lists={lists}
         counts={listCounts}

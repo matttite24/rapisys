@@ -3,6 +3,8 @@ import React from "react";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn(), refresh: vi.fn() }), useSearchParams: () => new URLSearchParams(), usePathname: () => "/" }));
+// Las cifras van al pie del shell; aquí se pintan en el lugar para comprobarlas.
+vi.mock("@/components/page-shortcuts", async (orig) => ({ ...(await orig<object>()), PageFigures: ({ figures }: { figures: { value: string }[] }) => <span>{figures.map((f) => f.value).join(" ")}</span> }));
 import { DeliveryList, type DeliveryListRow } from "./delivery-list";
 
 const rows: DeliveryListRow[] = [

@@ -9,7 +9,7 @@ import { connection } from "next/server";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { PageSection, STATS } from "@/components/page-section";
-import { PageFigures, PageFooterActions } from "@/components/page-shortcuts";
+import { PageFigures, PageFooterActions, type PageFigure } from "@/components/page-shortcuts";
 import { AttachFiles } from "@/components/attach-files";
 import { DeletePurchase } from "@/components/purchase-actions-ui";
 import { PurchaseFreight } from "@/components/purchase-freight";
@@ -101,12 +101,25 @@ async function List({ params }: { params: IdParams }) {
   }
   const today = todayEcuador();
 
+  const owedTotal = purchases.reduce((sum, p) => {
+    const t = totals.get(p.id);
+    if (p.status === "draft" || !t) return sum;
+    return sum + paymentState(Number(t.payable_cents), byPurchase.get(p.id) ?? [], today).owedCents;
+  }, 0);
+  const listFigures: PageFigure[] = [
+    { label: purchases.length === 1 ? "Factura" : "Facturas", value: String(purchases.length) },
+    { label: "Total", value: formatCents(purchases.reduce((sum, p) => sum + Number(totals.get(p.id)?.payable_cents ?? 0), 0)) },
+    { label: "Por pagar", value: formatCents(owedTotal), ...(owedTotal > 0 ? { tone: "warn" as const } : {}) },
+  ];
+
   return (
     <PageSection
       label={`${purchases.length} ${purchases.length === 1 ? "factura" : "facturas"}`}
       className="p-0"
     >
       {canAct && <HeaderAction icon={Upload01Icon} label="Subir factura" href={`/${org}/contratos/${id}/compras/nueva`} />}
+      {/* Barra inferior: cuántas facturas, cuánto suman y cuánto falta por pagar. */}
+      <PageFigures figures={listFigures} />
       {purchases.length === 0 ? (
         <div className="flex flex-col items-start gap-4 p-6">
           <p className="max-w-xl text-muted-foreground">

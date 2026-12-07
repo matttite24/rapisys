@@ -4,7 +4,7 @@ import Link from "next/link";
 import { Add01Icon } from "@hugeicons/core-free-icons";
 import { useRouter } from "next/navigation";
 import { HeaderAction } from "@/components/header-action";
-import { PageFigures, PageFooterActions, PagePagination } from "@/components/page-shortcuts";
+import { PageFigures, PagePagination } from "@/components/page-shortcuts";
 import { PageSection } from "@/components/page-section";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { EmptyState, NO_RESULTS_IMAGE } from "@/components/empty-state";
@@ -37,8 +37,7 @@ export function DirectoryBoard({ org, initial }: { org: string; initial: Directo
   return <PageSection className="p-0">
     <h1 className="sr-only">Directorio · {managers ? "Responsables de contrato" : "Clientes"}</h1>
     <HeaderAction icon={Add01Icon} label={cfg.newLabel} href={newHref} />
-    <PageFigures figures={[]} />
-    <PageFooterActions><span className="whitespace-nowrap text-sm text-muted-foreground"><span className="num">{loading || error ? "—" : total}</span> {total === 1 ? cfg.singular : cfg.plural}</span></PageFooterActions>
+    <PageFigures figures={[{ label: total === 1 ? cfg.singular[0].toUpperCase() + cfg.singular.slice(1) : cfg.plural[0].toUpperCase() + cfg.plural.slice(1), value: loading || error ? "—" : String(total), ...(q ? { note: "Resultados de búsqueda" } : {}) }]} />
     <SearchBar><DirectorySearch key={managers ? "managers" : "clients"} q={q} managers={managers} onSearch={(text) => void select(scope, 1, text)} /></SearchBar>
     {loading ? <PageLoading /> : error ? <DirectoryError message={error} onRetry={() => void retry()} /> : rows.length === 0 ? (
       <EmptyState fill image={q ? NO_RESULTS_IMAGE : "File Cabinet "} action={!q && <Link href={newHref} className={buttonVariants({ variant: "brand" })}>{cfg.newLabel}</Link>}>

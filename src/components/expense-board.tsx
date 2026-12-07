@@ -8,7 +8,7 @@ import { toast } from "sonner";
 import { useExpenseCategory } from "@/components/use-expense-category";
 import { EmptyState } from "@/components/empty-state";
 import { HeaderAction } from "@/components/header-action";
-import { PageFigures, PageFooterActions } from "@/components/page-shortcuts";
+import { PageFigures } from "@/components/page-shortcuts";
 import { PageSection } from "@/components/page-section";
 import { SearchBar, UrlSearch } from "@/components/url-search";
 import { TAB, TABS_ROW } from "@/components/count-tabs";
@@ -58,8 +58,7 @@ export function ExpenseBoard({ org, contractId, rows: serverRows, count: serverC
   return (
     <PageSection className="p-0">
       <HeaderAction icon={Add01Icon} label="Registrar gasto" onClick={openNew} />
-      <PageFigures figures={[{ label: "Gastos del proceso", value: formatCents(allTotalCents) }, ...(filtered ? [{ label: "Total de documentos mostrados", value: pending || categoryView.error ? "—" : formatCents(totalCents) }] : [])]} />
-      <PageFooterActions><span className="whitespace-nowrap text-sm text-muted-foreground"><span className="num">{pending ? "…" : categoryView.error ? "—" : filtered ? `${count} de ${allCount}` : allCount}</span> {allCount === 1 ? "documento" : "documentos"}</span></PageFooterActions>
+      <PageFigures figures={[{ label: allCount === 1 ? "Documento" : "Documentos", value: pending ? "…" : categoryView.error ? "—" : filtered ? `${count} de ${allCount}` : String(allCount) }, { label: "Gastos del proceso", value: formatCents(allTotalCents) }, ...(filtered ? [{ label: "Total de documentos mostrados", value: pending || categoryView.error ? "—" : formatCents(totalCents) }] : [])]} />
       <SearchBar>
         <UrlSearch q={q} label="Buscar gastos" placeholder="Buscar por concepto, beneficiario o comprobante" />
       </SearchBar>
