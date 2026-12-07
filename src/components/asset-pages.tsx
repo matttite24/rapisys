@@ -38,7 +38,7 @@ async function EditForm({ params }: { params: IdParams }) {
   const supabase = await createClient();
   const { data } = ok("activo", await supabase
     .from("assets")
-    .select("id, kind, name, unit_number, brand, model, year, plate, serial, engine, identifier, other")
+    .select("id, kind, name, unit_number, brand, model, year, plate, color, serial, engine, identifier, other")
     .eq("id", id)
     .eq("organization_id", orgId)
     .maybeSingle());

@@ -13,6 +13,9 @@ import { NativeSelect } from "@/components/ui/native-select";
 import { deleteAsset, saveAsset } from "@/lib/asset-actions";
 import { ASSET_KIND_LABEL, type AssetKind } from "@/lib/items";
 
+// Colores frecuentes; el campo acepta cualquier otro texto.
+const ASSET_COLORS = ["Blanco", "Negro", "Gris", "Plateado", "Rojo", "Azul", "Verde", "Amarillo", "Naranja", "Café", "Beige", "Celeste"];
+
 export type AssetData = {
   id: string;
   kind: AssetKind;
@@ -22,6 +25,7 @@ export type AssetData = {
   model: string | null;
   year: number | null;
   plate: string | null;
+  color: string | null;
   serial: string | null;
   engine: string | null;
   identifier: string | null;
@@ -101,6 +105,16 @@ export function AssetForm({
           <FormField name="year" label="Año de fabricación (opcional)" error={errors.year}>
             {(a11y) => (
               <NumericInput {...a11y} maxLength={4} className="font-mono" defaultValue={asset?.year ?? ""} />
+            )}
+          </FormField>
+          <FormField name="color" label="Color (opcional)" error={errors.color} hint="Escribe uno o elige de la lista">
+            {(a11y) => (
+              <>
+                <Input {...a11y} list="asset-colors" maxLength={100} autoComplete="off" defaultValue={asset?.color ?? ""} />
+                <datalist id="asset-colors">
+                  {ASSET_COLORS.map((c) => <option key={c} value={c} />)}
+                </datalist>
+              </>
             )}
           </FormField>
           <FormField name="serial" label="Serie (opcional)" error={errors.serial}>
