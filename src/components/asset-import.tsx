@@ -8,7 +8,7 @@ import { Button } from "@/components/ui/button";
 import { FieldError } from "@/components/ui/field";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { importAssets } from "@/lib/asset-import-actions";
-import { ASSET_COLUMNS as COLUMNS, ASSET_TEMPLATE as TEMPLATE, buildAssetRows as buildRows, readAssetsCsv as readItemsCsv, type AssetColumnKey as ColumnKey, type RawAssetRow as RawRow } from "@/lib/asset-csv";
+import { ASSET_COLUMNS as COLUMNS, ASSET_TEMPLATE as TEMPLATE, buildAssetRows as buildRows, readAssetsCsv as readItemsCsv, upperText, type AssetColumnKey as ColumnKey, type RawAssetRow as RawRow } from "@/lib/asset-csv";
 import { cn } from "@/lib/utils";
 
 // Importar activos de bodega desde un CSV: elegir archivo → elegir qué columnas cargar → revisar → importar (todo o nada).
@@ -23,9 +23,11 @@ export function AssetImport({ org }: { org: string }) {
   const [error, setError] = useState<string>();
   const [serverErrors, setServerErrors] = useState<Record<number, string>>({});
   const [saving, setSaving] = useState(false);
+  // Importar solo las filas sin problema, dejando fuera las demás.
+  const [skipBad, setSkipBad] = useState(false);
 
   function reset() {
-    setFileName(""); setRaw([]); setPresent([]); setSelected(new Set()); setError(undefined); setServerErrors({}); setSaving(false);
+    setFileName(""); setRaw([]); setPresent([]); setSelected(new Set()); setError(undefined); setServerErrors({}); setSaving(false); setSkipBad(false);
     if (input.current) input.current.value = "";
   }
 
@@ -55,15 +57,25 @@ export function AssetImport({ org }: { org: string }) {
   const bad = rows.filter((_, i) => problems(i)).length;
   const shown = COLUMNS.filter((c) => present.includes(c.key));
 
+  // Posiciones (en el archivo) de las filas con problema y de las que se enviarían.
+  const badRows = rows.flatMap((_, i) => (problems(i) ? [i] : []));
+  const sendIdx = skipBad ? rows.flatMap((_, i) => (problems(i) ? [] : [i])) : rows.map((_, i) => i);
+  const badList = badRows.length > 8 ? `${badRows.slice(0, 8).map((i) => i + 1).join(", ")} y ${badRows.length - 8} más` : badRows.map((i) => i + 1).join(", ");
+
   function run() {
-    if (saving || bad) return;
+    if (saving || (bad && !skipBad) || sendIdx.length === 0) return;
+    const sending = sendIdx.map((i) => rows[i]);
     setSaving(true);
     setError(undefined);
     setServerErrors({});
     startTransition(async () => {
-      const res = await importAssets(org, rows);
+      const res = await importAssets(org, sending);
       setSaving(false);
-      if (res?.rowErrors) { setServerErrors(res.rowErrors); setError("Corrige las filas marcadas: desmarca la columna o cambia el archivo."); }
+      if (res?.rowErrors) {
+        // Las posiciones vuelven a ser las del archivo, no las de lo enviado.
+        setServerErrors(Object.fromEntries(Object.entries(res.rowErrors).map(([k, v]) => [sendIdx[Number(k)], v])));
+        setError(skipBad ? "El servidor marcó más filas con problema. Se omitirán al importar de nuevo." : "Corrige las filas marcadas: desmarca la columna o cambia el archivo.");
+      }
       else if (res?.error) setError(res.error);
       else { setOpen(false); reset(); router.refresh(); }
     });
@@ -131,18 +143,27 @@ export function AssetImport({ org }: { org: string }) {
                   {raw.map((r, i) => (
                     <tr key={i} className={cn("border-b align-top", problems(i) && "bg-destructive/5")}>
                       <td className="num px-4 py-2 text-muted-foreground">{i + 1}</td>
-                      {shown.map((c) => <td key={c.key} className={cn("px-2 py-2", !selected.has(c.key) && "text-muted-foreground line-through opacity-50")}>{r[c.key]}</td>)}
-                      <td className="px-4 py-2 text-xs">{problems(i) ? <span className="text-destructive">{problems(i)}</span> : <span className="text-muted-foreground">Lista</span>}</td>
+                      {shown.map((c) => <td key={c.key} className={cn("px-2 py-2", !selected.has(c.key) && "text-muted-foreground line-through opacity-50")}>{c.key === "kind" ? r[c.key] : upperText(r[c.key] ?? "")}</td>)}
+                      <td className="px-4 py-2 text-xs">{problems(i) ? <span className="text-destructive">{problems(i)}{skipBad && <span className="text-muted-foreground"> · se omite</span>}</span> : <span className="text-muted-foreground">Lista</span>}</td>
                     </tr>
                   ))}
                 </tbody>
               </table>
             )}
           </div>
-          <div className="flex items-center justify-between gap-3 border-t p-4">
-            <span className="text-sm text-muted-foreground">{rows.length ? `${rows.length} filas${bad ? ` · ${bad} con problema` : ""}` : "Sin archivo"}</span>
-            <Button type="button" disabled={saving || rows.length === 0 || bad > 0} onClick={run}>
-              {saving ? "Importando…" : `Importar ${rows.length || ""} activos`.trim()}
+          <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 border-t p-4">
+            <div className="flex min-w-0 flex-col gap-1">
+              <span className="text-sm text-muted-foreground">{rows.length ? `${rows.length} filas${bad ? ` · ${bad} con problema` : ""}` : "Sin archivo"}</span>
+              {bad > 0 && <span className="text-xs text-destructive">{bad === 1 ? "Fila con problema" : "Filas con problema"}: {badList}</span>}
+              {bad > 0 && (
+                <label className="flex items-center gap-2 text-sm">
+                  <input type="checkbox" className="size-4" checked={skipBad} onChange={(e) => setSkipBad(e.target.checked)} />
+                  Omitir las filas con problema
+                </label>
+              )}
+            </div>
+            <Button type="button" disabled={saving || rows.length === 0 || sendIdx.length === 0 || (bad > 0 && !skipBad)} onClick={run}>
+              {saving ? "Importando…" : `Importar ${sendIdx.length || ""} activos`.trim()}
             </Button>
           </div>
         </SheetContent>

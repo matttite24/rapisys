@@ -22,3 +22,9 @@ it("marca tipo desconocido, año fuera de rango y placa repetida", () => {
 it("exige las columnas Tipo y Nombre", () => {
   expect(readAssetsCsv("Nombre\nA\n").error).toContain("Tipo");
 });
+
+it("pasa los datos de la fila a mayúsculas, menos el tipo, que se reconoce aparte", () => {
+  const read = readAssetsCsv("Tipo;Nombre;Marca;Color;Otros\nvehículo liviano;Camioneta de reparto;Toyota;blanco perla;con ñandú\n");
+  const [row] = buildAssetRows(read.rows, all);
+  expect(row).toMatchObject({ kind: "light_vehicle", name: "CAMIONETA DE REPARTO", brand: "TOYOTA", color: "BLANCO PERLA", other: "CON ÑANDÚ" });
+});

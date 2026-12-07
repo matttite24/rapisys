@@ -2,6 +2,8 @@
 // Misma lectura que los demás CSV: coma o punto y coma, comillas, encabezados con o sin tildes.
 import { splitCsv } from "@/lib/item-csv";
 import { rucError } from "@/lib/parties";
+import { upperText } from "@/lib/upper";
+export { upperText };
 
 export type SupplierColumnKey = "name" | "ruc" | "city" | "address" | "company_contact" | "seller_contact";
 
@@ -49,7 +51,7 @@ export function readSuppliersCsv(raw: string): { present: SupplierColumnKey[]; r
 
 // Aplica las columnas elegidas y valida cada fila con las mismas reglas del formulario de un proveedor.
 export function buildSupplierRows(raw: RawSupplierRow[], selected: ReadonlySet<SupplierColumnKey>): SupplierImportRow[] {
-  const get = (r: RawSupplierRow, k: SupplierColumnKey) => (selected.has(k) || SUPPLIER_COLUMNS.find((c) => c.key === k)?.required ? (r[k] ?? "") : "");
+  const get = (r: RawSupplierRow, k: SupplierColumnKey) => upperText(selected.has(k) || SUPPLIER_COLUMNS.find((c) => c.key === k)?.required ? (r[k] ?? "") : "");
   const seenRuc = new Set<string>();
   return raw.map((r) => {
     const row: SupplierImportRow = {

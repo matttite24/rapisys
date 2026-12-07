@@ -49,3 +49,11 @@ describe("readItemsCsv / buildRows", () => {
   });
 });
 
+
+describe("mayúsculas", () => {
+  it("guarda los datos de la fila en mayúsculas", () => {
+    const read = readItemsCsv("Nombre;SKU;Unidad de medida\nfiltro de aceite;ab-1;und\n");
+    const [row] = buildRows(read.rows, new Set<ColumnKey>(["name", "sku", "unit"]));
+    expect(row).toMatchObject({ name: "FILTRO DE ACEITE", sku: "AB-1", unit: "UND" });
+  });
+});

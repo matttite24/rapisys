@@ -2,6 +2,9 @@
 // guardar es cosa de item-import-actions. Acepta coma o punto y coma, comillas, y encabezados con o sin
 // tildes/mayúsculas. Cada columna se puede elegir al importar; Saldo y los precios se muestran pero no se cargan.
 
+import { upperText } from "@/lib/upper";
+export { upperText };
+
 export type ColumnKey =
   | "internalCode" | "sku" | "partRef" | "barcode" | "name" | "description"
   | "balance" | "unit" | "retail" | "cost" | "tdrName";
@@ -90,7 +93,7 @@ export function readItemsCsv(raw: string): { present: ColumnKey[]; rows: RawRow[
 
 // Aplica las columnas elegidas y valida cada fila. Lo no elegido queda vacío, y no genera errores.
 export function buildRows(raw: RawRow[], selected: ReadonlySet<ColumnKey>): ImportRow[] {
-  const get = (r: RawRow, k: ColumnKey) => (selected.has(k) ? (r[k] ?? "") : "");
+  const get = (r: RawRow, k: ColumnKey) => upperText(selected.has(k) ? (r[k] ?? "") : "");
   const seenSku = new Set<string>();
   return raw.map((r) => {
     const row: ImportRow = {

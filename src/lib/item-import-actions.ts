@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { requireUser } from "@/lib/auth";
 import { SCHEMA_MESSAGE, isSchemaError, logDbError } from "@/lib/db-error";
 import { MAX_IMPORT_ROWS, type ImportRow } from "@/lib/item-csv";
+import { upperText } from "@/lib/upper";
 import { getOrgId } from "@/lib/orgs";
 import { createClient } from "@/lib/supabase/server";
 
@@ -20,9 +21,9 @@ export async function importItems(org: string, rows: ImportRow[]): Promise<Impor
 
   const rowErrors: Record<number, string> = {};
   const clean = rows.map((r, i) => {
-    const name = String(r.name ?? "").trim();
+    const name = upperText(String(r.name ?? "").trim());
     if (!name) rowErrors[i] = "Falta el nombre.";
-    const opt = (v: unknown, max: number) => String(v ?? "").trim().slice(0, max) || null;
+    const opt = (v: unknown, max: number) => upperText(String(v ?? "").trim()).slice(0, max) || null;
     // Número de parte 1 = código interno del CSV; 2 = referencia del fabricante (sin repetir).
     const parts = [...new Set([opt(r.internalCode, 60), opt(r.partRef, 60)].filter((p): p is string => Boolean(p)))];
     return {

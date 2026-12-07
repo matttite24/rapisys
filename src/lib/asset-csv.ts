@@ -1,6 +1,7 @@
 // Lectura del CSV de activos de bodega (vehículos y maquinaria). Solo lee y valida; guardar es cosa de
 // asset-import-actions. Misma lectura que el CSV de items: coma o punto y coma, comillas, encabezados con o sin tildes.
 import { splitCsv } from "@/lib/item-csv";
+import { upperText } from "@/lib/upper";
 import { ASSET_KIND_LABEL, type AssetKind } from "@/lib/items";
 
 export type AssetColumnKey = "kind" | "name" | "unit_number" | "brand" | "model" | "year" | "plate" | "color" | "serial" | "engine" | "identifier" | "other";
@@ -38,6 +39,9 @@ const KINDS: Record<string, AssetKind> = {
   maquinaria: "machinery", machinery: "machinery",
 };
 
+// Los datos de los activos se guardan en mayúsculas (el tipo se reconoce aparte, no se convierte).
+export { upperText };
+
 export type RawAssetRow = Partial<Record<AssetColumnKey, string>>;
 
 // Fila lista para guardar; error = no se importa.
@@ -66,7 +70,10 @@ export function readAssetsCsv(raw: string): { present: AssetColumnKey[]; rows: R
 
 // Aplica las columnas elegidas y valida cada fila con las mismas reglas del formulario de un activo.
 export function buildAssetRows(raw: RawAssetRow[], selected: ReadonlySet<AssetColumnKey>): AssetImportRow[] {
-  const get = (r: RawAssetRow, k: AssetColumnKey) => (selected.has(k) || ASSET_COLUMNS.find((c) => c.key === k)?.required ? (r[k] ?? "") : "");
+  const get = (r: RawAssetRow, k: AssetColumnKey) => {
+    const value = selected.has(k) || ASSET_COLUMNS.find((c) => c.key === k)?.required ? (r[k] ?? "") : "";
+    return k === "kind" ? value : upperText(value);
+  };
   const seenPlate = new Set<string>();
   return raw.map((r) => {
     const kindText = get(r, "kind");
