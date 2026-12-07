@@ -6,7 +6,8 @@ import { FloppyDiskIcon } from "@hugeicons/core-free-icons";
 import { HeaderAction } from "@/components/header-action";
 import { FormField } from "@/components/form-field";
 import { NumericInput } from "@/components/numeric-input";
-import { FieldDescription, FieldError, FieldGroup, FieldLegend, FieldSet } from "@/components/ui/field";
+import { FieldError } from "@/components/ui/field";
+import { FORM_LAYOUT, FieldGrid, FormSection } from "@/components/page-section";
 import { Input } from "@/components/ui/input";
 import { updateOrganization, type OrgSettingsState } from "@/lib/org-settings-actions";
 
@@ -36,16 +37,15 @@ export function OrgSettingsForm({ org, values, canEdit }: { org: string; values:
     <form
       id={FORM_ID}
       noValidate
-      className="flex w-full max-w-3xl flex-col gap-10 p-6"
+      className={FORM_LAYOUT}
       onSubmit={(e) => {
         e.preventDefault();
         if (pending || disabled) return;
         startTransition(() => action(new FormData(e.currentTarget)));
       }}
     >
-      <FieldSet>
-        <FieldLegend>Organización</FieldLegend>
-        <FieldGroup className="grid gap-6 md:grid-cols-2">
+      <FormSection title="Organización">
+        <FieldGrid className="md:grid-cols-2">
           <FormField name="name" label="Nombre" error={errors.name}>
             {(a11y) => <Input {...a11y} required maxLength={120} defaultValue={values.name} disabled={disabled} />}
           </FormField>
@@ -58,18 +58,16 @@ export function OrgSettingsForm({ org, values, canEdit }: { org: string; values:
           <FormField name="phone" label="Teléfono (opcional)" error={errors.phone}>
             {(a11y) => <Input {...a11y} maxLength={30} inputMode="tel" defaultValue={values.phone} disabled={disabled} />}
           </FormField>
-        </FieldGroup>
-      </FieldSet>
+        </FieldGrid>
+      </FormSection>
 
-      <FieldSet>
-        <FieldLegend>Miembros</FieldLegend>
-        <FieldGroup className="grid gap-6 md:grid-cols-2">
+      <FormSection title="Miembros" description="Un enlace de invitación deja de servir después de estos días.">
+        <FieldGrid className="md:grid-cols-2">
           <FormField name="invitation_days" label="Vigencia de las invitaciones (días)" error={errors.invitation_days}>
             {(a11y) => <Input {...a11y} inputMode="numeric" maxLength={2} className="font-mono" defaultValue={values.invitationDays} disabled={disabled} />}
           </FormField>
-        </FieldGroup>
-        <FieldDescription>Un enlace de invitación deja de servir después de estos días.</FieldDescription>
-      </FieldSet>
+        </FieldGrid>
+      </FormSection>
 
       {state?.error && <FieldError>{state.error}</FieldError>}
     </form>

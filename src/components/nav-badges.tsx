@@ -18,5 +18,5 @@ export function NavBadges({ badges }: { badges: Record<string, number> }) {
 }
 
 export function NavBadge({ n }: { n: number }) {
-  return <span className="num ml-auto rounded-sm bg-muted px-1.5 py-0.5 text-xs font-medium text-foreground/80">{n}</span>;
+  return <span className="num ml-auto rounded-md bg-muted px-1.5 py-0.5 text-xs font-medium text-foreground/80">{n}</span>;
 }

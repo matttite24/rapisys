@@ -144,7 +144,7 @@ export function FilesBoard({
                     <span className="flex items-center gap-3">
                       {f.thumbUrl ? (
                         // eslint-disable-next-line @next/next/no-img-element
-                        <img src={f.thumbUrl} alt="" loading="lazy" className="size-9 shrink-0 rounded-sm bg-muted object-cover" />
+                        <img src={f.thumbUrl} alt="" loading="lazy" className="size-9 shrink-0 rounded-md bg-muted object-cover" />
                       ) : (
                         <HugeiconsIcon icon={KIND_ICON[kind]} aria-hidden className="size-5 shrink-0 text-muted-foreground" />
                       )}

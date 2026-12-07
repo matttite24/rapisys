@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { ok } from "@/lib/db-error";
 import {
   ArrowRight01Icon,
   Building03Icon,
@@ -112,6 +113,7 @@ export async function ContractDashboard({
   const timePct = termDays > 0 ? (elapsed / termDays) * 100 : 0;
 
   // Abastecimiento: el recuento es por líneas del proceso.
+  ok("abastecimiento", supplyRes);
   const rows = (supplyRes.data ?? []) as { list_id: string; state: SupplyState; n: number }[];
   const counts: Record<SupplyState, number> = { pending: 0, quoted: 0, purchased: 0, partial: 0, in_stock: 0, delivered: 0 };
   const byList = new Map<string, { total: number; delivered: number }>();
@@ -128,6 +130,7 @@ export async function ContractDashboard({
   const pct = (n: number) => (totalLines > 0 ? (n / totalLines) * 100 : 0);
 
   // Compras
+  ok("compras", purchasesRes);
   const purchases = (purchasesRes.data ?? []) as { id: string; number: string | null; supplier_id: string | null; purchased_on: string; status: "draft" | "complete" }[];
   const totals = new Map(
     ((totalsRes.data ?? []) as { purchase_id: string; units: number; subtotal_cents: number; vat_cents: number; payable_cents: number; received: number }[]).map((t) => [t.purchase_id, t]),
@@ -153,7 +156,9 @@ export async function ContractDashboard({
     }));
 
   // Entregas
+  ok("entregas", deliveriesRes);
   const deliveries = (deliveriesRes.data ?? []) as { id: string; list_id: string; number: number; delivered_on: string; received_by: string | null }[];
+  ok("listas", listsRes);
   const lists = (listsRes.data ?? []) as { id: string; name: string }[];
   const listName = new Map(lists.map((l) => [l.id, l.name]));
 

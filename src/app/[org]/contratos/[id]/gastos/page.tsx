@@ -9,7 +9,7 @@ import { createClient } from "@/lib/supabase/server";
 import { EXPENSE_CATEGORIES, EXPENSE_PAGE_SIZE, type Expense } from "@/lib/expenses";
 import { cleanSearch } from "@/lib/search";
 import { pageCount, readPage } from "@/lib/pagination";
-import { SCHEMA_MESSAGE, isSchemaError, logDbError } from "@/lib/db-error";
+import { SCHEMA_MESSAGE, isSchemaError, logDbError, ok } from "@/lib/db-error";
 
 type Props = PageProps<"/[org]/contratos/[id]/gastos">;
 const first = (value: string | string[] | undefined) => Array.isArray(value) ? value[0] : value;
@@ -28,7 +28,7 @@ async function Expenses({ params, searchParams }: Props) {
   ]);
   if (!contract) notFound();
   // Cuentas de Bancos, para asociar el pago de un gasto.
-  const { data: bankRows } = await db.from("bank_accounts").select("id, bank, account_number").eq("organization_id", contract.orgId).order("bank").limit(200);
+  const { data: bankRows } = ok("cuentas de Bancos", await db.from("bank_accounts").select("id, bank, account_number").eq("organization_id", contract.orgId).order("bank").limit(200));
   const banks = ((bankRows ?? []) as { id: string; bank: string; account_number: string }[]).map((b) => ({ id: b.id, label: `${b.bank} · ${b.account_number}` }));
   // Cuántos archivos tiene adjuntos cada gasto de esta página.
   const ids = ((data as { rows?: { id: string }[] } | null)?.rows ?? []).map((r) => r.id);

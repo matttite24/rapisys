@@ -13,3 +13,13 @@ export const SCHEMA_MESSAGE =
 export function logDbError(scope: string, e: DbError) {
   console.error(`${scope}: ${JSON.stringify({ code: e.code, message: e.message, details: e.details, hint: e.hint })}`);
 }
+
+// Lectura que alimenta una pantalla: si la base falla se registra y se lanza el error, para que la pantalla muestre el aviso con
+// «Reintentar» en vez de quedar vacía como si no hubiera datos.
+export function ok<T extends { error: DbError | null }>(scope: string, res: T): T {
+  if (res.error) {
+    logDbError(scope, res.error);
+    throw new Error(isSchemaError(res.error) ? SCHEMA_MESSAGE : `No se pudo cargar: ${scope}`);
+  }
+  return res;
+}

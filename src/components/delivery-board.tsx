@@ -68,7 +68,7 @@ export function DeliveryBoard({
 
       {/* Datos de la entrega: una franja, como la del activo de la lista en Abastecimiento. */}
       <div className="border-b">
-        <dl className="flex flex-wrap items-center gap-x-10 gap-y-3 px-6 py-3">
+        <dl className="flex flex-wrap items-center gap-x-10 gap-y-3 px-4 py-3">
           <Fact label="Estado">
             <Badge variant={voided ? "destructive" : "solid-stock"}>{voided ? "Anulada" : "Entregada"}</Badge>
           </Fact>
@@ -82,13 +82,13 @@ export function DeliveryBoard({
           )}
         </dl>
         {notes && (
-          <p className="border-t px-6 py-3 text-sm">
+          <p className="border-t px-4 py-3 text-sm">
             <span className="caps mr-3 text-muted-foreground">Notas</span>
             <span className="whitespace-pre-wrap">{notes}</span>
           </p>
         )}
         {facts.length > 0 && (
-          <dl className="flex flex-wrap gap-x-8 gap-y-1.5 border-t px-6 py-3 text-xs">
+          <dl className="flex flex-wrap gap-x-8 gap-y-1.5 border-t px-4 py-3 text-xs">
             {facts.map(([k, v]) => (
               <div key={k} className="flex gap-1.5">
                 <dt className="text-muted-foreground">{k}</dt>
@@ -107,7 +107,7 @@ export function DeliveryBoard({
         )
       ) : (
         <>
-          {!voided && <p className="px-6 pt-4 text-sm text-muted-foreground">Registro fotográfico de la entrega. Desde el celular puedes usar la cámara.</p>}
+          {!voided && <p className="px-4 pt-4 text-sm text-muted-foreground">Registro fotográfico de la entrega. Desde el celular puedes usar la cámara.</p>}
           <DeliveryPhotos org={org} contractId={contractId} deliveryId={deliveryId} photos={photos} canEdit={!voided} />
         </>
       )}

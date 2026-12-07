@@ -77,7 +77,7 @@ export function ExpenseForm({ org, contractId, expense, banks = [], onClose }: {
           <FormField name="document_url" label="Enlace al comprobante (opcional)" error={fields.document_url}>{(props) => <Input {...props} type="url" maxLength={2000} defaultValue={expense?.document_url} placeholder="https://…" />}</FormField>
           <section aria-label="Detalle del documento" className="space-y-3">
             <div><h3 className="text-sm font-semibold">Detalle de gastos</h3><p className="text-xs text-muted-foreground">Montos finales en USD, incluido IVA si aplica.</p></div>
-            <div className="overflow-x-auto border">
+            <div className="overflow-x-auto rounded-xl border">
               <table className="w-full min-w-[34rem] text-sm">
                 <thead className="bg-surface-strong"><tr className="border-b text-left"><th className="px-3 py-2 font-medium">Concepto</th><th className="w-40 px-3 py-2 font-medium">Categoría</th><th className="w-28 px-3 py-2 text-right font-medium">Monto</th><th className="w-12"><span className="sr-only">Quitar</span></th></tr></thead>
                 <tbody>{lines.map((line, index) => <tr key={line.key} className="border-b align-top last:border-b-0">

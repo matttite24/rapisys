@@ -207,10 +207,10 @@ export function ReferenceList({
 
       {/* La función principal de la pantalla: va primero y con fondo propio. */}
       {canAdd && (
-        <section className="border-b bg-surface-strong">
+        <section className="mx-4 mt-3 rounded-xl bg-surface-strong">
           {/* Agregar una línea es lo habitual: va sin barra de título para ocupar menos alto. */}
           {mode === "line" && editing && (
-            <div className="flex h-10 items-center justify-between px-6 caps font-medium">
+            <div className="flex h-10 items-center justify-between px-4 caps font-medium">
               <span>Editar línea {editing.n}</span>
               <button
                 type="button"
@@ -222,7 +222,7 @@ export function ReferenceList({
               </button>
             </div>
           )}
-          <div className={cn("px-6 pb-4", editing ? "pt-0" : "pt-4")}>
+          <div className={cn("px-4 pb-4", editing ? "pt-0" : "pt-4")}>
             {mode === "line" && active ? (
               full && !editing ? (
                 <p className="py-2 text-sm">

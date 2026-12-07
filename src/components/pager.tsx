@@ -32,7 +32,7 @@ export function Pager({
   const btn = buttonVariants({ variant: "outline" });
 
   return (
-    <nav aria-label="Páginas" className={cn("flex items-center justify-between gap-4 border-t px-6 py-3", className)}>
+    <nav aria-label="Páginas" className={cn("flex items-center justify-between gap-4 border-t px-4 py-3", className)}>
       {page > 1 ? (
         <Link href={href(page - 1)} className={btn} rel="prev">← Anterior</Link>
       ) : (

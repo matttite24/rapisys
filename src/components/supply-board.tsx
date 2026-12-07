@@ -32,7 +32,7 @@ import { cn } from "@/lib/utils";
 
 // Columnas que caben en el teléfono.
 const MOBILE_COLS: Set<SupplyColumn> = new Set<SupplyColumn>(["quantity", "state"]);
-import { Cancel01Icon, PackageMovingIcon, Search01Icon } from "@hugeicons/core-free-icons";
+import { Cancel01Icon, PackageMovingIcon } from "@hugeicons/core-free-icons";
 
 export type SupplyLine = {
   id: string;
@@ -431,16 +431,10 @@ export function SupplySkeleton() {
           <Skeleton key={i} className="h-4" style={{ width: `${w * 4}px` }} />
         ))}
       </div>
-      <div className="flex h-12 items-center gap-3 border-b bg-accent/60 px-6">
-        <HugeiconsIcon icon={Search01Icon} aria-hidden className="size-5 text-foreground" />
-        <span className="text-sm text-muted-foreground">Buscar por número de parte o descripción</span>
-      </div>
-      <div className="flex flex-wrap items-center gap-2 border-b px-6 py-2">
-        {["Todas", ...STATE_ORDER.map((s) => STATE[s].label)].map((label) => (
-          <span key={label} className="inline-flex h-7 items-center gap-1.5 rounded-full border bg-background px-3 text-xs font-medium text-muted-foreground">
-            {label}
-            <Skeleton className="h-3.5 w-4" />
-          </span>
+      <div className="flex flex-wrap items-center gap-2 px-6 py-2">
+        <Skeleton className="size-8 rounded-lg" />
+        {[10, 16, 14, 14, 16].map((w, i) => (
+          <Skeleton key={i} className="h-7 rounded-full" style={{ width: `${w * 0.25}rem` }} />
         ))}
       </div>
       <SupplyTableSkeleton />

@@ -18,7 +18,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { SearchBar, UrlSearch } from "@/components/url-search";
 import { ACCOUNT_TYPES, embeddedName, type BankAccount, type MovementKind } from "@/lib/banks";
 import { formatIso } from "@/lib/dates";
-import { SCHEMA_MESSAGE, isSchemaError, logDbError } from "@/lib/db-error";
+import { SCHEMA_MESSAGE, isSchemaError, logDbError, ok } from "@/lib/db-error";
 import { formatCents } from "@/lib/money";
 import { getMyRole, getOrgId } from "@/lib/orgs";
 import { PAGE_SIZE, readPage } from "@/lib/pagination";
@@ -134,9 +134,11 @@ async function Movements({ params, searchParams }: Props) {
     logDbError("bancos: cuenta", accountRes.error);
     return <p role="alert" className="p-6 text-sm text-destructive">{isSchemaError(accountRes.error) ? SCHEMA_MESSAGE : "No se pudo cargar la cuenta."}</p>;
   }
+  ok("cuenta", accountRes);
   if (!accountRes.data) notFound();
   if (movementsRes.error) logDbError("bancos: movimientos", movementsRes.error);
   const account = accountRes.data as unknown as BankAccount & { contract_managers: { name: string } | { name: string }[] | null };
+  ok("movimientos", movementsRes);
   const view = movementsRes.data as View | null;
   if (movementsRes.error || !view) {
     return <p role="alert" className="p-6 text-sm text-destructive">{movementsRes.error && isSchemaError(movementsRes.error) ? SCHEMA_MESSAGE : "No se pudieron cargar los movimientos."}</p>;
@@ -327,7 +329,7 @@ async function Movements({ params, searchParams }: Props) {
         {/* La paginación va en la barra inferior (y, en móvil, al final de la página). */}
         <PagePagination basePath={base} page={page} total={count} params={keep} />
       </PageSection>
-      <p className="px-6 py-3 text-xs text-muted-foreground">
+      <p className="px-4 py-3 text-xs text-muted-foreground">
         Aquí se ven los pagos de facturas, los anticipos, los gastos, los cobros de procesos y las transferencias de esta cuenta. El saldo parte del saldo inicial, resta cada salida y suma cada entrada,
         en orden de fecha; no cambia al filtrar. «Sin conciliar» es el efecto neto de lo del rango de fechas que todavía no marcaste. Los pagos en efectivo o sin cuenta no aparecen.
       </p>

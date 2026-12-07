@@ -1,4 +1,5 @@
 import { DeliveryList } from "@/components/delivery-list";
+import { ok } from "@/lib/db-error";
 import { PageLoading } from "@/components/page-loading";
 import { Suspense } from "react";
 import { connection } from "next/server";
@@ -52,7 +53,9 @@ async function List({ params }: { params: IdParams }) {
     supabase.from("contract_lists").select("id, name").eq("contract_id", id),
   ]);
   if (!found) notFound();
+  ok("entregas", delRes);
   const deliveries = (delRes.data ?? []) as DeliveryRow[];
+  ok("listas", listRes);
   const listName = new Map(((listRes.data ?? []) as { id: string; name: string }[]).map((l) => [l.id, l.name]));
 
   const { data: lineRows } = deliveries.length
@@ -88,17 +91,20 @@ export function DeliveryListPage({ params }: { params: IdParams }) {
 async function loadDelivery(params: DeliveryParams) {
   await connection();
   const { org, id, deliveryId } = await params;
-  const found = await getContract(org, id);
+  const supabase = await createClient();
+  // El proceso y la entrega no dependen uno del otro: se piden a la vez.
+  const [found, { data: delivery }] = await Promise.all([
+    getContract(org, id),
+    supabase
+      .from("deliveries")
+      .select("id, list_id, number, delivered_on, received_by, notes, voided_at, void_reason, voided_lines")
+      .eq("id", deliveryId)
+      .eq("contract_id", id)
+      .maybeSingle()
+      .then((res) => ok("entrega", res)),
+  ]);
   if (!found) notFound();
   const { c } = found;
-  const supabase = await createClient();
-
-  const { data: delivery } = await supabase
-    .from("deliveries")
-    .select("id, list_id, number, delivered_on, received_by, notes, voided_at, void_reason, voided_lines")
-    .eq("id", deliveryId)
-    .eq("contract_id", id)
-    .maybeSingle();
   if (!delivery) notFound();
   const d = delivery as DeliveryRow;
 
@@ -333,8 +339,8 @@ async function loadPhotos(contractId: string, deliveryId: string): Promise<Deliv
   // Firmar las miniaturas usa la hora: se hace al atender la petición, no al prerenderizar.
   await connection();
   const supabase = await createClient();
-  const { data } = await supabase.from("contract_files").select("id, name, thumb_path, created_at")
-    .eq("contract_id", contractId).eq("source", "delivery").eq("source_id", deliveryId).order("created_at");
+  const { data } = ok("fotos de la entrega", await supabase.from("contract_files").select("id, name, thumb_path, created_at")
+    .eq("contract_id", contractId).eq("source", "delivery").eq("source_id", deliveryId).order("created_at"));
   const rows = (data ?? []) as { id: string; name: string; thumb_path: string | null; created_at: string }[];
   const thumbPaths = rows.map((r) => r.thumb_path).filter((x): x is string => !!x);
   const signed = thumbPaths.length ? await supabase.storage.from(FILES_BUCKET).createSignedUrls(thumbPaths, 3600) : null;

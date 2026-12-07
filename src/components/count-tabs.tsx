@@ -12,7 +12,7 @@ export function TabCount({ n, active }: { n: number; active?: boolean }) {
   return (
     <span
       className={cn(
-        "num rounded-sm px-1.5 py-0.5 text-xs font-medium",
+        "num rounded-md px-1.5 py-0.5 text-xs font-medium",
         active ? "bg-brand text-brand-foreground" : "bg-muted text-foreground/80",
       )}
     >
@@ -21,4 +21,4 @@ export function TabCount({ n, active }: { n: number; active?: boolean }) {
   );
 }
 
-export const TABS_ROW = "flex flex-wrap items-end gap-x-6 gap-y-2 border-b px-6 pt-3";
+export const TABS_ROW = "flex flex-wrap items-end gap-x-6 gap-y-2 border-b px-4 pt-3";

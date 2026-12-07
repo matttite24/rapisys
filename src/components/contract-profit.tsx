@@ -17,7 +17,7 @@ import { paymentState, type MovementKind, type PaymentState } from "@/lib/paymen
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { getContract } from "@/lib/contract-data";
 import { formatIso, todayEcuador } from "@/lib/dates";
-import { SCHEMA_MESSAGE, isSchemaError, logDbError } from "@/lib/db-error";
+import { SCHEMA_MESSAGE, isSchemaError, logDbError, ok } from "@/lib/db-error";
 import { formatCents } from "@/lib/money";
 import { readPage } from "@/lib/pagination";
 import { summarizeProfit } from "@/lib/profit";
@@ -103,6 +103,7 @@ async function Profit({ params, searchParams }: { params: IdParams; searchParams
     : summarizeProfit(summary.lists.map(totalsOf), Number(summary.expenses_cents));
 
   // Una pestaña por entrega (en lugar de una por lista).
+  ok("entregas", deliveriesRes);
   const deliveries = ((deliveriesRes.data ?? []) as DeliverySummary[]).map((d) => ({ ...d, id: d.id, name: `Entrega ${d.number}` }));
   const delivery = deliveries.find((d) => d.id === wanted);
   const active = delivery ? delivery.id : wanted === "gastos" ? "gastos" : wanted === "consolidado" ? "consolidado" : wanted === "items" ? "items" : "facturas";
@@ -238,7 +239,7 @@ async function Profit({ params, searchParams }: { params: IdParams; searchParams
 }
 
 async function deliveryLines(supabase: Supabase, deliveryId: string, page: number) {
-  const { data } = await supabase.rpc("contract_billing_lines", { p_delivery_id: deliveryId, p_offset: (page - 1) * LINES_PAGE, p_limit: LINES_PAGE });
+  const { data } = ok("revisión: líneas de la entrega", await supabase.rpc("contract_billing_lines", { p_delivery_id: deliveryId, p_offset: (page - 1) * LINES_PAGE, p_limit: LINES_PAGE }));
   const view = (data ?? { total: 0, totals: { cost_cents: 0, final_cents: 0, included: 0, excluded: 0, uncalculated: 0 }, lines: [] }) as {
     total: number;
     totals: Record<keyof BillingServerTotals, number>;
@@ -265,7 +266,7 @@ type ItemRow = { id: string; deliveryId: string; deliveryNumber: number; date: s
 
 // Una página de la lista de items de todas las entregas: la base corta la página y calcula costo y activos solo de esas filas.
 async function itemRows(supabase: Supabase, contractId: string, page: number) {
-  const { data } = await supabase.rpc("contract_billing_items", { p_contract_id: contractId, p_offset: (page - 1) * LINES_PAGE, p_limit: LINES_PAGE });
+  const { data } = ok("revisión: items", await supabase.rpc("contract_billing_items", { p_contract_id: contractId, p_offset: (page - 1) * LINES_PAGE, p_limit: LINES_PAGE }));
   const view = (data ?? { total: 0, items: [] }) as {
     total: number;
     items: { id: string; delivery_id: string; number: number; delivered_on: string; description: string; cost_cents: number; sources: number; assets: string[] }[];
@@ -323,7 +324,7 @@ type ConsolidatedRow = {
 
 // Una fila por entrega vigente con sus totales ya revisados (valor final con los márgenes ajustados, sin líneas omitidas).
 async function consolidatedRows(supabase: Supabase, contractId: string): Promise<ConsolidatedRow[]> {
-  const { data } = await supabase.rpc("contract_billing_deliveries", { p_contract_id: contractId });
+  const { data } = ok("revisión: consolidado", await supabase.rpc("contract_billing_deliveries", { p_contract_id: contractId }));
   return ((data ?? []) as ConsolidatedRow[]).map((r) => ({
     ...r, number: Number(r.number), lines: Number(r.lines), counted: Number(r.counted), excluded: Number(r.excluded),
     uncalculated: Number(r.uncalculated), cost_cents: Number(r.cost_cents), final_cents: Number(r.final_cents),
@@ -426,12 +427,12 @@ async function listPurchases(supabase: Supabase, contractId: string) {
 }
 
 async function listExpenses(supabase: Supabase, contractId: string) {
-  const { data } = await supabase
+  const { data } = ok("revisión: gastos", await supabase
     .from("contract_expenses")
     .select("id, spent_on, concept, payee, amount_cents")
     .eq("contract_id", contractId)
     .order("spent_on", { ascending: false })
-    .limit(500);
+    .limit(500));
   return (data ?? []) as { id: string; spent_on: string; concept: string; payee: string; amount_cents: number }[];
 }
 

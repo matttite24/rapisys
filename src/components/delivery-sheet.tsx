@@ -163,7 +163,7 @@ function DeliveryBody({
   return (
     <>
       <div className="relative min-h-0 flex-1 overflow-y-auto">
-        <div className="grid gap-4 border-b bg-surface-strong px-6 py-4 md:grid-cols-[12rem_1fr_2fr] [&_input]:bg-background">
+        <div className="grid gap-4 border-b bg-surface-strong px-4 py-4 md:grid-cols-[12rem_1fr_2fr] [&_input]:bg-background">
           <FormField name="delivery_date" label="Fecha de entrega">
             {(a11y) => <DatePicker {...a11y} name="delivery_date" value={date} onChange={setDate} />}
           </FormField>

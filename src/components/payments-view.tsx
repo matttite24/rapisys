@@ -143,7 +143,7 @@ async function Payments({ params, searchParams }: Props) {
         )}
         <Pager basePath={`${base}/pagos`} page={page} total={count} size={PAGE_SIZE} params={kind ? { tipo: kind } : {}} />
       </PageSection>
-      <p className="px-6 py-3 text-xs text-muted-foreground">
+      <p className="px-4 py-3 text-xs text-muted-foreground">
         Los pagos, créditos y anticipos de facturas no cambian la utilidad: el costo ya cuenta en la compra. Solo los gastos la restan.
       </p>
     </>

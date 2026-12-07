@@ -56,7 +56,18 @@ const ROW = "grid items-center gap-x-3 px-3";
 const NUM = "num whitespace-nowrap text-right";
 
 // Cabecera de columnas: barra gris de ancho completo, fija arriba al desplazar.
-function Header({ cols, columns }: { cols: Set<SupplyColumn>; columns?: ReturnType<typeof useSupplyColumns> }) {
+function Header({ cols, columns, loading }: { cols: Set<SupplyColumn>; columns?: ReturnType<typeof useSupplyColumns>; loading?: boolean }) {
+  // Cargando: solo barras, sin títulos ni menú de columnas; llegan con los datos.
+  if (loading) {
+    return (
+      <div role="row" style={{ gridTemplateColumns: template(cols) }} className="sticky top-0 z-10 grid h-10 shrink-0 items-center gap-x-3 bg-surface-strong px-6">
+        <div role="columnheader"><span className="sr-only">Cargando</span></div>
+        {[...cols, "n", "product"].map((c) => (
+          <div role="columnheader" key={c}><Skeleton className="h-3 w-12 bg-foreground/10" /></div>
+        ))}
+      </div>
+    );
+  }
   const head = "text-xs font-medium whitespace-nowrap text-muted-foreground";
   return (
     <div
@@ -306,7 +317,7 @@ export function SupplyListSkeleton({ rows = 6, cols }: { rows?: number; cols: Se
   const tpl = { gridTemplateColumns: template(cols) };
   return (
     <Frame cols={cols} label="Cargando líneas" busy>
-      <Header cols={cols} />
+      <Header cols={cols} loading />
       <div role="rowgroup" className={BODY}>
         {Array.from({ length: rows }, (_, i) => (
           <div key={i} role="rowgroup" className="overflow-hidden rounded-xl bg-foreground/[0.035]">

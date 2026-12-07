@@ -39,7 +39,7 @@ export function FreightRow({
   if (!rates.includes(rate)) rates.unshift(rate);
   if (!open) {
     return (
-      <div className="border-t px-6 py-2">
+      <div className="border-t px-4 py-2">
         <Button type="button" variant="ghost" size="sm" disabled={readOnly} className="-ml-2 gap-2 text-muted-foreground" onClick={() => setOpen(true)}>
           <HugeiconsIcon icon={DeliveryTruck01Icon} className="size-4" />
           Agregar transporte aparte (opcional)
@@ -48,7 +48,7 @@ export function FreightRow({
     );
   }
   return (
-    <div className="border-t px-6 py-3 [&_input]:bg-background">
+    <div className="border-t px-4 py-3 [&_input]:bg-background">
       <div className="flex flex-wrap items-end gap-x-4 gap-y-3">
         <div className="flex min-w-48 flex-1 flex-col gap-0.5 self-center">
           <span className="flex items-center gap-2 text-sm font-medium">

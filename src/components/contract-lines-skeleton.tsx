@@ -2,8 +2,6 @@
 
 import { PRODUCT_COL } from "@/components/product-cell";
 import { cn } from "@/lib/utils";
-import { Search01Icon } from "@hugeicons/core-free-icons";
-import { HugeiconsIcon } from "@hugeicons/react";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Skeleton } from "@/components/ui/skeleton";
 import { TD, TH } from "@/components/contract-lines-model";
@@ -19,12 +17,11 @@ export function LinesTableSkeleton({ rows = 6 }: { rows?: number }) {
       <Table>
         <TableHeader>
           <TableRow>
-            <TableHead className={`${TH} w-px text-right`}>N.º</TableHead>
-            <TableHead className={`${TH} ${PRODUCT_COL}`}>Producto</TableHead>
-            <TableHead className={`${TH} w-28 text-right`}>Cantidad</TableHead>
-            <TableHead className={`${TH} w-32 text-right`}>Valor unit. ref.</TableHead>
-            <TableHead className={`${TH} w-32 text-right`}>Total ref.</TableHead>
-            <TableHead className={`${TH} w-px`}><span className="sr-only">Acciones</span></TableHead>
+            {["w-px", PRODUCT_COL, "w-28", "w-32", "w-32", "w-px"].map((w, i) => (
+              <TableHead key={i} className={`${TH} ${w}`}>
+                <Skeleton className={cn("h-3 w-14 bg-foreground/10", i > 0 && i < 5 && i !== 1 && "ml-auto")} />
+              </TableHead>
+            ))}
           </TableRow>
         </TableHeader>
         <TableBody>
@@ -63,7 +60,7 @@ export function ItemsSkeleton() {
         ))}
       </div>
       {/* Datos del activo: ícono, etiqueta y valor en una línea, en dos filas. */}
-      <div className="grid auto-cols-max grid-flow-col grid-rows-2 gap-x-8 gap-y-2 overflow-hidden border-b px-6 py-4">
+      <div className="grid auto-cols-max grid-flow-col grid-rows-2 gap-x-8 gap-y-2 overflow-hidden border-b px-4 py-4">
         {[0, 1, 2, 3, 4].map((i) => (
           <div key={i} className="flex items-center gap-2">
             <Skeleton className="size-4" />
@@ -73,7 +70,7 @@ export function ItemsSkeleton() {
         ))}
       </div>
       {/* Banda de agregar línea. */}
-      <div className="border-b bg-surface-strong px-6 py-4">
+      <div className="mx-4 mt-3 rounded-xl bg-surface-strong px-4 py-4">
         <div className="grid gap-4 md:grid-cols-[9rem_1fr_6.5rem_9rem_9rem_auto]">
           {[0, 1, 2, 3, 4].map((i) => (
             <div key={i} className="flex flex-col gap-2">
@@ -87,9 +84,9 @@ export function ItemsSkeleton() {
           </div>
         </div>
       </div>
-      <div className="flex h-12 items-center gap-3 border-b px-6">
-        <HugeiconsIcon icon={Search01Icon} aria-hidden className="size-5 text-muted-foreground" />
-        <span className="text-sm text-muted-foreground">Buscar por número de parte o descripción</span>
+      <div className="flex h-12 items-center gap-3 border-b px-4">
+        <Skeleton className="size-5" />
+        <Skeleton className="h-4 w-56" />
       </div>
       <LinesTableSkeleton />
     </div>

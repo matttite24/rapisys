@@ -1,4 +1,5 @@
 import { Suspense } from "react";
+import { ok } from "@/lib/db-error";
 import { connection } from "next/server";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
@@ -58,13 +59,13 @@ async function Items({ params, searchParams }: { params: IdParams; searchParams:
   const page = readPage(sp);
   const [from] = pageRange(page, LINES_PAGE_SIZE);
 
-  const { data } = await supabase.rpc("contract_items_view", {
+  const { data } = ok("listas del proceso", await supabase.rpc("contract_items_view", {
     p_contract_id: id,
     p_list_id: first(sp.lista) ?? null,
     p_q: q,
     p_offset: from,
     p_limit: LINES_PAGE_SIZE,
-  });
+  }));
   const view = data as View | null;
   if (!view) notFound();
 

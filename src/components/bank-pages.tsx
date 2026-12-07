@@ -13,7 +13,7 @@ import { buttonVariants } from "@/components/ui/button";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { SearchBar, UrlSearch } from "@/components/url-search";
 import { ACCOUNT_TYPES, embeddedName, type BankAccount } from "@/lib/banks";
-import { SCHEMA_MESSAGE, isSchemaError, logDbError } from "@/lib/db-error";
+import { SCHEMA_MESSAGE, isSchemaError, logDbError, ok } from "@/lib/db-error";
 import { formatCents } from "@/lib/money";
 import { getMyRole, getOrgId } from "@/lib/orgs";
 import { pageRange, readPage } from "@/lib/pagination";
@@ -135,7 +135,7 @@ export function BankListPage({ params, searchParams }: { params: Params; searchP
 // Responsables de contrato para elegir el asociado a la cuenta.
 async function managerOptions(orgId: string) {
   const supabase = await createClient();
-  const { data } = await supabase.from("contract_managers").select("id, name").eq("organization_id", orgId).order("name").limit(500);
+  const { data } = ok("responsables", await supabase.from("contract_managers").select("id, name").eq("organization_id", orgId).order("name").limit(500));
   return (data ?? []) as { id: string; name: string }[];
 }
 

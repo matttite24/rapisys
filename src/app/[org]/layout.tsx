@@ -6,10 +6,18 @@ import { OrgSwitcher } from "@/components/org-switcher";
 import { OrgNameLabel } from "@/components/org-name-label";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { UserMenu } from "@/components/user-menu";
-import { createClient } from "@/lib/supabase/server";
+import { getOrgId } from "@/lib/orgs";
 
-// Todo el shell depende de la organización de la URL, así que se resuelve en
-// cada request. RLS solo devuelve organizaciones donde el usuario es miembro.
+// La organización de la URL se comprueba aparte (getOrgId comparte su caché con las páginas): el shell y el contenido salen ya,
+// sin esperar a esa consulta. RLS solo devuelve organizaciones donde el usuario es miembro.
+async function OrgGuard({ params }: { params: LayoutProps<"/[org]">["params"] }) {
+  await connection();
+  const { org } = await params;
+  if (!(await getOrgId(org))) notFound();
+  return null;
+}
+
+// Todo el shell depende de la organización de la URL, así que se resuelve en cada request.
 async function OrgShell({
   params,
   children,
@@ -18,13 +26,7 @@ async function OrgShell({
   children: React.ReactNode;
 }) {
   await connection();
-  const [{ org }, supabase] = await Promise.all([params, createClient()]);
-  const { data } = await supabase
-    .from("organizations")
-    .select("id, name")
-    .eq("slug", org)
-    .maybeSingle();
-  if (!data) notFound();
+  const { org } = await params;
 
   return (
     <TooltipProvider>
@@ -39,7 +41,7 @@ async function OrgShell({
           <Suspense
             fallback={
               <div className="px-4">
-                <OrgNameLabel name={data.name} />
+                <OrgNameLabel />
               </div>
             }
           >
@@ -47,6 +49,9 @@ async function OrgShell({
           </Suspense>
         }
       >
+        <Suspense>
+          <OrgGuard params={params} />
+        </Suspense>
         {children}
       </AppShell>
     </TooltipProvider>

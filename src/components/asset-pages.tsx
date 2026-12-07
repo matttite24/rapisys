@@ -1,4 +1,5 @@
 import { Suspense } from "react";
+import { ok } from "@/lib/db-error";
 import { connection } from "next/server";
 import { notFound } from "next/navigation";
 import { AssetForm, type AssetData } from "@/components/asset-form";
@@ -34,12 +35,12 @@ async function EditForm({ params }: { params: IdParams }) {
   if (!orgId) notFound();
 
   const supabase = await createClient();
-  const { data } = await supabase
+  const { data } = ok("activo", await supabase
     .from("assets")
     .select("id, kind, name, unit_number, brand, model, year, plate, serial, engine, identifier, other")
     .eq("id", id)
     .eq("organization_id", orgId)
-    .maybeSingle();
+    .maybeSingle());
   if (!data) notFound();
 
   const role = await getMyRole(orgId);

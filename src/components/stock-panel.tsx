@@ -60,13 +60,13 @@ export function StockPanel({
         className="p-0"
       >
         {canEdit && (
-          <div className="border-b bg-surface-strong px-6 py-4">
+          <div className="border-b bg-surface-strong px-4 py-4">
             <EntryForm org={org} itemId={itemId} suppliers={suppliers} />
           </div>
         )}
 
         {lots.length === 0 ? (
-          <p className="px-6 py-4 text-sm text-muted-foreground">Todavía no hay entradas.</p>
+          <p className="px-4 py-4 text-sm text-muted-foreground">Todavía no hay entradas.</p>
         ) : (
           <div className="overflow-x-auto">
             <Table>

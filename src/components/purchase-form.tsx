@@ -428,7 +428,7 @@ export function PurchaseForm({
           </>
         }
       >
-        <div className="grid gap-x-4 gap-y-5 px-6 py-4 sm:grid-cols-2 xl:grid-cols-[minmax(0,2fr)_minmax(0,1fr)_minmax(0,1fr)] [&_input]:bg-background">
+        <div className="m-4 grid gap-x-4 gap-y-5 rounded-xl bg-muted/40 p-4 sm:grid-cols-2 xl:grid-cols-[minmax(0,2fr)_minmax(0,1fr)_minmax(0,1fr)] [&_input]:bg-background">
           <FormField name="supplier" className="min-w-0 sm:col-span-2 xl:col-span-1" label={<XmlLabel text="Proveedor" fromXml={fromXml.supplier} />}>
             {(a11y) => (
               <div className="flex items-stretch gap-2">
@@ -549,7 +549,7 @@ export function PurchaseForm({
               </div>
             )}
           </div>
-          <dl className="grid w-full min-w-72 grid-cols-[1fr_auto] gap-x-8 gap-y-1.5 border bg-card p-4 font-mono text-sm lg:w-auto">
+          <dl className="grid w-full min-w-72 grid-cols-[1fr_auto] gap-x-8 gap-y-1.5 rounded-xl bg-muted/40 p-4 font-mono text-sm lg:w-auto">
             <dt className="text-muted-foreground">Subtotal</dt>
             <dd className="num text-right">{formatCents(totals.subtotal)}</dd>
             <dt className="text-muted-foreground">IVA</dt>

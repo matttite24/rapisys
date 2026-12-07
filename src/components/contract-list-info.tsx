@@ -129,7 +129,7 @@ export function ListInfo({
         </div>
       </div>
       {!general && expanded && hidden > 0 && (
-        <div id={`datos-${list.id}`} className="border-t px-6 py-4 motion-safe:animate-in motion-safe:fade-in-0 motion-safe:slide-in-from-top-1 motion-safe:duration-200">
+        <div id={`datos-${list.id}`} className="border-t px-4 py-4 motion-safe:animate-in motion-safe:fade-in-0 motion-safe:slide-in-from-top-1 motion-safe:duration-200">
           <AssetFactsWrap facts={facts.slice(facts.length - hidden)} />
         </div>
       )}

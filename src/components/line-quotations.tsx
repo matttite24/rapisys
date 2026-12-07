@@ -226,7 +226,7 @@ export function LineQuotations({ org, contractId, lineId, canAct, onSaved, vatRa
       )}
       {error && <div role="alert" className="space-y-2 p-4"><p className="text-sm text-destructive">{error}</p><Button variant="outline" size="sm" onClick={() => { setError(""); setRetry((n) => n + 1); }}>Reintentar</Button></div>}
       {!rows && !error && <PanelLoading label="Cargando historial de cotizaciones" />}
-      {rows?.length === 0 && <div className="space-y-2 px-6 py-10 text-center"><p className="text-sm font-medium">Todavía no hay gestiones registradas</p><p className="text-sm text-muted-foreground">Registra la primera consulta para iniciar el seguimiento de este ítem.</p></div>}
+      {rows?.length === 0 && <div className="space-y-2 px-4 py-10 text-center"><p className="text-sm font-medium">Todavía no hay gestiones registradas</p><p className="text-sm text-muted-foreground">Registra la primera consulta para iniciar el seguimiento de este ítem.</p></div>}
       <ol className="divide-y">
         {rows?.map((entry) => (
           <QuotationItem key={entry.id} entry={entry} vatRate={vatRate} quantity={quantity} lineLabel={lineLabel} />

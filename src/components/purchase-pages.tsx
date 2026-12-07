@@ -1,4 +1,5 @@
 import { PageLoading } from "@/components/page-loading";
+import { ok } from "@/lib/db-error";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Badge } from "@/components/ui/badge";
 import { purchaseState } from "@/lib/purchase-state";
@@ -61,6 +62,7 @@ async function List({ params }: { params: IdParams }) {
       .limit(200),
   ]);
   if (!found) notFound();
+  ok("facturas", pRes);
   const purchases = (pRes.data ?? []) as {
     id: string;
     number: string | null;
@@ -68,6 +70,7 @@ async function List({ params }: { params: IdParams }) {
     purchased_on: string;
     status: "draft" | "complete";
   }[];
+  ok("totales de facturas", totRes);
   const totals = new Map(
     ((totRes.data ?? []) as {
       purchase_id: string;
@@ -203,7 +206,7 @@ async function NewForm({ params }: { params: IdParams }) {
     );
   }
   const supabase = await createClient();
-  const { data } = await supabase.from("suppliers").select("id, name").eq("organization_id", found.orgId).order("name");
+  const { data } = ok("proveedores", await supabase.from("suppliers").select("id, name").eq("organization_id", found.orgId).order("name"));
   return <NewPurchaseForm org={org} contractId={id} suppliers={(data ?? []) as { id: string; name: string }[]} />;
 }
 
@@ -231,12 +234,12 @@ async function Detail({ params }: { params: PurchaseParams }) {
   if (!found) notFound();
   const supabase = await createClient();
 
-  const { data: purchase } = await supabase
+  const { data: purchase } = ok("factura", await supabase
     .from("purchases")
     .select("id, number, supplier_id, purchased_on, notes, status, xml_info, list_id, freight_cents, freight_vat_rate")
     .eq("id", purchaseId)
     .eq("contract_id", id)
-    .maybeSingle();
+    .maybeSingle());
   if (!purchase) notFound();
   const p = purchase as { freight_cents: number; freight_vat_rate: number; list_id: string | null; id: string; number: string; supplier_id: string; purchased_on: string; notes: string | null; status: string; xml_info: Record<string, unknown> | null };
   if (p.status === "draft") redirect(`/${org}/contratos/${id}/compras/${purchaseId}/editar`);
@@ -251,6 +254,7 @@ async function Detail({ params }: { params: PurchaseParams }) {
     supabase.from("suppliers").select("name").eq("id", p.supplier_id).maybeSingle(),
     supabase.from("contract_files").select("id", { count: "exact", head: true }).eq("contract_id", id).eq("source", "purchase").eq("source_id", purchaseId),
   ]);
+  ok("líneas de la factura", linesRes);
   const lines = (linesRes.data ?? []) as {
     id: string;
     item_id: string | null;
@@ -651,12 +655,12 @@ async function Edit({ params }: { params: PurchaseParams }) {
   if (!found) notFound();
   const supabase = await createClient();
 
-  const { data: purchase } = await supabase
+  const { data: purchase } = ok("factura", await supabase
     .from("purchases")
     .select("id, number, supplier_id, purchased_on, notes, status, xml_info, freight_cents, freight_vat_rate")
     .eq("id", purchaseId)
     .eq("contract_id", id)
-    .maybeSingle();
+    .maybeSingle());
   if (!purchase) notFound();
   const p = purchase as { freight_cents: number; freight_vat_rate: number; xml_info: Record<string, unknown> | null; id: string; number: string | null; supplier_id: string | null; purchased_on: string; notes: string | null; status: string };
   if (p.status !== "draft") redirect(`/${org}/contratos/${id}/compras/${purchaseId}`);

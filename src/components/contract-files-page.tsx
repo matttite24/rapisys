@@ -1,4 +1,5 @@
 import { Suspense } from "react";
+import { ok } from "@/lib/db-error";
 import { connection } from "next/server";
 import { notFound } from "next/navigation";
 import { FilesBoard, type FileRow } from "@/components/files-board";
@@ -40,7 +41,7 @@ async function Files({ params, searchParams }: { params: IdParams; searchParams:
     .order("created_at", { ascending: false })
     .range(from, to);
   if (source) query = query.eq("source", source);
-  const { data } = await query;
+  const { data } = ok("archivos", await query);
   const rows = (data ?? []) as {
     id: string;
     name: string;

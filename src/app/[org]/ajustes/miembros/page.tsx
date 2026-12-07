@@ -1,4 +1,5 @@
 import { Suspense } from "react";
+import { ok } from "@/lib/db-error";
 import { connection } from "next/server";
 import { notFound } from "next/navigation";
 import {
@@ -49,6 +50,7 @@ async function Members({ params }: { params: PageProps<"/[org]/ajustes/miembros"
     profiles: { email: string; full_name: string | null } | null;
   };
   const inviteDays = Number(settingsRes.data?.invitation_days ?? 7);
+  ok("miembros", membersRes);
   const members: MemberView[] = ((membersRes.data ?? []) as unknown as MRow[]).map((r) => ({
     userId: r.user_id,
     name: r.profiles?.full_name ?? null,
