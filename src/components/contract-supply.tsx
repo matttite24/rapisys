@@ -112,7 +112,7 @@ async function Supply({ params, searchParams }: { params: IdParams; searchParams
     // Lo asignado ya trae el producto (una sola consulta); si la relación no se resuelve, se pide aparte más abajo.
     lineIds.length
       ? supabase.from("supply_sources")
-          .select("contract_item_id, item_id, quantity, kind, unit_cost_cents, items(id, name, sku, part_numbers)")
+          .select("contract_item_id, item_id, quantity, kind, unit_cost_cents, items(id, name, sku, part_numbers, is_service)")
           .in("contract_item_id", lineIds).order("created_at")
       : Promise.resolve({ data: [], error: null }),
   ]);
@@ -134,7 +134,7 @@ async function Supply({ params, searchParams }: { params: IdParams; searchParams
   }));
 
   // Lo asignado ya llegó junto con los datos adicionales de los activos.
-  type Product = { id: string; name: string; sku: string | null; part_numbers: string[] };
+  type Product = { id: string; name: string; sku: string | null; part_numbers: string[]; is_service?: boolean };
   let srcRows = srcResult.data as unknown[] | null;
   if (srcResult.error && lineIds.length) {
     const retry = await supabase.from("supply_sources")
@@ -158,7 +158,7 @@ async function Supply({ params, searchParams }: { params: IdParams; searchParams
   // Sin la relación embebida (o con productos que no llegaron), se piden los que faltan.
   const missing = [...new Set(sources.map((x) => x.item_id))].filter((id) => !itemById.has(id));
   if (missing.length) {
-    const { data: itemRows } = await supabase.from("items").select("id, name, sku, part_numbers").in("id", missing);
+    const { data: itemRows } = await supabase.from("items").select("id, name, sku, part_numbers, is_service").in("id", missing);
     for (const i of (itemRows ?? []) as Product[]) itemById.set(i.id, i);
   }
   const sourcesByLine = new Map<string, typeof sources>();
@@ -208,6 +208,7 @@ async function Supply({ params, searchParams }: { params: IdParams; searchParams
           code: item?.part_numbers?.[0] ?? item?.sku ?? "",
           quantity: Number(x.quantity),
           kind: x.kind,
+          isService: !!item?.is_service,
           costCents: x.unit_cost_cents === null ? null : Number(x.unit_cost_cents),
         };
       }),

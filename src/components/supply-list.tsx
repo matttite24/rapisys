@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { HugeiconsIcon } from "@hugeicons/react";
-import { ArrowRight01Icon, PackageIcon } from "@hugeicons/core-free-icons";
+import { ArrowRight01Icon, PackageIcon, Wrench01Icon } from "@hugeicons/core-free-icons";
 import { LineAssetPicker } from "@/components/line-asset-picker";
 import { ProductCell } from "@/components/product-cell";
 import { StateLabel } from "@/components/state-label";
@@ -160,6 +160,8 @@ export function SupplyList({
           const hasCost = l.assigned.some((a) => a.costCents !== null);
           const margin = hasCost && l.referenceCents !== null ? l.referenceCents - lineTotal : null;
           const children = l.assigned.length > 0;
+          const services = l.assigned.filter((a) => a.isService).length;
+          const products = l.assigned.length - services;
           const open = expanded.has(l.id);
           const selected = selectedId === l.id;
           const unit = unitLabel(l.unit);
@@ -222,19 +224,38 @@ export function SupplyList({
                     bold={selected}
                     extra={
                       children ? (
-                        // Chip de los productos asignados: se ve sin desplegar y, al tocarlo, despliega o pliega.
-                        <button
-                          type="button"
-                          aria-expanded={open}
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            onToggle(l.id);
-                          }}
-                          className="inline-flex h-5 items-center gap-1 rounded-full bg-state-stock/12 px-2 text-xs font-medium text-state-stock-ink transition-colors hover:bg-state-stock/20 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
-                        >
-                          <HugeiconsIcon icon={PackageIcon} className="size-3.5" />
-                          {l.assigned.length} {l.assigned.length === 1 ? "producto" : "productos"}
-                        </button>
+                        // Un chip por tipo de lo asignado (productos y servicios): se ven sin desplegar y, al tocar cualquiera,
+                        // se despliega o se pliega la línea. Una línea puede llevar los dos.
+                        <span className="inline-flex flex-wrap items-center gap-1.5">
+                          {products > 0 && (
+                            <button
+                              type="button"
+                              aria-expanded={open}
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                onToggle(l.id);
+                              }}
+                              className="inline-flex h-5 items-center gap-1 rounded-full bg-state-stock/12 px-2 text-xs font-medium text-state-stock-ink transition-colors hover:bg-state-stock/20 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+                            >
+                              <HugeiconsIcon icon={PackageIcon} className="size-3.5" />
+                              {products} {products === 1 ? "producto" : "productos"}
+                            </button>
+                          )}
+                          {services > 0 && (
+                            <button
+                              type="button"
+                              aria-expanded={open}
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                onToggle(l.id);
+                              }}
+                              className="inline-flex h-5 items-center gap-1 rounded-full bg-state-partial/15 px-2 text-xs font-medium text-state-partial-ink transition-colors hover:bg-state-partial/25 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+                            >
+                              <HugeiconsIcon icon={Wrench01Icon} className="size-3.5" />
+                              {services} {services === 1 ? "servicio" : "servicios"}
+                            </button>
+                          )}
+                        </span>
                       ) : undefined
                     }
                   />
@@ -290,7 +311,10 @@ export function SupplyList({
                     <div role="cell" />
                     <div role="cell" />
                     <div role="cell" className="min-w-0 pl-5">
-                      <span className="block truncate text-sm text-foreground/85" title={a.name}>{a.name}</span>
+                      <span className="flex min-w-0 items-center gap-1.5 text-sm text-foreground/85" title={a.name}>
+                        {a.isService && <HugeiconsIcon icon={Wrench01Icon} aria-label="Servicio" className="size-3.5 shrink-0 text-muted-foreground" />}
+                        <span className="truncate">{a.name}</span>
+                      </span>
                       <span className={cn("block truncate font-mono text-xs", a.code ? "text-muted-foreground" : "text-muted-foreground/70")}>{a.code || "Sin código"}</span>
                     </div>
                     {cols.has("asset") && <div role="cell" />}

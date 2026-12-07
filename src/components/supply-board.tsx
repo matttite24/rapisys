@@ -55,7 +55,7 @@ export type SupplyLine = {
   referenceCents: number | null;
   state: SupplyState;
   // Lo asignado a esta línea (productos de la bodega o reservados por llegar), en el orden en que se asignó.
-  assigned: { name: string; code: string; quantity: number; kind: "bodega" | "compra"; costCents: number | null }[];
+  assigned: { name: string; code: string; quantity: number; kind: "bodega" | "compra"; costCents: number | null; isService?: boolean }[];
 };
 
 // La línea tal como quedará tras las asignaciones en curso (el estado se estima; el servidor lo confirma).

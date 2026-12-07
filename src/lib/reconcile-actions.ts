@@ -27,6 +27,8 @@ export type InvoiceLine = {
   lots: { id: string; remaining: number }[];
   // Lo que todavía se puede asignar de esta línea: lo que ya llegó y lo que viene.
   free: number;
+  // Servicio de la factura (torno, reparación…): no es mercadería; el panel lo muestra aparte.
+  isService?: boolean;
 };
 
 // Líneas de una factura completa del proceso, en el orden de la factura, con lo que ya se asignó de cada una.
@@ -41,7 +43,7 @@ export async function getInvoiceLines(org: string, contractId: string, invoiceId
   const batchSize = 500;
   for (let offset = 0; ; offset += batchSize) {
     const { data, error } = await supabase.from("purchase_lines")
-      .select("id, item_id, quantity, unit_cost_cents, received_qty, xml_code, new_part_number, purchases!inner(contract_id, status)")
+      .select("id, item_id, quantity, unit_cost_cents, received_qty, xml_code, new_part_number, is_service, purchases!inner(contract_id, status)")
       .eq("organization_id", orgId).eq("purchase_id", invoiceId).eq("is_freight", false)
       .eq("purchases.contract_id", contractId).eq("purchases.status", "complete")
       .order("position").order("id").range(offset, offset + batchSize - 1);
@@ -51,7 +53,7 @@ export async function getInvoiceLines(org: string, contractId: string, invoiceId
   }
   const lines = pls as {
     id: string; item_id: string; quantity: number; unit_cost_cents: number;
-    received_qty: number; xml_code: string | null; new_part_number: string | null;
+    received_qty: number; xml_code: string | null; new_part_number: string | null; is_service: boolean;
   }[];
   if (!lines.length) return [];
 
@@ -122,6 +124,7 @@ export async function getInvoiceLines(org: string, contractId: string, invoiceId
       inStock,
       lots,
       free: available + inStock,
+      isService: l.is_service,
     };
   });
 }

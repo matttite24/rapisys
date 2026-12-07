@@ -51,9 +51,9 @@ async function List({ params, searchParams }: { params: Params; searchParams: Se
   const rows = (data ?? []) as unknown as R[];
 
   // Dónde se usó cada servicio: las líneas de lista a las que se asignó.
-  type Use = { lot_id: string; quantity: number; contract_items: One<{ description: string; contract_id: string }> };
+  type Use = { lot_id: string; quantity: number; contract_items: One<{ description: string; contract_id: string; contracts: One<{ code: string; name: string }> }> };
   const { data: usedRows } = rows.length
-    ? await supabase.from("supply_sources").select("lot_id, quantity, contract_items(description, contract_id)").in("lot_id", rows.map((r) => r.id))
+    ? await supabase.from("supply_sources").select("lot_id, quantity, contract_items(description, contract_id, contracts(code, name))").in("lot_id", rows.map((r) => r.id))
     : { data: [] };
   const uses = new Map<string, Use[]>();
   for (const u of (usedRows ?? []) as unknown as Use[]) uses.set(u.lot_id, [...(uses.get(u.lot_id) ?? []), u]);
@@ -81,7 +81,7 @@ async function List({ params, searchParams }: { params: Params; searchParams: Se
                   <TableHead className="text-right">Cantidad</TableHead>
                   <TableHead className="text-right">Disponible</TableHead>
                   <TableHead className="text-right">Costo s/IVA</TableHead>
-                  <TableHead>Usado en</TableHead>
+                  <TableHead>Usado en (proceso · línea)</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
@@ -103,12 +103,17 @@ async function List({ params, searchParams }: { params: Params; searchParams: Se
                           <ul className="flex flex-col gap-0.5">
                             {used.map((u, i) => {
                               const line = first(u.contract_items);
-                              const label = `${Number(u.quantity)} × ${line?.description ?? "línea del proceso"}`;
+                              const process = first(line?.contracts ?? null);
+                              const detail = `${Number(u.quantity)} × ${line?.description ?? "línea del proceso"}`;
+                              const title = `${process ? `${process.code} · ${process.name} — ` : ""}${detail}`;
                               return (
-                                <li key={i} className="truncate">
-                                  {line ? (
-                                    <Link href={`/${org}/contratos/${line.contract_id}/abastecimiento`} className="underline-offset-4 hover:underline" title={label}>{label}</Link>
-                                  ) : label}
+                                <li key={i} className="flex min-w-0 flex-col" title={title}>
+                                  {line && process ? (
+                                    <Link href={`/${org}/contratos/${line.contract_id}/abastecimiento`} className="truncate font-medium underline-offset-4 hover:underline">
+                                      <span className="num">{process.code}</span> · {process.name}
+                                    </Link>
+                                  ) : null}
+                                  <span className="truncate text-xs text-muted-foreground">{detail}</span>
                                 </li>
                               );
                             })}

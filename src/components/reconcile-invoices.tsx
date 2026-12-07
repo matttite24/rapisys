@@ -3,7 +3,7 @@
 import { SelectableRow } from "@/components/selectable-row";
 import { PanelLoading } from "@/components/panel-loading";
 import { useEffect, useRef, useState } from "react";
-import { AiMagicIcon, ArrowRight01Icon, Exchange01Icon, Invoice01Icon } from "@hugeicons/core-free-icons";
+import { AiMagicIcon, ArrowRight01Icon, Exchange01Icon, Invoice01Icon, Wrench01Icon } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
 import type { Reconcile } from "@/components/use-reconcile";
 import { STATE } from "@/components/supply-progress";
@@ -32,10 +32,14 @@ export function InvoiceMode({ rc, target, partNumber }: { rc: Reconcile; target:
   // Tres grupos: las que coinciden con el número de parte de la línea abierta, el resto por asignar, y las ya cubiertas
   // (plegadas). El teclado recorre las filas en el mismo orden en que se ven.
   const sameCode = (l: InvoiceLine) => !!partNumber && [l.code, l.sku, ...l.partNumbers].some((c) => c && normCode(c) === normCode(partNumber));
-  const suggested = matching.filter((l) => !covered(l) && sameCode(l));
-  const others = matching.filter((l) => !covered(l) && !sameCode(l));
+  // Los servicios de la factura van en su propio grupo, aparte de los productos.
+  const suggested = matching.filter((l) => !covered(l) && !l.isService && sameCode(l));
+  const others = matching.filter((l) => !covered(l) && !l.isService && !sameCode(l));
+  const services = matching.filter((l) => !covered(l) && l.isService);
   const coveredLines = matching.filter(covered);
-  const visible = [...suggested, ...others, ...(showCovered ? coveredLines : [])];
+  const visible = [...suggested, ...others, ...services, ...(showCovered ? coveredLines : [])];
+  const serviceCount = (rc.lines ?? []).filter((l) => l.isService).length;
+  const itemCount = (rc.lines?.length ?? 0) - serviceCount;
 
   const pickedId = rc.picked?.id;
   useEffect(() => {
@@ -109,7 +113,8 @@ export function InvoiceMode({ rc, target, partNumber }: { rc: Reconcile; target:
         <div className="flex min-w-0 flex-1 flex-col">
           <span className="truncate text-sm font-medium">{invoice?.supplier || "Sin proveedor"}</span>
           <span className="truncate font-mono text-xs text-muted-foreground">
-            {invoice?.number} · {rc.lines === null ? "…" : rc.lines.length} {rc.lines?.length === 1 ? "ítem" : "ítems"}
+            {invoice?.number} · {rc.lines === null ? "…" : itemCount} {itemCount === 1 ? "ítem" : "ítems"}
+            {serviceCount > 0 && <> · {serviceCount} {serviceCount === 1 ? "servicio" : "servicios"}</>}
           </span>
         </div>
         <Tooltip>
@@ -186,6 +191,16 @@ export function InvoiceMode({ rc, target, partNumber }: { rc: Reconcile; target:
                     </ul>
                   </>
                 )}
+                {services.length > 0 && (
+                  <>
+                    <GroupBar label="Servicios de la factura" count={services.length} />
+                    <ul className="divide-y">
+                      {services.map((l) => (
+                        <LineRow key={l.id} rc={rc} line={l} target={target} />
+                      ))}
+                    </ul>
+                  </>
+                )}
                 {coveredLines.length > 0 && (
                   <>
                     <button
@@ -206,7 +221,7 @@ export function InvoiceMode({ rc, target, partNumber }: { rc: Reconcile; target:
                     )}
                   </>
                 )}
-                {suggested.length + others.length === 0 && coveredLines.length > 0 && (
+                {suggested.length + others.length + services.length === 0 && coveredLines.length > 0 && (
                   <p className="px-4 py-4 text-sm text-muted-foreground">Toda la factura está cubierta.</p>
                 )}
               </>
@@ -302,8 +317,9 @@ export function LineRow({ rc, line: l, target }: { rc: Reconcile; line: InvoiceL
         className={cn("flex w-full flex-col gap-1 px-4 py-3.5 text-left hover:bg-accent/60", selected && "shadow-[inset_4px_0_0_var(--primary)]")}
       >
         <span className="flex items-center justify-between gap-3">
-          <span className={cn("truncate font-mono text-sm font-medium", !l.code && "font-normal text-muted-foreground")} title={l.code}>
-            {l.code || "Sin código"}
+          <span className={cn("flex min-w-0 items-center gap-1.5 font-mono text-sm font-medium", !l.code && "font-normal text-muted-foreground")} title={l.code}>
+            {l.isService && <HugeiconsIcon icon={Wrench01Icon} aria-label="Servicio" className="size-3.5 shrink-0 text-muted-foreground" />}
+            <span className="truncate">{l.isService && !l.code ? "Servicio" : l.code || "Sin código"}</span>
           </span>
           <StockBadge line={l} />
         </span>
