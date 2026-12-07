@@ -19,16 +19,19 @@ export function ItemPicker({
   className,
   onPick,
   onRequestChange,
+  service = false,
 }: {
   org: string;
   item: ItemOption | null;
+  // Busca entre los servicios registrados en lugar de entre los productos.
+  service?: boolean;
   initialQuery?: string;
   className?: string;
   onPick: (item: ItemOption) => void;
   onRequestChange?: () => void;
 }) {
   const [q, setQ] = useState(initialQuery);
-  const { results, loading, error, run, clear } = useDebouncedSearch((text: string) => searchItems(org, text));
+  const { results, loading, error, run, clear } = useDebouncedSearch((text: string) => searchItems(org, text, service));
 
   useEffect(() => {
     if (initialQuery.trim()) run(initialQuery, 0);

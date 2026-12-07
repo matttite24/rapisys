@@ -30,7 +30,7 @@ export async function loadWarehouse(org: string, selected: string, search: strin
   // Con filtro de existencias se lee la vista que trae las unidades de cada item; sin filtro, la tabla de siempre.
   const stockMode = stockFilter(stockSelected);
   let query = db.from(stockMode ? "items_with_stock" : "items").select("id, sku, name, line, category_id, part_numbers, margin_percent, is_active", { count: "exact" })
-    .eq("organization_id", orgId).order("name").order("id").range(...pageRange(page));
+    .eq("organization_id", orgId).eq("is_service", false).order("name").order("id").range(...pageRange(page));
   if (stockMode === "con") query = query.gt("on_hand", 0);
   else if (stockMode === "sin") query = query.lte("on_hand", 0);
   if (q) query = query.or(`name.ilike.%${q}%,tdr_name.ilike.%${q}%,internal_code.ilike.%${q}%,barcode.ilike.%${q}%,sku.ilike.%${q}%,part_numbers.cs.{${q}}`);

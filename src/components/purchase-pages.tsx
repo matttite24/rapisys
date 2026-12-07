@@ -265,7 +265,7 @@ async function Detail({ params }: { params: PurchaseParams }) {
   const [linesRes, supRes, filesRes] = await Promise.all([
     supabase
       .from("purchase_lines")
-      .select("id, item_id, quantity, unit_cost_cents, line_total_cents, vat_rate, received_qty, xml_code, xml_description, new_part_number, is_freight, unit_freight_cents")
+      .select("id, item_id, quantity, unit_cost_cents, line_total_cents, vat_rate, received_qty, xml_code, xml_description, new_part_number, is_freight, is_service, unit_freight_cents")
       .eq("purchase_id", purchaseId)
       .order("position")
       .order("id"),
@@ -285,6 +285,7 @@ async function Detail({ params }: { params: PurchaseParams }) {
     xml_description: string | null;
     new_part_number: string | null;
     is_freight: boolean;
+    is_service: boolean;
     unit_freight_cents: number;
   }[];
 
@@ -557,11 +558,14 @@ async function Detail({ params }: { params: PurchaseParams }) {
                           <Badge variant="secondary" className="ml-2">Transporte</Badge>
                         </>
                       ) : (
-                        (item?.name ?? "Producto eliminado")
+                        <>
+                          {item?.name ?? "Producto eliminado"}
+                          {l.is_service && <Badge variant="secondary" className="ml-2">Servicio</Badge>}
+                        </>
                       )}
                     </span>
                     {/* Dónde quedó: asignado a líneas del proceso y libre (por llegar sin reservar o ya en la bodega). */}
-                    {!l.is_freight && (
+                    {!l.is_freight && !l.is_service && (
                       <span className="block text-xs text-muted-foreground">
                         Asignadas <span className="num">{assigned}</span> · Libres <span className="num">{free}</span>
                       </span>
@@ -715,7 +719,7 @@ async function Edit({ params }: { params: PurchaseParams }) {
   const [linesRes, supRes] = await Promise.all([
     supabase
       .from("purchase_lines")
-      .select("item_id, quantity, unit_cost_cents, line_total_cents, vat_rate, xml_code, xml_description, create_item, new_part_number, new_name, verified, is_freight")
+      .select("item_id, quantity, unit_cost_cents, line_total_cents, vat_rate, xml_code, xml_description, create_item, new_part_number, new_name, verified, is_freight, is_service")
       .eq("purchase_id", purchaseId)
       .order("position"),
     supabase.from("suppliers").select("id, name").eq("organization_id", found.orgId).order("name"),
@@ -733,6 +737,7 @@ async function Edit({ params }: { params: PurchaseParams }) {
     new_name: string | null;
     verified: boolean;
     is_freight: boolean;
+    is_service: boolean;
   }[];
   const itemIds = [...new Set(lines.flatMap((l) => (l.item_id ? [l.item_id] : [])))];
   const { data: itemRows } = await fetchIn<Record<string, unknown>>("productos de la factura", itemIds, (g) => supabase.from("items").select("id, name, sku, part_numbers").in("id", g));
@@ -775,6 +780,7 @@ async function Edit({ params }: { params: PurchaseParams }) {
       create: l.create_item,
       verified: l.verified,
       freight: l.is_freight,
+      service: l.is_service,
     })),
   };
   return <PurchaseForm org={org} contractId={id} suppliers={(supRes.data ?? []) as { id: string; name: string }[]} draft={draft} />;

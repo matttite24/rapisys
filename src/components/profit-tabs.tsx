@@ -2,12 +2,12 @@
 
 import { useTransition } from "react";
 import { usePathname, useRouter } from "next/navigation";
-import { DeliveryTruck01Icon, Invoice01Icon, Layers01Icon, Wallet01Icon } from "@hugeicons/core-free-icons";
+import { DeliveryTruck01Icon, Invoice01Icon, Layers01Icon, Wallet01Icon, Wrench01Icon } from "@hugeicons/core-free-icons";
 import { FolderTabs } from "@/components/folder-tabs";
 import { PageFigures, type PageFigure } from "@/components/page-shortcuts";
 import { cn } from "@/lib/utils";
 
-const ICONS = { facturas: Invoice01Icon, gastos: Wallet01Icon, consolidado: DeliveryTruck01Icon, items: Layers01Icon } as const;
+const ICONS = { facturas: Invoice01Icon, gastos: Wallet01Icon, consolidado: DeliveryTruck01Icon, items: Layers01Icon, servicios: Wrench01Icon } as const;
 
 export type ProfitTab = { key: string; label: string; count: number };
 

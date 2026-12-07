@@ -10,6 +10,7 @@ import { HeaderAction } from "@/components/header-action";
 import { PageSection, SectionBar, STATS } from "@/components/page-section";
 import { assetsForLines } from "@/lib/line-assets";
 import { Pager } from "@/components/pager";
+import { ServicesPanel, serviceRows } from "@/components/contract-services";
 import { ProfitTabs, type ProfitTab } from "@/components/profit-tabs";
 import type { PageFigure } from "@/components/page-shortcuts";
 import { Badge } from "@/components/ui/badge";
@@ -75,12 +76,14 @@ async function Profit({ params, searchParams }: { params: IdParams; searchParams
   // El resumen del proceso (y los totales de cobro) solo se muestran en Facturas y Gastos: en Consolidado, Lista de
   // entregas y cada entrega no se piden, así esas pestañas no cargan cálculos de todo el proceso en cada cambio.
   const wanted = first(sp.pestana);
-  const wantsSummary = !wanted || wanted === "facturas" || wanted === "gastos" || !/^[0-9a-f-]{36}$/i.test(wanted) && wanted !== "consolidado" && wanted !== "items";
-  const [contract, summaryRes, navRes, deliveriesRes] = await Promise.all([
+  const wantsSummary = !wanted || wanted === "facturas" || wanted === "gastos" || !/^[0-9a-f-]{36}$/i.test(wanted) && wanted !== "consolidado" && wanted !== "items" && wanted !== "servicios";
+  const [contract, summaryRes, navRes, deliveriesRes, servicesRes] = await Promise.all([
     getContract(org, id),
     wantsSummary ? supabase.rpc("contract_profit_summary", { p_contract_id: id }) : null,
     supabase.rpc("contract_nav_counts", { p_contract_id: id }),
     supabase.rpc("contract_profit_deliveries", { p_contract_id: id }),
+    // Cuántos servicios tiene el proceso (para la pestaña); la lista solo se pide al abrirla.
+    supabase.from("purchase_lines").select("id, purchases!inner(contract_id)", { count: "exact", head: true }).eq("purchases.contract_id", id).eq("is_service", true),
   ]);
   if (!contract) notFound();
   const credit = contract.c.kind === "credit";
@@ -106,7 +109,7 @@ async function Profit({ params, searchParams }: { params: IdParams; searchParams
   ok("entregas", deliveriesRes);
   const deliveries = ((deliveriesRes.data ?? []) as DeliverySummary[]).map((d) => ({ ...d, id: d.id, name: `Entrega ${d.number}` }));
   const delivery = deliveries.find((d) => d.id === wanted);
-  const active = delivery ? delivery.id : wanted === "gastos" ? "gastos" : wanted === "consolidado" ? "consolidado" : wanted === "items" ? "items" : "facturas";
+  const active = delivery ? delivery.id : wanted === "gastos" ? "gastos" : wanted === "consolidado" ? "consolidado" : wanted === "items" ? "items" : wanted === "servicios" ? "servicios" : "facturas";
   // Una entrega que ya no existe: vuelve a la primera pestaña (que sí lleva el resumen del proceso).
   if (!wantsSummary && (active === "facturas" || active === "gastos")) redirect(`${base}/revision`);
   const page = readPage(sp);
@@ -118,6 +121,8 @@ async function Profit({ params, searchParams }: { params: IdParams; searchParams
     { key: "consolidado", label: "Lista de entregas", count: deliveries.length },
     // Todas las líneas de todas las entregas en una sola lista, item por item.
     { key: "items", label: "Consolidado", count: deliveries.reduce((a, d) => a + Number(d.lines), 0) },
+    // Servicios cargados con las facturas (torno, reparaciones, tapizado…).
+    { key: "servicios", label: "Servicios", count: servicesRes.error ? 0 : (servicesRes.count ?? 0) },
   ];
 
   const figures: { label: string; value: string; note?: string; strong?: boolean; negative?: boolean }[] = [
@@ -188,6 +193,16 @@ async function Profit({ params, searchParams }: { params: IdParams; searchParams
       { label: "Entregas", value: String(deliveries.length) },
     ];
     note = undefined;
+  } else if (active === "servicios") {
+    const services = await serviceRows(supabase, id);
+    panel = <ServicesPanel rows={services} org={org} />;
+    heading = <SectionBar bare label="Servicios del proceso" meta="Cargados con las facturas; no entran al inventario" />;
+    barFigures = [
+      { label: services.length === 1 ? "Servicio" : "Servicios", value: String(services.length) },
+      { label: "Total c/IVA", value: formatCents(services.reduce((a, s) => a + s.totalCents, 0)) },
+      { label: "Sin asignar", value: String(services.filter((s) => s.available > 0).length), ...(services.some((s) => s.available > 0) ? { tone: "warn" as const } : {}) },
+    ];
+    note = undefined;
   } else if (active === "gastos") {
     const expenses = await listExpenses(supabase, id);
     panel = <ExpensesPanel rows={expenses} base={base} />;
@@ -218,7 +233,7 @@ async function Profit({ params, searchParams }: { params: IdParams; searchParams
       heading={heading}
       // Con una entrega abierta se oculta el resumen del proceso: solo quedan las cifras de esa entrega, para no confundirlas.
       top={
-        delivery || active === "consolidado" ? undefined : (
+        delivery || active === "consolidado" || active === "servicios" ? undefined : (
         <PageSection className="p-0">
           <dl className={cn(STATS, "sm:grid-cols-2 lg:grid-cols-5")}>
             {figures.map((f) => (

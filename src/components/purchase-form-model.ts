@@ -23,6 +23,8 @@ export type Row = {
   gen?: { styles: number; codes: string[] };
   // Línea de transporte / logística: no es un producto, no se asigna ni se recibe; su valor se reparte entre los demás.
   freight: boolean;
+  // Servicio (torno, reparación, tapizado…): no carga el inventario; queda disponible en Bodega · Servicios.
+  service: boolean;
 };
 
 // Borrador guardado que se retoma: la factura y sus líneas tal como se guardaron.
@@ -48,6 +50,7 @@ export type DraftData = {
     create: boolean;
     verified: boolean;
     freight: boolean;
+    service: boolean;
   }[];
 };
 
@@ -67,7 +70,7 @@ export const ROW_GRID = "grid items-center gap-2 max-sm:grid-cols-2 sm:max-lg:gr
 // Clave única por fila (no un contador del módulo: con la recarga en caliente el contador vuelve a 0 y repite claves).
 // IVA que se puede elegir en cada línea de la factura.
 export const IVA_OPTIONS = ["15", "5", "0"];
-export const blank = (): Row => ({ key: crypto.randomUUID(), item: null, quantity: "1", cost: "", vat: "15", code: "", name: "", create: false, verified: false, freight: false });
+export const blank = (): Row => ({ key: crypto.randomUUID(), item: null, quantity: "1", cost: "", vat: "15", code: "", name: "", create: false, verified: false, freight: false, service: false });
 
 // Descripciones que en una factura suelen ser el transporte (se proponen como tal al leer el XML; la persona confirma).
 export const looksLikeFreight = (text: string): boolean =>

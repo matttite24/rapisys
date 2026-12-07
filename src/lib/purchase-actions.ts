@@ -55,14 +55,19 @@ export type ItemOption = {
   prices: { supplierId: string; costCents: number; vat: number }[];
 };
 
-// Productos de la bodega para elegir en una línea de factura.
-export async function searchItems(org: string, q: string): Promise<ItemOption[]> {
+// Productos de la bodega para elegir en una línea de factura (o, con `service`, los servicios ya registrados).
+export async function searchItems(org: string, q: string, service = false): Promise<ItemOption[]> {
   await requireUser();
   const orgId = await getOrgId(org);
   if (!orgId) return [];
   const term = cleanSearch(q);
   const supabase = await createClient();
-  const rows = await findItems(supabase, orgId, term);
+  const found = await findItems(supabase, orgId, term, 50);
+  if (!found.length) return [];
+  // La búsqueda trae productos y servicios juntos: se queda con los del tipo de la línea.
+  const { data: kinds } = await supabase.from("items").select("id, is_service").in("id", found.map((r) => r.id));
+  const serviceIds = new Set(((kinds ?? []) as { id: string; is_service: boolean }[]).filter((k) => k.is_service).map((k) => k.id));
+  const rows = found.filter((r) => serviceIds.has(r.id) === service).slice(0, 15);
   if (!rows.length) return [];
 
   const { data: prices } = await supabase
@@ -133,7 +138,7 @@ export async function matchXmlLines(
   type Row = { id: string; sku: string | null; name: string; part_numbers: string[] };
   const found = new Map<string, Row>();
   if (keys.length) {
-    const base = () => supabase.from("items").select("id, sku, name, part_numbers").eq("organization_id", orgId).eq("is_active", true);
+    const base = () => supabase.from("items").select("id, sku, name, part_numbers").eq("organization_id", orgId).eq("is_active", true).eq("is_service", false);
     const [a, b] = await Promise.all([base().in("sku", variants), base().overlaps("part_numbers", variants)]);
     for (const r of [...((a.data ?? []) as Row[]), ...((b.data ?? []) as Row[])]) found.set(r.id, r);
   }
@@ -289,6 +294,8 @@ export type PurchaseInput = {
     verified?: boolean;
     // Línea de transporte / logística: no es un producto; su valor se reparte entre los demás.
     isFreight?: boolean;
+    // Servicio (torno, reparación, tapizado…): no carga el inventario; queda en Bodega · Servicios.
+    isService?: boolean;
   }[];
 };
 export type PurchaseResult = { error?: string; id?: string } | undefined;
@@ -335,6 +342,7 @@ export async function savePurchaseDraft(
       new_name: l.newName?.trim().slice(0, 300) || null,
       verified: !!l.verified && !!l.itemId,
       is_freight: !!l.isFreight,
+      is_service: !!l.isService && !l.isFreight,
     });
   }
 

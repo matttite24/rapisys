@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { ArrowLeft01Icon, Cancel01Icon, DeliveryTruck01Icon, MagicWand01Icon, Search01Icon } from "@hugeicons/core-free-icons";
+import { ArrowLeft01Icon, Cancel01Icon, DeliveryTruck01Icon, MagicWand01Icon, Search01Icon, Wrench01Icon } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
 import { NativeSelect } from "@/components/ui/native-select";
 import { MoneyInput } from "@/components/money-input";
@@ -49,6 +49,7 @@ export function PurchaseRow({
       className={cn(
         "relative px-4 py-3 lg:py-1.5",
         row.freight && "bg-accent/40",
+        row.service && "bg-brand/5",
         error && "bg-destructive/5 shadow-[inset_3px_0_0_var(--destructive)]",
       )}
     >
@@ -102,6 +103,7 @@ export function PurchaseRow({
             org={org}
             item={row.item}
             initialQuery={row.name}
+            service={row.service}
             className="min-w-0 flex-1"
             onPick={(item) => {
               setSearching(false);
@@ -116,7 +118,7 @@ export function PurchaseRow({
             className="h-8 min-w-0 flex-1 max-sm:col-span-2 sm:max-lg:col-span-5 lg:h-8"
             autoComplete="off"
             maxLength={300}
-            placeholder={row.freight ? "Descripción del transporte" : "Nombre del producto"}
+            placeholder={row.freight ? "Descripción del transporte" : row.service ? "Nombre del servicio" : "Nombre del producto"}
             value={row.name}
             onChange={(e) => onPatch({ name: e.target.value })}
           />
@@ -134,6 +136,24 @@ export function PurchaseRow({
             <HugeiconsIcon icon={searching ? ArrowLeft01Icon : Search01Icon} className="size-4" />
           </Button>
         )}
+        {!row.freight && (
+          <Button
+            type="button"
+            variant={row.service ? "secondary" : "ghost"}
+            size="icon"
+            className={`size-8 shrink-0 ${row.service ? "" : "text-muted-foreground"}`}
+            aria-pressed={row.service}
+            aria-label={row.service ? "Esta línea es un servicio: volver a producto" : "Marcar la línea como servicio"}
+            title={row.service ? "Es un servicio: no entra al inventario, queda en Bodega · Servicios. Clic para volver a producto." : "Marcar como servicio (torno, reparación, tapizado…)"}
+            onClick={() => {
+              setSearching(false);
+              // Cambiar de tipo suelta el producto emparejado: un servicio y un producto no se mezclan.
+              onPatch({ service: !row.service, item: null, create: false, verified: false, name: row.item?.name ?? row.name });
+            }}
+          >
+            <HugeiconsIcon icon={Wrench01Icon} className="size-4" />
+          </Button>
+        )}
         <Button
           type="button"
           variant={row.freight ? "secondary" : "ghost"}
@@ -144,7 +164,7 @@ export function PurchaseRow({
           title={row.freight ? "Es transporte: su valor se reparte en el costo de los productos. Clic para volver a producto." : "Marcar como transporte / logística"}
           onClick={() => {
             setSearching(false);
-            onPatch(row.freight ? { freight: false } : { freight: true, item: null, create: false, verified: false });
+            onPatch(row.freight ? { freight: false } : { freight: true, service: false, item: null, create: false, verified: false });
           }}
         >
           <HugeiconsIcon icon={DeliveryTruck01Icon} className="size-4" />

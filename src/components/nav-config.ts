@@ -26,6 +26,7 @@ import {
   UserGroupIcon,
   Wallet01Icon,
   WarehouseIcon,
+  Wrench01Icon,
 } from "@hugeicons/core-free-icons";
 
 export type NavItem = { title: string; href: string; icon?: IconSvgElement; badge?: number };
@@ -72,6 +73,7 @@ export const modules: NavModule[] = [
         items: [
           { title: "Items", href: "/bodega", icon: Package01Icon },
           { title: "Activos", href: "/bodega?vista=activos", icon: Car01Icon },
+          { title: "Servicios", href: "/bodega/servicios", icon: Wrench01Icon },
         ],
       },
     ],

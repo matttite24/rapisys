@@ -4,7 +4,7 @@ import { startTransition, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { toast } from "sonner";
 import { usePathname, useRouter } from "next/navigation";
-import { Add01Icon, File01Icon, Loading03Icon, MagicWand01Icon, Tick02Icon, FloppyDiskIcon } from "@hugeicons/core-free-icons";
+import { Add01Icon, File01Icon, Loading03Icon, MagicWand01Icon, Tick02Icon, FloppyDiskIcon, Wrench01Icon } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
 import { DatePicker, toIsoDate } from "@/components/date-picker";
 import { HeaderAction, HeaderSlot, HeaderTitle } from "@/components/header-action";
@@ -115,6 +115,7 @@ export function PurchaseForm({
         return {
         key: crypto.randomUUID(),
         freight,
+        service: false,
         item: freight ? null : matches[i].item,
         quantity: String(l.quantity),
         cost: centsToInput(l.unitCents),
@@ -210,6 +211,11 @@ export function PurchaseForm({
   const pendingVerify = rows.filter((r) => !r.freight && r.item && !r.verified).length;
   const createAll = () => setRows((rs) => rs.map((r) => (!r.freight && !r.item && !r.create && r.name.trim() ? { ...r, create: true } : r)));
   const verifyAll = () => setRows((rs) => rs.map((r) => (!r.freight && r.item && !r.verified ? { ...r, verified: true } : r)));
+  // Factura entera de servicios: marca (o desmarca) todas las líneas que no son transporte. Un servicio no usa el producto emparejado.
+  const goods = rows.filter((r) => !r.freight && (r.item || r.name.trim() || r.xml || r.cost));
+  const allService = goods.length > 0 && goods.every((r) => r.service);
+  const setAllService = (on: boolean) =>
+    setRows((rs) => rs.map((r) => (r.freight || r.service === on ? r : { ...r, service: on, item: null, create: false, verified: false, name: r.item?.name ?? r.name })));
 
   // Al elegir el producto, se propone el costo que ese proveedor tiene registrado.
   function pickItem(key: string, item: ItemOption) {
@@ -347,6 +353,7 @@ export function PurchaseForm({
         newName: r.name,
         verified: r.verified,
         isFreight: r.freight,
+        isService: r.service && !r.freight,
       });
     }
     const extra = freightCost.trim() ? parseCents(freightCost) : { ok: true as const, cents: 0 };
@@ -537,7 +544,7 @@ export function PurchaseForm({
       </PageSection>
 
       <PageSection className="p-0">
-        {(pendingCreate > 0 || pendingVerify > 0) && (
+        {(pendingCreate > 0 || pendingVerify > 0 || goods.length > 0) && (
           <div className="flex flex-wrap items-center gap-x-3 gap-y-2 border-b px-4 py-2 text-sm text-muted-foreground">
             <span className="mr-auto">
               {[
@@ -545,6 +552,20 @@ export function PurchaseForm({
                 pendingVerify > 0 && `${pendingVerify} por verificar`,
               ].filter(Boolean).join(" · ")}
             </span>
+            {goods.length > 0 && (
+              <Button
+                type="button"
+                variant={allService ? "secondary" : "outline"}
+                size="sm"
+                disabled={saving}
+                aria-pressed={allService}
+                onClick={() => setAllService(!allService)}
+                title="Los servicios (torno, reparaciones, tapizado…) no entran al inventario: quedan en Bodega · Servicios"
+              >
+                <HugeiconsIcon icon={Wrench01Icon} className="size-4" />
+                {allService ? "Todo es servicio" : "Marcar todo como servicios"}
+              </Button>
+            )}
             {pendingCreate > 0 && (
               <Button type="button" variant="outline" size="sm" disabled={saving} onClick={createAll}>
                 Crear todas las nuevas
