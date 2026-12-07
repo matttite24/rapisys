@@ -70,18 +70,29 @@ export function PurchaseRow({
               value={row.code}
               onChange={(e) => onPatch({ code: e.target.value })}
             />
-            {!row.freight && (
+            {!row.freight && (row.code.trim() ? (
+              // Con un código escrito o generado: la «x» lo borra para volver a generarlo.
+              <button
+                type="button"
+                aria-label={`Borrar el código de la línea ${n}`}
+                title="Borrar el código (y volver a generarlo)"
+                onClick={() => onPatch({ code: "" })}
+                className="absolute top-1/2 right-1 grid size-6 -translate-y-1/2 place-items-center rounded text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
+              >
+                <HugeiconsIcon icon={Cancel01Icon} className="size-3.5" />
+              </button>
+            ) : (
               <button
                 type="button"
                 disabled={generating || !(row.name.trim() || row.xml?.description)}
                 aria-label={`Generar código de la línea ${n} con su descripción`}
-                title="Generar un código con el texto de esta línea"
+                title="Generar un código con el texto de esta línea (nombre, medidas…)"
                 onClick={async () => { setGenerating(true); try { await onGenerateCode(); } finally { setGenerating(false); } }}
                 className="absolute top-1/2 right-1 grid size-6 -translate-y-1/2 place-items-center rounded text-muted-foreground transition-colors hover:bg-accent hover:text-foreground disabled:opacity-40"
               >
                 <HugeiconsIcon icon={MagicWand01Icon} className={cn("size-3.5", generating && "animate-pulse")} />
               </button>
-            )}
+            ))}
           </div>
         )}
         <div className="min-w-0 max-sm:col-span-2 sm:max-lg:col-span-5">

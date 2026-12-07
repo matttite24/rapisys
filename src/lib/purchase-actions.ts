@@ -207,6 +207,30 @@ export async function suggestForLines(org: string, lines: { key: string; descrip
   }));
 }
 
+// Códigos para varias líneas a la vez (el botón del encabezado): como `generateLineCode`, pero cada código generado cuenta como usado
+// para los siguientes, así dos líneas parecidas no reciben el mismo. Devuelve línea → código.
+export async function generateLineCodes(
+  org: string,
+  lines: { key: string; text: string }[],
+  taken: string[] = [],
+): Promise<{ key: string; code: string }[]> {
+  await requireUser();
+  const orgId = await getOrgId(org);
+  if (!orgId || lines.length === 0 || lines.length > 500) return [];
+  const supabase = await createClient();
+  const catalog = await fetchAll<{ sku: string | null; part_numbers: string[] }>("código sugerido: productos", (from, to) =>
+    supabase.from("items").select("sku, part_numbers").eq("organization_id", orgId).order("id").range(from, to));
+  const used = new Set<string>([...taken, ...catalog.flatMap((i) => [i.sku ?? "", ...(i.part_numbers ?? [])])].filter(Boolean).map((c) => c.trim().toUpperCase()));
+  const out: { key: string; code: string }[] = [];
+  for (const l of lines) {
+    if (!l.text.trim()) continue;
+    const { code } = codeForText(l.text.slice(0, 1000), used);
+    used.add(code.toUpperCase());
+    out.push({ key: l.key, code });
+  }
+  return out;
+}
+
 // Código para UNA línea, a pedido: usa todo su texto (nombre y descripción del XML). Si ahí hay un número de parte lo toma; si no,
 // genera uno nuevo que no choque con los SKU ni números de parte de la bodega ni con los códigos que ya están en la factura (`taken`).
 export async function generateLineCode(org: string, text: string, taken: string[] = []): Promise<{ code: string; from: "text" | "generated" } | undefined> {

@@ -4,7 +4,7 @@ import { startTransition, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { toast } from "sonner";
 import { usePathname, useRouter } from "next/navigation";
-import { Add01Icon, File01Icon, Tick02Icon, FloppyDiskIcon } from "@hugeicons/core-free-icons";
+import { Add01Icon, File01Icon, Loading03Icon, MagicWand01Icon, Tick02Icon, FloppyDiskIcon } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
 import { DatePicker, toIsoDate } from "@/components/date-picker";
 import { HeaderAction, HeaderSlot, HeaderTitle } from "@/components/header-action";
@@ -14,7 +14,7 @@ import { Button, buttonVariants } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { Input } from "@/components/ui/input";
 import { centsToInput, formatCents, parseCents, vatOf } from "@/lib/money";
-import { completePurchase, savePurchaseDraft, generateLineCode, suggestForLines, type ItemOption, type PurchaseInput, type XmlInfo } from "@/lib/purchase-actions";
+import { completePurchase, savePurchaseDraft, generateLineCode, generateLineCodes, suggestForLines, type ItemOption, type PurchaseInput, type XmlInfo } from "@/lib/purchase-actions";
 import { DeletePurchase } from "@/components/purchase-actions-ui";
 import { PageShortcuts, useModKey } from "@/components/page-shortcuts";
 import { FormError } from "@/components/form-page";
@@ -148,6 +148,26 @@ export function PurchaseForm({
         }));
       })
       .catch(() => {}); // las sugerencias son una ayuda: si fallan, la factura se llena igual
+  }
+
+  // Genera el código de todas las líneas que no lo tienen (sin producto y con texto), de una vez.
+  const [generatingAll, setGeneratingAll] = useState(false);
+  const textOf = (r: Row) => [r.name, r.xml?.description].filter((t, i, all) => t && all.indexOf(t) === i).join(" ");
+  const needCode = rows.filter((r) => !r.freight && !r.item && !r.code.trim() && textOf(r).trim());
+  async function generateAllCodes() {
+    if (generatingAll || needCode.length === 0) return;
+    setGeneratingAll(true);
+    try {
+      const res = await generateLineCodes(org, needCode.map((r) => ({ key: r.key, text: textOf(r) })), rows.map((r) => r.code.trim()).filter(Boolean));
+      const byKey = new Map(res.map((x) => [x.key, x.code]));
+      // Solo se llenan las líneas que siguen sin código (la persona pudo escribir uno mientras tanto).
+      setRows((rs) => rs.map((r) => (byKey.has(r.key) && !r.code.trim() && !r.item ? { ...r, code: byKey.get(r.key)! } : r)));
+      toast.success(`${res.length} ${res.length === 1 ? "código generado" : "códigos generados"}.`);
+    } catch {
+      toast.error("No se pudieron generar los códigos. Inténtalo de nuevo.");
+    } finally {
+      setGeneratingAll(false);
+    }
   }
 
   // Genera el código de UNA línea con todo su texto (nombre y descripción del XML), a pedido de la persona.
@@ -526,7 +546,19 @@ export function PurchaseForm({
         )}
         <div className={`${ROW_GRID} border-b bg-surface-strong px-4 py-2 caps font-medium text-muted-foreground max-lg:hidden`}>
           <span>N.º</span>
-          <span>Código</span>
+          <span className="flex items-center gap-1">
+            Código
+            <button
+              type="button"
+              disabled={generatingAll || needCode.length === 0}
+              onClick={() => void generateAllCodes()}
+              aria-label={`Generar el código de las ${needCode.length} líneas sin código`}
+              title={needCode.length === 0 ? "No hay líneas sin código" : `Generar el código de ${needCode.length} ${needCode.length === 1 ? "línea sin código" : "líneas sin código"}`}
+              className="grid size-6 place-items-center rounded normal-case text-muted-foreground transition-colors hover:bg-accent hover:text-foreground disabled:opacity-40"
+            >
+              <HugeiconsIcon icon={generatingAll ? Loading03Icon : MagicWand01Icon} className={cn("size-3.5", generatingAll && "animate-spin")} />
+            </button>
+          </span>
           <span>Descripción / producto</span>
           <span className="text-right">Cantidad</span>
           <span className="text-right">P. unitario</span>
