@@ -120,7 +120,8 @@ export function VoidReceipt({ org, contractId, purchaseId, invoice }: { org: str
             </AlertDialogDescription>
           </AlertDialogHeader>
           {error && <FieldError>{error}</FieldError>}
-          <AlertDialogFooter>
+          {/* Tres botones no caben en una fila del modal: van apilados, el más fuerte arriba y Cancelar al final. */}
+          <AlertDialogFooter className="sm:flex-col-reverse sm:justify-stretch [&>*]:w-full">
             <AlertDialogCancel disabled={busy}>Cancelar</AlertDialogCancel>
             <Button variant="outline" disabled={busy} onClick={() => run(false)}>
               Solo anular recepción
