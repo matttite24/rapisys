@@ -11,7 +11,9 @@ import {
   DeliveryTruck01Icon,
   File01Icon,
   Analytics01Icon,
+  FileMinusIcon,
   Folder01Icon,
+  Store01Icon,
   Clock01Icon,
   LeftToRightListBulletIcon,
   Package01Icon,
@@ -70,7 +72,20 @@ export const modules: NavModule[] = [
         items: [
           { title: "Items", href: "/bodega", icon: Package01Icon },
           { title: "Activos", href: "/bodega?vista=activos", icon: Car01Icon },
-          { title: "Proveedores", href: "/bodega?vista=proveedores", icon: BriefcaseBusinessIcon },
+        ],
+      },
+    ],
+  },
+  {
+    title: "Proveedores",
+    href: "/proveedores",
+    icon: Store01Icon,
+    groups: [
+      {
+        items: [
+          { title: "Lista de proveedores", href: "/proveedores", icon: BriefcaseBusinessIcon },
+          { title: "Notas de crédito", href: "/proveedores/notas-de-credito", icon: FileMinusIcon },
+          { title: "Gestión de deuda", href: "/proveedores/deuda", icon: Wallet01Icon },
         ],
       },
     ],

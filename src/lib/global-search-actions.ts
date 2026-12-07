@@ -55,7 +55,7 @@ export async function globalSearch(org: string, q: string, kind?: SearchKind): P
       kind: "supplier",
       run: () => supabase.from("suppliers").select("id, name, ruc").eq("organization_id", orgId).or(`name.ilike.${like},ruc.ilike.${like}`).order("name").limit(n),
       map: (rows: { id: string; name: string; ruc: string | null }[]) =>
-        rows.map((r) => ({ kind: "supplier" as const, id: r.id, title: r.name, subtitle: r.ruc ?? "", href: `${base}/bodega/proveedores/${r.id}` })),
+        rows.map((r) => ({ kind: "supplier" as const, id: r.id, title: r.name, subtitle: r.ruc ?? "", href: `${base}/proveedores/${r.id}` })),
     },
     {
       kind: "client",

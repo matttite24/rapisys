@@ -12,11 +12,10 @@ import { PageLoading } from "@/components/page-loading";
 import { SearchBar } from "@/components/url-search";
 import { SearchInput } from "@/components/search-input";
 import { AssetImport } from "@/components/asset-import";
-import { SupplierImport } from "@/components/supplier-import";
 import { ItemImport } from "@/components/item-import";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { useWarehouseView } from "@/components/use-warehouse-view";
-import { WarehouseAssetsTable, WarehouseItemsTable, WarehouseSuppliersTable } from "@/components/warehouse-tables";
+import { WarehouseAssetsTable, WarehouseItemsTable } from "@/components/warehouse-tables";
 import { STOCK_FILTERS, type WarehouseKind, type WarehouseView } from "@/lib/warehouse";
 import { cn } from "@/lib/utils";
 
@@ -24,7 +23,6 @@ import { cn } from "@/lib/utils";
 const COPY = {
   items: { search: "Buscar items", placeholder: "Buscar por nombre, SKU o número de parte", noun: "item", plural: "items", title: "Items de bodega", newLabel: "Nuevo item", newPath: "nuevo", image: "Dolly", empty: "Todavía no hay items en la bodega.", figure: ["Item", "Items"] },
   activos: { search: "Buscar activos", placeholder: "Buscar por nombre, marca, modelo, serie, placa o identificación", noun: "activo", plural: "activos", title: "Activos", newLabel: "Nuevo activo", newPath: "activos/nuevo", image: "Forklift", empty: "Todavía no hay activos. Registra los vehículos y la maquinaria a los que sirven tus items.", figure: ["Activo", "Activos"] },
-  proveedores: { search: "Buscar proveedores", placeholder: "Buscar por nombre, RUC, cédula o dirección", noun: "proveedor", plural: "proveedores", title: "Proveedores", newLabel: "Nuevo proveedor", newPath: "proveedores/nuevo", image: "File Cabinet ", empty: "Todavía no hay proveedores.", figure: ["Proveedor", "Proveedores"] },
 } as const;
 
 function WarehouseSearch({ kind, q, onSearch }: { kind: WarehouseKind; q: string; onSearch: (text: string) => void }) {
@@ -48,7 +46,7 @@ export function WarehouseBoard({ org, initial }: { org: string; initial: Warehou
   const shownTotal = loading || error ? 0 : total;
   return <>
     <h1 className="sr-only">{copy.title}</h1>
-    {kind === "activos" ? <AssetImport org={org} /> : kind === "items" ? <ItemImport org={org} /> : kind === "proveedores" ? <SupplierImport org={org} /> : null}
+    {kind === "activos" ? <AssetImport org={org} /> : kind === "items" ? <ItemImport org={org} /> : null}
     <HeaderAction icon={Add01Icon} label={copy.newLabel} href={newHref} />
     <PageFigures figures={[{ label: total === 1 ? copy.figure[0] : copy.figure[1], value: loading || error ? "—" : String(total), ...(q ? { note: "Resultados de búsqueda" } : stock ? { note: stockLabel[0].toUpperCase() + stockLabel.slice(1) } : {}) }]} />
     <SearchBar><WarehouseSearch key={kind} kind={kind} q={q} onSearch={(text) => void select(kind, 1, text)} /></SearchBar>
@@ -77,7 +75,7 @@ export function WarehouseBoard({ org, initial }: { org: string; initial: Warehou
           action={!q && !stock && <Link href={newHref} className={buttonVariants({ variant: "brand" })}>Crear el primero</Link>}>
           {q ? `Ningún ${noun} coincide con la búsqueda.` : stock ? `No hay items ${stock === "con" ? "con" : "sin"} existencias.` : copy.empty}
         </EmptyState>
-      ) : view.kind === "items" ? <WarehouseItemsTable org={org} rows={view.rows} /> : view.kind === "activos" ? <WarehouseAssetsTable org={org} rows={view.rows} /> : <WarehouseSuppliersTable org={org} rows={view.rows} />}
+      ) : view.kind === "items" ? <WarehouseItemsTable org={org} rows={view.rows} /> : <WarehouseAssetsTable org={org} rows={view.rows} />}
       <PagePagination basePath={`/${org}/bodega`} page={page} total={shownTotal} params={params} />
     </PageSection>
   </>;

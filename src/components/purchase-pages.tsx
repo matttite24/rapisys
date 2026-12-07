@@ -21,7 +21,7 @@ import { ReceiveAll, ReceiveLine, ReceiveShortcuts } from "@/components/receive-
 import { CreateListFromPurchase } from "@/components/purchase-create-list";
 import { PurchasePayments } from "@/components/purchase-payments";
 import { PurchaseTabs } from "@/components/purchase-tabs";
-import { paymentState, type AdvanceOption, type BankOption, type Movement } from "@/lib/payments";
+import { paymentState, type AdvanceOption, type BankOption, type CreditNoteOption, type Movement } from "@/lib/payments";
 import { buttonVariants } from "@/components/ui/button";
 import { ArrowLeft01Icon, ArrowRight01Icon, Upload01Icon } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
@@ -342,10 +342,10 @@ async function Detail({ params }: { params: PurchaseParams }) {
   const hint = "caps text-muted-foreground lg:hidden";
 
   // Pagos de la factura, anticipos disponibles de este proveedor en el proceso y cuentas de Bancos.
-  const [movRes, advRes, bankRes, orgRes] = await Promise.all([
+  const [movRes, advRes, bankRes, orgRes, noteRes] = await Promise.all([
     supabase
       .from("purchase_payments")
-      .select("id, kind, amount_cents, moved_on, due_on, method, bank_account_id, advance_id, reference, notes")
+      .select("id, kind, amount_cents, moved_on, due_on, method, bank_account_id, advance_id, credit_note_id, reference, notes")
       .eq("purchase_id", purchaseId)
       .order("moved_on")
       .order("created_at"),
@@ -358,6 +358,8 @@ async function Detail({ params }: { params: PurchaseParams }) {
       .limit(100),
     supabase.from("bank_accounts").select("id, bank, account_number").eq("organization_id", found.orgId).order("bank").limit(200),
     supabase.from("organizations").select("name").eq("id", found.orgId).maybeSingle(),
+    // Notas de crédito del proveedor (de la organización, no del proceso).
+    supabase.from("supplier_credit_notes").select("id, number, issued_on, amount_cents").eq("organization_id", found.orgId).eq("supplier_id", p.supplier_id).order("issued_on").limit(100),
   ]);
   const banks: BankOption[] = ((bankRes.data ?? []) as { id: string; bank: string; account_number: string }[]).map((b) => ({ id: b.id, label: `${b.bank} · ${b.account_number}` }));
   const bankLabel = new Map(banks.map((b) => [b.id, b.label]));
@@ -372,11 +374,23 @@ async function Detail({ params }: { params: PurchaseParams }) {
     .map((a) => ({ a, remaining: Number(a.amount_cents) - (applied.get(a.id) ?? 0) }))
     .filter((x) => x.remaining > 0)
     .map(({ a, remaining }) => ({ id: a.id, remainingCents: remaining, label: `${formatIso(a.paid_on)} · ${formatCents(Number(a.amount_cents))}${a.reference ? ` · ${a.reference}` : ""}` }));
+  const noteRows = (noteRes.data ?? []) as { id: string; number: string; issued_on: string; amount_cents: number }[];
+  const { data: noteUsedRows } = noteRows.length
+    ? await supabase.from("purchase_payments").select("credit_note_id, amount_cents").in("credit_note_id", noteRows.map((n) => n.id))
+    : { data: [] };
+  const noteUsed = new Map<string, number>();
+  for (const r of (noteUsedRows ?? []) as { credit_note_id: string; amount_cents: number }[]) noteUsed.set(r.credit_note_id, (noteUsed.get(r.credit_note_id) ?? 0) + Number(r.amount_cents));
+  const creditNotes: CreditNoteOption[] = noteRows
+    .map((n) => ({ n, remaining: Number(n.amount_cents) - (noteUsed.get(n.id) ?? 0) }))
+    .filter((x) => x.remaining > 0)
+    .map(({ n, remaining }) => ({ id: n.id, remainingCents: remaining, label: `N.º ${n.number} · ${formatIso(n.issued_on)} · saldo ${formatCents(remaining)}` }));
+  const noteRef = new Map(noteRows.map((n) => [n.id, `Nota de crédito N.º ${n.number}`]));
   const advanceRef = new Map(advRows.map((a) => [a.id, `Anticipo ${formatIso(a.paid_on)}`]));
-  const movements: Movement[] = ((movRes.data ?? []) as { id: string; kind: Movement["kind"]; amount_cents: number; moved_on: string; due_on: string | null; method: string | null; bank_account_id: string | null; advance_id: string | null; reference: string; notes: string }[]).map((m) => ({
+  const movements: Movement[] = ((movRes.data ?? []) as { id: string; kind: Movement["kind"]; amount_cents: number; moved_on: string; due_on: string | null; method: string | null; bank_account_id: string | null; advance_id: string | null; credit_note_id: string | null; reference: string; notes: string }[]).map((m) => ({
     id: m.id, kind: m.kind, amount_cents: Number(m.amount_cents), moved_on: m.moved_on, due_on: m.due_on, method: m.method,
     bank: m.bank_account_id ? (bankLabel.get(m.bank_account_id) ?? null) : null,
     advance_ref: m.advance_id ? (advanceRef.get(m.advance_id) ?? "Anticipo") : null,
+    credit_note_ref: m.credit_note_id ? (noteRef.get(m.credit_note_id) ?? "Nota de crédito") : null,
     reference: m.reference, notes: m.notes,
   }));
 
@@ -624,6 +638,7 @@ async function Detail({ params }: { params: PurchaseParams }) {
           freightCents={freightExtra}
           movements={movements}
           advances={advances}
+          creditNotes={creditNotes}
           banks={banks}
           canAct={found.c.status === "in_progress" || found.c.status === "finished" || found.c.status === "invoiced" || found.c.status === "pending_payment"}
         />

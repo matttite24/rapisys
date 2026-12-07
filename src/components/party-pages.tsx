@@ -4,6 +4,8 @@ import { Suspense } from "react";
 import { connection } from "next/server";
 import { notFound } from "next/navigation";
 import { PartyForm } from "@/components/party-form";
+import { SupplierCreditNotes } from "@/components/supplier-credit-notes";
+import type { CreditNote } from "@/lib/credit-notes";
 import { PARTIES, isClientType, type Party, type PartyKind } from "@/lib/parties";
 import { getMyRole, getOrgId } from "@/lib/orgs";
 import { createClient } from "@/lib/supabase/server";
@@ -51,7 +53,35 @@ async function EditForm({ kind, params }: { kind: PartyKind; params: IdParams })
   if (!data) notFound();
 
   const role = await getMyRole(orgId);
-  return <PartyForm kind={kind} org={org} party={data as unknown as Party} canDelete={role === "admin"} />;
+  const form = <PartyForm kind={kind} org={org} party={data as unknown as Party} canDelete={role === "admin"} />;
+  if (kind !== "suppliers") return form;
+
+  // Notas de crédito del proveedor, con lo que se ha usado de cada una.
+  const { data: noteRows, error: noteError } = await supabase
+    .from("supplier_credit_notes")
+    .select("id, supplier_id, number, issued_on, amount_cents, purchase_id, notes, purchases(number)")
+    .eq("organization_id", orgId)
+    .eq("supplier_id", id)
+    .order("issued_on", { ascending: false })
+    .limit(200);
+  if (noteError) logDbError("proveedor: notas de crédito", noteError);
+  type NRow = { id: string; supplier_id: string; number: string; issued_on: string; amount_cents: number; purchase_id: string | null; notes: string; purchases: { number: string } | { number: string }[] | null };
+  const list = (noteRows ?? []) as unknown as NRow[];
+  const { data: usedRows } = list.length ? await supabase.from("purchase_payments").select("credit_note_id, amount_cents").in("credit_note_id", list.map((n) => n.id)) : { data: [] };
+  const used = new Map<string, number>();
+  for (const r of (usedRows ?? []) as { credit_note_id: string; amount_cents: number }[]) used.set(r.credit_note_id, (used.get(r.credit_note_id) ?? 0) + Number(r.amount_cents));
+  const notes: CreditNote[] = list.map((n) => ({
+    id: n.id, supplier_id: n.supplier_id, number: n.number, issued_on: n.issued_on, amount_cents: Number(n.amount_cents),
+    purchase_id: n.purchase_id, purchase_number: (Array.isArray(n.purchases) ? n.purchases[0]?.number : n.purchases?.number) ?? null,
+    notes: n.notes, used_cents: used.get(n.id) ?? 0,
+  }));
+  const party = data as unknown as Party;
+  return (
+    <>
+      {form}
+      {!noteError && <SupplierCreditNotes org={org} supplier={{ id, name: party.name }} notes={notes} canManage={role === "admin" || role === "operator"} />}
+    </>
+  );
 }
 
 export function PartyEditPage({ kind, params }: { kind: PartyKind; params: IdParams }) {

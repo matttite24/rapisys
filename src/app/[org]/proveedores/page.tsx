@@ -1,5 +1,5 @@
-import { redirectLegacyParty } from "@/lib/redirect-party";
-// La dirección vieja de Proveedores (ahora dentro de Bodega).
-export default async function Page({ params, searchParams }: PageProps<"/[org]/proveedores">) {
-  return redirectLegacyParty("suppliers", params, searchParams);
+import { SupplierListPage } from "@/components/supplier-pages";
+
+export default function Page({ params, searchParams }: { params: Promise<{ org: string }>; searchParams: Promise<Record<string, string | string[] | undefined>> }) {
+  return <SupplierListPage params={params} searchParams={searchParams} />;
 }

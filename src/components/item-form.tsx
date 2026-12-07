@@ -269,7 +269,7 @@ export function ItemForm({
         {suppliers.length === 0 ? (
           <p className="text-sm text-muted-foreground">
             Aún no hay proveedores.{" "}
-            <Link href={`/${org}/bodega/proveedores/nuevo`} className="underline underline-offset-4">
+            <Link href={`/${org}/proveedores/nuevo`} className="underline underline-offset-4">
               Crea el primero
             </Link>{" "}
             para registrar costos.

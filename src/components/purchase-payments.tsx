@@ -9,8 +9,9 @@ import { Button } from "@/components/ui/button";
 import { FieldError } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { NativeSelect } from "@/components/ui/native-select";
+import { applyCreditNote } from "@/lib/credit-note-actions";
 import { addPurchaseMovement, deletePurchaseMovement, type PaymentResult } from "@/lib/payment-actions";
-import { MOVEMENT_LABEL, PAY_METHODS, invoiceBalance, type AdvanceOption, type BankOption, type Movement, type MovementKind } from "@/lib/payments";
+import { MOVEMENT_LABEL, PAY_METHODS, invoiceBalance, type AdvanceOption, type BankOption, type CreditNoteOption, type Movement, type MovementKind } from "@/lib/payments";
 import { formatIso, todayEcuador } from "@/lib/dates";
 import { centsToInput, formatCents } from "@/lib/money";
 import { cn } from "@/lib/utils";
@@ -26,6 +27,7 @@ export function PurchasePayments({
   freightEditor,
   movements,
   advances,
+  creditNotes = [],
   banks,
   canAct,
 }: {
@@ -40,6 +42,7 @@ export function PurchasePayments({
   freightEditor?: React.ReactNode;
   movements: Movement[];
   advances: AdvanceOption[];
+  creditNotes?: CreditNoteOption[];
   banks: BankOption[];
   canAct: boolean;
 }) {
@@ -72,6 +75,15 @@ export function PurchasePayments({
             >
               Aplicar anticipo
             </Button>
+            <Button
+              size="sm"
+              variant={mode === "credit_note" ? "secondary" : "outline"}
+              disabled={creditNotes.length === 0}
+              title={creditNotes.length === 0 ? "Este proveedor no tiene notas de crédito con saldo. Se registran en Bodega → Proveedores." : undefined}
+              onClick={() => setMode(mode === "credit_note" ? null : "credit_note")}
+            >
+              Usar nota de crédito
+            </Button>
           </div>
         )}
       </div>
@@ -86,6 +98,7 @@ export function PurchasePayments({
             kind={mode}
             pendingCents={bal.pending}
             advances={advances}
+            creditNotes={creditNotes}
             banks={banks}
             onDone={() => setMode(null)}
           />
@@ -118,6 +131,7 @@ export function PurchasePayments({
                     m.bank,
                     m.kind === "credit" && m.due_on ? `vence ${formatIso(m.due_on)}` : null,
                     m.kind === "advance" ? m.advance_ref : null,
+                    m.kind === "credit_note" ? m.credit_note_ref : null,
                     m.reference ? `Ref. ${m.reference}` : null,
                     m.notes || null,
                   ].filter(Boolean).join(" · ") || "—"}
@@ -161,17 +175,19 @@ function DeleteMovement({ org, contractId, id }: { org: string; contractId: stri
 }
 
 function MovementForm({
-  org, contractId, purchaseId, kind, pendingCents, advances, banks, onDone,
+  org, contractId, purchaseId, kind, pendingCents, advances, creditNotes, banks, onDone,
 }: {
   org: string; contractId: string; purchaseId: string; kind: MovementKind; pendingCents: number;
-  advances: AdvanceOption[]; banks: BankOption[]; onDone: () => void;
+  advances: AdvanceOption[]; creditNotes: CreditNoteOption[]; banks: BankOption[]; onDone: () => void;
 }) {
   const [date, setDate] = useState(todayEcuador);
   const [due, setDue] = useState("");
   const [advanceId, setAdvanceId] = useState(advances[0]?.id ?? "");
   const advance = advances.find((a) => a.id === advanceId);
   // Por defecto, lo que falta de la factura (o, con un anticipo, lo que alcance).
-  const suggested = kind === "advance" ? Math.min(pendingCents, advance?.remainingCents ?? 0) : pendingCents;
+  const [noteId, setNoteId] = useState(creditNotes[0]?.id ?? "");
+  const note = creditNotes.find((n) => n.id === noteId);
+  const suggested = kind === "advance" ? Math.min(pendingCents, advance?.remainingCents ?? 0) : kind === "credit_note" ? Math.min(pendingCents, note?.remainingCents ?? 0) : pendingCents;
   const [amount, setAmount] = useState(suggested > 0 ? centsToInput(suggested) : "");
   const [state, setState] = useState<PaymentResult>();
   const [saving, setSaving] = useState(false);
@@ -188,7 +204,7 @@ function MovementForm({
         data.set("kind", kind);
         setSaving(true);
         startTransition(async () => {
-          const r = await addPurchaseMovement(org, contractId, purchaseId, data);
+          const r = kind === "credit_note" ? await applyCreditNote(org, contractId, purchaseId, data) : await addPurchaseMovement(org, contractId, purchaseId, data);
           setSaving(false);
           setState(r);
           if (r.ok) {
@@ -237,9 +253,20 @@ function MovementForm({
           )}
         </FormField>
       )}
-      <FormField name="reference" label="N.º de comprobante (opcional)">
-        {(a11y) => <Input {...a11y} maxLength={100} className="font-mono" />}
-      </FormField>
+      {kind === "credit_note" && (
+        <FormField name="credit_note_id" label="Nota de crédito" error={errors.credit_note_id} hint={note ? `Disponible ${formatCents(note.remainingCents)}` : undefined}>
+          {(a11y) => (
+            <NativeSelect {...a11y} className="w-full" value={noteId} onChange={(e) => { setNoteId(e.target.value); const n = creditNotes.find((x) => x.id === e.target.value); setAmount(centsToInput(Math.min(pendingCents, n?.remainingCents ?? 0))); }}>
+              {creditNotes.map((n) => <option key={n.id} value={n.id}>{n.label}</option>)}
+            </NativeSelect>
+          )}
+        </FormField>
+      )}
+      {kind !== "credit_note" && (
+        <FormField name="reference" label="N.º de comprobante (opcional)">
+          {(a11y) => <Input {...a11y} maxLength={100} className="font-mono" />}
+        </FormField>
+      )}
       <FormField name="notes" label="Notas (opcional)" className="md:col-span-2">
         {(a11y) => <Input {...a11y} maxLength={500} />}
       </FormField>

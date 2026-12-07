@@ -42,7 +42,7 @@ export async function addPurchaseMovement(org: string, contractId: string, purch
   const advance = text(form, "advance_id");
 
   const fields: Record<string, string> = {};
-  if (!isMovementKind(kind)) return { error: "Elige el tipo de movimiento." };
+  if (!isMovementKind(kind) || kind === "credit_note") return { error: "Elige el tipo de movimiento." };
   if (!amount.ok) fields.amount = amount.error;
   else if (amount.cents <= 0) fields.amount = "El monto debe ser mayor a 0.";
   if (!DATE.test(date)) fields.moved_on = "Elige la fecha.";

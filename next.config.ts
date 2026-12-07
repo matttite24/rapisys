@@ -13,7 +13,9 @@ const nextConfig: NextConfig = {
   async redirects() {
     return [
       { source: "/:org/bodega/activos", destination: "/:org/bodega?vista=activos", permanent: false },
-      { source: "/:org/bodega/proveedores", destination: "/:org/bodega?vista=proveedores", permanent: false },
+      // Proveedores ahora es su propio módulo.
+      { source: "/:org/bodega/proveedores/:path*", destination: "/:org/proveedores/:path*", permanent: false },
+      { source: "/:org/bodega", has: [{ type: "query", key: "vista", value: "proveedores" }], destination: "/:org/proveedores", permanent: false },
     ];
   },
   turbopack: {

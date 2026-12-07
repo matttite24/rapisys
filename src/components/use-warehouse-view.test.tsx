@@ -67,15 +67,15 @@ it("restaura Atrás y descarta caché al recibir datos actualizados", async () =
   rerender({ ...items, rows: [], total: 0 });
   expect(result.current.view.total).toBe(0);
 });
-it("cambia a Proveedores sin salir de la pantalla, pone vista en la dirección y lo reutiliza al volver", async () => {
-  const suppliers: WarehouseView = { kind: "proveedores", q: "", page: 1, total: 1, rows: [{ id: "s", name: "Repuestos SA", ruc: null, city: null, address: null, company_contact: null, seller_contact: null }] };
+it("cambia a Activos sin salir de la pantalla, pone vista en la dirección y lo reutiliza al volver", async () => {
+  const suppliers: WarehouseView = { kind: "activos", q: "", page: 1, total: 1, rows: [{ id: "a", kind: "heavy_vehicle", name: "Camión", unit_number: null, brand: null, model: null, year: null, plate: null, serial: null, identifier: null }] };
   vi.mocked(loadWarehouse).mockResolvedValue({ view: suppliers });
   const { result } = renderHook(() => useWarehouseView("org", items));
-  await act(async () => { await result.current.select("proveedores"); });
-  expect(result.current.view.kind).toBe("proveedores");
-  expect(window.location.search).toBe("?vista=proveedores");
+  await act(async () => { await result.current.select("activos"); });
+  expect(result.current.view.kind).toBe("activos");
+  expect(window.location.search).toBe("?vista=activos");
   await act(async () => { await result.current.select("items"); });
-  await act(async () => { await result.current.select("proveedores"); });
+  await act(async () => { await result.current.select("activos"); });
   expect(loadWarehouse).toHaveBeenCalledOnce();
 });
 
