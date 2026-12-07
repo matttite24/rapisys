@@ -66,6 +66,7 @@
   --color-state-quoted-solid: var(--state-quoted-solid);
   --color-input: var(--input);
   --color-border: var(--border);
+  --color-popover-border: var(--popover-border);
   --color-destructive: var(--destructive);
   --color-accent-foreground: var(--accent-foreground);
   --color-accent: var(--accent);
@@ -122,6 +123,8 @@
   --accent-foreground: oklch(0.205 0 0);
   --destructive: oklch(0.577 0.245 27.325);
   --border: oklch(0.922 0 0);
+  /* Contorno opaco de los menús y diálogos flotantes: se ve igual sobre cualquier fondo (el borde normal es translúcido). */
+  --popover-border: oklch(0.86 0 0);
   /* Contorno de los campos y anillo de foco: 3:1 o más sobre el fondo (WCAG 1.4.11). El borde de las tablas y tarjetas sigue siendo --border, más suave. */
   --input: oklch(0.64 0 0);
   --ring: oklch(0.62 0 0);
@@ -219,6 +222,7 @@
   --accent-foreground: oklch(0.94 0 0);
   --destructive: oklch(0.704 0.191 22.216);
   --border: oklch(1 0 0 / 9%);
+  --popover-border: oklch(0.36 0 0);
   --input: oklch(1 0 0 / 18%);
   --ring: oklch(0.556 0 0);
   --layer-1: oklch(0.185 0 0);
