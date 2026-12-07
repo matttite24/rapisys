@@ -204,6 +204,7 @@ async function Supply({ params, searchParams }: { params: IdParams; searchParams
       .map((x) => {
         const item = itemById.get(x.item_id);
         return {
+          itemId: x.item_id,
           name: item?.name ?? "Producto eliminado",
           code: item?.part_numbers?.[0] ?? item?.sku ?? "",
           quantity: Number(x.quantity),

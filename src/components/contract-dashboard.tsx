@@ -204,6 +204,10 @@ export async function ContractDashboard({
                   <span className="text-foreground">{managerRes.data?.name ?? "—"}</span>
                   {managerRes.data?.ruc && <span className="num">{managerRes.data.ruc}</span>}
                 </span>
+                <span className="flex items-center gap-1.5" title="Fecha de inicio del proceso">
+                  <Ico icon={Calendar03Icon} />
+                  <span>Inicio <span className="font-medium text-foreground">{formatIso(c.start_date)}</span></span>
+                </span>
               </p>
             </div>
 

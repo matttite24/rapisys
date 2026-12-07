@@ -15,6 +15,7 @@ import { useDebouncedValue } from "@/lib/use-debounced-value";
 import { cn } from "@/lib/utils";
 import { Target, covered, lineMatches, normCode } from "@/components/reconcile-shared";
 import { PanelError, SearchRow } from "@/components/reconcile-parts";
+import { ItemEditButton } from "@/components/item-edit-drawer";
 import { useEnterToAssign } from "@/components/use-enter-to-assign";
 import { GroupBar } from "@/components/reconcile-group-bar";
 import { AssignTo } from "@/components/reconcile-assign";
@@ -324,8 +325,9 @@ export function LineRow({ rc, line: l, target }: { rc: Reconcile; line: InvoiceL
           <StockBadge line={l} />
         </span>
         <span className="flex items-baseline justify-between gap-3">
-          <span className="truncate text-xs text-muted-foreground" title={l.name}>
-            {l.name}
+          <span className="flex min-w-0 items-center gap-1 text-xs text-muted-foreground" title={l.name}>
+            <span className="truncate">{l.name}</span>
+            <ItemEditButton org={rc.org} itemId={l.itemId} label={`Editar «${l.name}»`} className="size-6 shrink-0 text-muted-foreground" />
           </span>
           {/* Precio unitario de la factura (sin IVA), para compararlo con lo que paga el proceso. */}
           <span className="num shrink-0 text-xs text-muted-foreground">{formatCents(l.unitCostCents)}</span>

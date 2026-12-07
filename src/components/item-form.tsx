@@ -3,8 +3,9 @@
 import Link from "next/link";
 import { startTransition, useActionState, useEffect, useId, useMemo, useRef, useState } from "react";
 import { cn } from "@/lib/utils";
-import { Add01Icon, Delete02Icon } from "@hugeicons/core-free-icons";
+import { Add01Icon, Cancel01Icon, Delete02Icon } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
+import { AssetPicker } from "@/components/asset-picker";
 import { ConfirmDelete } from "@/components/confirm-delete";
 import { FormField } from "@/components/form-field";
 import { HeaderTitle } from "@/components/header-action";
@@ -90,7 +91,8 @@ export function ItemForm({
   );
   const [prices, setPrices] = useState<PriceRow[]>(item?.prices ?? []);
   const [assetIds, setAssetIds] = useState<string[]>(item?.asset_ids ?? []);
-  const assetSet = useMemo(() => new Set(assetIds), [assetIds]);
+  // Los activos compatibles que se muestran (los ya vinculados y los que se van agregando).
+  const [linked, setLinked] = useState<AssetOption[]>(assets);
   const inPresets = item ? (MARGIN_PRESETS as readonly number[]).includes(item.margin_percent) : true;
   const [margin, setMargin] = useState(inPresets ? String(item?.margin_percent ?? 40) : "custom");
   const [customMargin, setCustomMargin] = useState(inPresets ? "" : String(item?.margin_percent));
@@ -118,7 +120,7 @@ export function ItemForm({
     setSpecs((rows) => rows.map((r, j) => (j === i ? { ...r, ...patch } : r)));
 
   const byKind = (Object.keys(ASSET_KIND_LABEL) as AssetKind[])
-    .map((kind) => ({ kind, list: assets.filter((a) => a.kind === kind) }))
+    .map((kind) => ({ kind, list: linked.filter((a) => a.kind === kind) }))
     .filter((g) => g.list.length);
 
   return (
@@ -415,38 +417,48 @@ export function ItemForm({
       </FormSection>
 
       <FormSection title="Compatibilidad con activos" className="flex flex-col gap-4">
-        {assets.length === 0 ? (
-          <p className="text-sm text-muted-foreground">
-            Aún no hay activos.{" "}
-            <Link href={`/${org}/bodega/activos/nuevo`} className="underline underline-offset-4">
-              Registra vehículos o maquinaria
-            </Link>{" "}
-            para asociarlos al item.
-          </p>
+        <p className="text-sm text-muted-foreground">
+          Busca el vehículo o la maquinaria con el que es compatible este item y agrégalo. Aquí solo se muestran los compatibles.{" "}
+          <Link href={`/${org}/bodega/activos/nuevo`} target="_blank" className="whitespace-nowrap underline underline-offset-4">¿No está en tu catálogo? Regístralo</Link>
+        </p>
+        <AssetPicker
+          org={org}
+          selected={linked}
+          onAdd={(choice) => {
+            const a = choice as AssetOption;
+            setLinked((list) => (list.some((x) => x.id === a.id) ? list : [...list, a]));
+            setAssetIds((ids) => (ids.includes(a.id) ? ids : [...ids, a.id]));
+          }}
+        />
+        {linked.length === 0 ? (
+          <p className="text-sm text-muted-foreground">Este item aún no tiene activos compatibles. Búscalos arriba para agregarlos.</p>
         ) : (
           byKind.map((g) => (
             <fieldset key={g.kind} className="flex flex-col gap-2">
-              <legend className="mb-1 caps text-muted-foreground">
-                {ASSET_KIND_LABEL[g.kind]}
-              </legend>
-              <div className="grid gap-x-6 gap-y-1 md:grid-cols-2">
+              <legend className="mb-1 caps text-muted-foreground">{ASSET_KIND_LABEL[g.kind]}</legend>
+              <ul className="grid gap-x-6 gap-y-1 md:grid-cols-2">
                 {g.list.map((a) => (
-                  <label key={a.id} className="flex min-h-10 cursor-pointer items-center gap-3 text-sm">
-                    <input
-                      type="checkbox"
-                      className="size-4 accent-[var(--primary)]"
-                      checked={assetSet.has(a.id)}
-                      onChange={(e) =>
-                        setAssetIds((ids) => (e.target.checked ? [...ids, a.id] : ids.filter((x) => x !== a.id)))
-                      }
-                    />
-                    <span>
+                  <li key={a.id} className="flex min-h-10 items-center justify-between gap-3 border-b text-sm">
+                    <span className="min-w-0 truncate">
                       {a.name}
                       {a.detail && <span className="ml-2 font-mono text-xs text-muted-foreground">{a.detail}</span>}
                     </span>
-                  </label>
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="icon"
+                      className="size-7 shrink-0 text-muted-foreground hover:text-destructive"
+                      aria-label={`Quitar ${a.name}`}
+                      onClick={() => {
+                        setLinked((list) => list.filter((x) => x.id !== a.id));
+                        setAssetIds((ids) => ids.filter((x) => x !== a.id));
+                      }}
+                    >
+                      <HugeiconsIcon icon={Cancel01Icon} className="size-4" />
+                    </Button>
+                  </li>
                 ))}
-              </div>
+              </ul>
             </fieldset>
           ))
         )}

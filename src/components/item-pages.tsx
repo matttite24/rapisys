@@ -28,36 +28,29 @@ type IdParams = Promise<{ org: string; id: string }>;
 // Catálogos que necesita el formulario, siempre de la organización activa.
 async function formOptions(orgId: string) {
   const supabase = await createClient();
-  const [cats, sups, assets] = await Promise.all([
+  const [cats, sups] = await Promise.all([
     supabase.from("item_categories").select("id, name").eq("organization_id", orgId).order("name"),
     supabase.from("suppliers").select("id, name").eq("organization_id", orgId).order("name"),
-    supabase
-      .from("assets")
-      .select("id, name, kind, brand, model, year, plate")
-      .eq("organization_id", orgId)
-      .order("name"),
   ]);
-  const assetOptions: AssetOption[] = (
-    (assets.data ?? []) as {
-      id: string;
-      name: string;
-      kind: AssetKind;
-      brand: string | null;
-      model: string | null;
-      year: number | null;
-      plate: string | null;
-    }[]
-  ).map((a) => ({
+  return {
+    categories: (cats.data ?? []) as { id: string; name: string }[],
+    suppliers: (sups.data ?? []) as { id: string; name: string }[],
+    // Los activos compatibles se buscan y se agregan en el formulario: aquí solo van los ya vinculados (ver linkedAssets).
+    assets: [] as AssetOption[],
+  };
+}
+
+// Solo los activos que ya son compatibles con el item, para mostrarlos en el formulario (no todo el catálogo).
+async function linkedAssets(orgId: string, ids: string[]): Promise<AssetOption[]> {
+  if (!ids.length) return [];
+  const supabase = await createClient();
+  const { data } = await supabase.from("assets").select("id, name, kind, brand, model, year, plate").eq("organization_id", orgId).in("id", ids).order("name");
+  return ((data ?? []) as { id: string; name: string; kind: AssetKind; brand: string | null; model: string | null; year: number | null; plate: string | null }[]).map((a) => ({
     id: a.id,
     name: a.name,
     kind: a.kind,
     detail: [a.brand, a.model, a.year, a.plate].filter(Boolean).join(" · "),
   }));
-  return {
-    categories: (cats.data ?? []) as { id: string; name: string }[],
-    suppliers: (sups.data ?? []) as { id: string; name: string }[],
-    assets: assetOptions,
-  };
 }
 
 async function NewForm({ params, searchParams }: { params: Params; searchParams: Search }) {
@@ -181,7 +174,7 @@ async function EditForm({ params }: { params: IdParams }) {
 
   return (
     <>
-      <ItemForm org={org} item={item} canDelete={role === "admin"} onHand={Number(stockRes.data?.on_hand ?? 0)} {...options} />
+      <ItemForm org={org} item={item} canDelete={role === "admin"} onHand={Number(stockRes.data?.on_hand ?? 0)} {...options} assets={await linkedAssets(orgId, item.asset_ids)} />
       <StockPanel org={org} itemId={id} lots={lots} suppliers={options.suppliers} canEdit={role !== null} />
       <Suspense fallback={null}>
         <ItemHistory orgId={orgId} itemId={id} />

@@ -60,6 +60,7 @@ export function ContractListBoard({ org, initial }: { org: string; initial: Cont
               <TableHead>Proceso</TableHead>
               <TableHead>Cliente</TableHead>
               <TableHead>Responsable</TableHead>
+              <TableHead>Inicio</TableHead>
               <TableHead className="text-right">Total (IVA incl.)</TableHead>
               <TableHead>Plazo</TableHead>
             </TableRow>
@@ -93,6 +94,7 @@ export function ContractListBoard({ org, initial }: { org: string; initial: Cont
                 </TableCell>
                 <TableCell>{r.clients?.name}</TableCell>
                 <TableCell>{r.contract_managers?.name}</TableCell>
+                <TableCell className="num whitespace-nowrap">{formatIso(r.start_date)}</TableCell>
                 <TableCell className="num text-right">{r.total_cents === null ? "—" : formatCents(r.total_cents)}</TableCell>
                 <TableCell className="whitespace-nowrap">
                   {r.term_days === null ? (

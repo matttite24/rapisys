@@ -11,6 +11,7 @@ import { notFound, redirect } from "next/navigation";
 import { PageSection, STATS } from "@/components/page-section";
 import { PageFigures, type PageFigure } from "@/components/page-shortcuts";
 import { AttachFiles } from "@/components/attach-files";
+import { ItemEditButton } from "@/components/item-edit-drawer";
 import { DeletePurchase, VoidReceipt } from "@/components/purchase-actions-ui";
 import { PurchaseFreight } from "@/components/purchase-freight";
 import { EditPurchaseInfo } from "@/components/purchase-info-edit";
@@ -561,6 +562,7 @@ async function Detail({ params }: { params: PurchaseParams }) {
                         <>
                           {item?.name ?? "Producto eliminado"}
                           {l.is_service && <Badge variant="secondary" className="ml-2">Servicio</Badge>}
+                          {canAct && l.item_id && item && <ItemEditButton org={org} itemId={l.item_id} label={`Editar «${item.name}»`} className="ml-1 size-6 align-middle text-muted-foreground" />}
                         </>
                       )}
                     </span>

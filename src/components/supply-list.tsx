@@ -9,6 +9,7 @@ import { StateLabel } from "@/components/state-label";
 import type { SupplyLine } from "@/components/supply-board";
 import { SupplyColumnsMenu, type SupplyColumn, type useSupplyColumns } from "@/components/supply-columns";
 import { MiniProgress, STATE } from "@/components/supply-progress";
+import { ItemEditButton } from "@/components/item-edit-drawer";
 import { Skeleton } from "@/components/ui/skeleton";
 import { formatCents } from "@/lib/money";
 import { unitLabel } from "@/lib/units";
@@ -314,6 +315,7 @@ export function SupplyList({
                       <span className="flex min-w-0 items-center gap-1.5 text-sm text-foreground/85" title={a.name}>
                         {a.isService && <HugeiconsIcon icon={Wrench01Icon} aria-label="Servicio" className="size-3.5 shrink-0 text-muted-foreground" />}
                         <span className="truncate">{a.name}</span>
+                        {canAct && a.itemId && <ItemEditButton org={org} itemId={a.itemId} label={`Editar «${a.name}»`} className="size-6 shrink-0 text-muted-foreground" />}
                       </span>
                       <span className={cn("block truncate font-mono text-xs", a.code ? "text-muted-foreground" : "text-muted-foreground/70")}>{a.code || "Sin código"}</span>
                     </div>
