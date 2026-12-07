@@ -117,6 +117,7 @@ export function AppShell({
             setSearchSlot={setSearchSlot}
             title={title}
             info={panelCard?.head}
+            icon={panelCard?.icon}
             leading={
               <Sheet open={mobileOpen} onOpenChange={setMobileOpen}>
               <SheetTrigger

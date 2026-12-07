@@ -1,15 +1,33 @@
+import { ContractsIcon, CreditCardIcon } from "@hugeicons/core-free-icons";
+import { HugeiconsIcon } from "@hugeicons/react";
 import { StatusChip } from "@/components/status-chip";
 import { Skeleton } from "@/components/ui/skeleton";
+import { cn } from "@/lib/utils";
 
 // El proceso abierto, en dos partes: tipo y monto, que van bajo el título del encabezado, y la tarjeta con el resto de los datos.
-export function ProcessHead({ kind, total }: { kind?: string; total: string }) {
+// Ícono del tipo de proceso, sobre un fondo de color; toma las dos filas del encabezado (cliente y proceso / tipo y monto).
+export function ProcessIcon({ kind }: { kind?: string }) {
   const credit = kind === "credit";
+  const label = credit ? "Proceso a crédito" : "Proceso a contrato";
   return (
-    <span className="flex min-w-0 items-center gap-2.5">
-      <span className={credit ? "shrink-0 rounded-md bg-brand/15 px-2 py-0.5 text-sm font-semibold text-brand-ink" : "shrink-0 rounded-md bg-foreground/[0.08] px-2 py-0.5 text-sm font-semibold text-foreground"}>
-        {credit ? "Proceso a crédito" : "Proceso a contrato"}
-      </span>
-      <span className="truncate text-base font-semibold text-foreground tabular-nums">{total}</span>
+    <span
+      role="img"
+      aria-label={label}
+      title={label}
+      className={cn("grid size-11 shrink-0 place-items-center rounded-xl", credit ? "border border-brand/30 text-brand-ink" : "border border-info/30 text-info")}
+    >
+      <HugeiconsIcon icon={credit ? CreditCardIcon : ContractsIcon} className="size-6" strokeWidth={1.75} aria-hidden />
+    </span>
+  );
+}
+
+// Segunda fila del encabezado: tipo de proceso y monto.
+export function ProcessHead({ kind, total }: { kind?: string; total: string }) {
+  return (
+    <span className="flex min-w-0 items-center gap-2 text-sm">
+      <span className={cn("truncate font-medium", kind === "credit" ? "text-brand-ink" : "text-info")}>{kind === "credit" ? "Proceso a crédito" : "Proceso a contrato"}</span>
+      <span aria-hidden>·</span>
+      <span className="font-semibold text-foreground tabular-nums">{total}</span>
     </span>
   );
 }

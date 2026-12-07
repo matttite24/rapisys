@@ -14,6 +14,7 @@ export function SectionHeader({
   setSearchSlot,
   title,
   info,
+  icon,
   children,
 }: {
   leading: React.ReactNode;
@@ -22,6 +23,8 @@ export function SectionHeader({
   title: React.ReactNode;
   // Bajo el título de un proceso en escritorio: tipo y monto.
   info?: React.ReactNode;
+  // Ícono del tipo de proceso: toma las dos filas (título e info), a la izquierda del texto.
+  icon?: React.ReactNode;
   // Debajo del título, dentro del mismo encabezado y con una sola línea de base: las pestañas del proceso.
   children?: React.ReactNode;
 }) {
@@ -44,7 +47,7 @@ export function SectionHeader({
         ) : undefined
       }
       subtitleClassName="max-md:hidden"
-      leading={leading}
+      leading={<>{leading}{showProcess && icon}</>}
       center={<div ref={setSearchSlot} className="peer/c flex min-w-0 flex-[0_8_36rem] justify-center empty:hidden max-md:order-last max-md:flex-none max-md:basis-full" />}
       action={<div ref={setSlot} className="flex items-center gap-2" />}
     />

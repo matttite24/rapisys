@@ -3,7 +3,7 @@ import { Suspense } from "react";
 import { buttonVariants } from "@/components/ui/button";
 import { PageFooterActions } from "@/components/page-shortcuts";
 import { HugeiconsIcon } from "@hugeicons/react";
-import { Building03Icon, Clock01Icon } from "@hugeicons/core-free-icons";
+import { Clock01Icon } from "@hugeicons/core-free-icons";
 import { connection } from "next/server";
 import { notFound } from "next/navigation";
 import { StatusControl } from "@/components/status-control";
@@ -13,7 +13,7 @@ import { EditContract } from "@/components/edit-contract";
 import { OnlyAtDetail } from "@/components/only-at-detail";
 import { NavBadges } from "@/components/nav-badges";
 import { PanelCard, PanelTop } from "@/components/panel-slots";
-import { ProcessCard, ProcessHead, ProcessTail } from "@/components/process-card";
+import { ProcessCard, ProcessHead, ProcessIcon, ProcessTail } from "@/components/process-card";
 import { getContract } from "@/lib/contract-data";
 import { finishBlocker } from "@/lib/contract-completion";
 import { addDaysIso, daysLeft, formatIso } from "@/lib/dates";
@@ -84,8 +84,7 @@ async function ContractChrome({ params }: { params: LayoutProps<"/[org]/contrato
       <HeaderTitle>
         {/* En escritorio, «cliente / proceso» en una línea; en el móvil, cliente arriba y proceso debajo. */}
         <span className="flex min-w-0 flex-col md:block">
-          <span className="inline-flex max-w-full items-center gap-1.5 align-middle">
-            <HugeiconsIcon icon={Building03Icon} className="size-4 shrink-0" aria-hidden />
+          <span className="inline-flex max-w-full items-center align-middle">
             <span className="truncate">{client?.name}</span>
           </span>
           <span aria-hidden className="mx-2 text-muted-foreground max-md:hidden">/</span>
@@ -117,6 +116,7 @@ async function ContractChrome({ params }: { params: LayoutProps<"/[org]/contrato
       </Suspense>
       {/* El proceso abierto en la columna de opciones: tipo y monto en la fila del encabezado, y debajo la tarjeta con el resto. */}
       <PanelCard
+        icon={<ProcessIcon kind={c.kind} />}
         head={<ProcessHead kind={c.kind} total={amount} />}
         tail={<ProcessTail status={c.status} kind={c.kind} deliveries={deliveries} delivery={summary.delivery} daysLeft={credit || (c.status !== "new" && c.status !== "in_progress") ? null : daysLeft(c.start_date, Number(c.term_days))} />}
         body={<ProcessCard code={c.code as string} name={c.name as string} client={client?.name} status={c.status} kind={c.kind} deliveries={deliveries} delivery={summary.delivery} daysLeft={credit || (c.status !== "new" && c.status !== "in_progress") ? null : daysLeft(c.start_date, Number(c.term_days))} />}
