@@ -15,13 +15,12 @@ import { PageSection } from "@/components/page-section";
 import { DeliveryActions } from "@/components/delivery-sheet";
 import { ReconcilePanel } from "@/components/reconcile-panel";
 import { HeaderSlot } from "@/components/header-action";
-import { PageFigures, PageFooterActions, PagePagination, type PageFigure } from "@/components/page-shortcuts";
+import { PageFooterContext, PagePagination } from "@/components/page-shortcuts";
 import { useReconcile, type OptimisticAssign } from "@/components/use-reconcile";
 import { STATE, type SupplyState } from "@/components/supply-progress";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { LINES_PAGE_SIZE } from "@/lib/contracts";
-import { formatCents } from "@/lib/money";
 import { removeLine } from "@/lib/contract-actions";
 import { toast } from "sonner";
 import type { LineAsset } from "@/components/line-asset-picker";
@@ -260,19 +259,6 @@ export function SupplyBoard({
   // La próxima línea por atender: la primera a la que aún le falta cubrir algo.
   const totalLines = counts.pending + counts.quoted + counts.partial + counts.purchased + counts.in_stock + counts.delivered;
 
-  // Valor del proceso sin IVA contra el costo de lo cubierto: cuánto falta por cubrir.
-  const figures: PageFigure[] = [];
-  if (money) {
-    const net = Math.round((money.totalCents * 100) / (100 + money.vatRate));
-    const left = net - money.coveredCents;
-    figures.push(
-      { desktopOnly: true, label: "Contrato", value: formatCents(money.totalCents) },
-      { desktopOnly: true, label: "Sin IVA", value: formatCents(net) },
-      { desktopOnly: true, label: "Cubierto", value: formatCents(money.coveredCents), note: money.unknown > 0 ? `+${money.unknown} sin costo` : undefined },
-      left >= 0 ? { desktopOnly: true, label: "Falta", value: formatCents(left), tone: "warn" } : { desktopOnly: true, label: "Excede", value: formatCents(-left), tone: "warn" },
-    );
-  }
-
   // La página ocupa todo el alto: solo el contenido de la tabla se desplaza; pestañas, datos del activo, buscador, filtros y
   // cabecera de columnas se quedan quietos.
   return (
@@ -281,7 +267,6 @@ export function SupplyBoard({
     // final. Así las filas pasan bajo la barra (se ven desenfocadas, como en las demás secciones) y la página no se desplaza.
     <div className="h-full md:-mb-(--footer-height) md:h-[calc(100%+var(--footer-height))]">
     <div className="flex h-full min-w-0 flex-col">
-      <PageFigures figures={figures} />
       <PagePagination
         basePath={basePath}
         page={page}
@@ -305,11 +290,11 @@ export function SupplyBoard({
           </Button>
         </div>
       </HeaderSlot>
-      <PageFooterActions desktopOnly>
+      <PageFooterContext>
         <span aria-live="polite" className="whitespace-nowrap text-sm text-muted-foreground">
           <span className="num">{q || estado ? `${total} de ${totalLines}` : totalLines}</span> líneas
         </span>
-      </PageFooterActions>
+      </PageFooterContext>
       <ListTabs
         lists={lists}
         counts={listCounts}
@@ -343,17 +328,6 @@ export function SupplyBoard({
       )}
 
       <section className="flex min-h-0 flex-1 flex-col">
-        {/* Móvil: las cifras del contrato, en una fila que se desplaza (en la barra de abajo no caben junto a las acciones). */}
-        {figures.length > 0 && (
-          <dl className="flex shrink-0 items-baseline gap-5 overflow-x-auto px-4 py-2 text-xs [scrollbar-width:none] md:hidden [&::-webkit-scrollbar]:hidden">
-            {figures.map((f) => (
-              <div key={f.label} className="flex shrink-0 items-baseline gap-1.5">
-                <dt className="text-muted-foreground">{f.label}</dt>
-                <dd className={cn("num text-sm font-semibold", f.tone === "warn" ? "text-destructive" : "text-foreground")}>{f.value}</dd>
-              </div>
-            ))}
-          </dl>
-        )}
         {/* Búsqueda (un botón que se abre en la fila) y filtros por estado, con su recuento (de líneas). */}
         <div className="flex shrink-0 items-center gap-2 px-6 py-2">
           {/* La clave no incluye el texto: si cambiara al buscar, el campo se recrearía y perdería el cursor a cada pausa. */}
