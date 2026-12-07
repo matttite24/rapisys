@@ -239,6 +239,11 @@ export function PurchaseRow({
                 Verificar
               </Button>
             )
+          ) : row.service ? (
+            // Un servicio no se crea como producto: se registra solo, con su nombre, al completar la factura.
+            <span className="text-sm text-muted-foreground" title="Queda en Bodega · Servicios con el nombre de la línea; si ya existe un servicio con ese nombre, se usa ese">
+              Servicio
+            </span>
           ) : (
             <>
               <label className="flex items-center gap-2 text-sm">

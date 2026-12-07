@@ -70,12 +70,13 @@ export function PurchaseForm({
   // Lo que falta para poder completar; mientras algo falte, Completar está desactivado y se dice qué.
   const filled = rows.filter((r) => r.item || r.cost || r.xml || r.name.trim() || r.code.trim());
   const products = filled.filter((r) => !r.freight);
-  const noProduct = products.filter((r) => !r.item && !(r.create && r.name.trim())).length;
+  // Un producto sin emparejar debe elegirse o marcarse «Crear»; un servicio solo necesita su nombre (se registra solo).
+  const noProduct = products.filter((r) => !r.item && !(r.service ? r.name.trim() : r.create && r.name.trim())).length;
   const blockers = [
     !supplierId && "elige el proveedor",
     !number.trim() && "escribe el número de factura",
     products.length === 0 && "agrega líneas de productos",
-    noProduct > 0 && `${noProduct} ${noProduct === 1 ? "línea sin producto" : "líneas sin producto"} (elígelo o marca «Crear»)`,
+    noProduct > 0 && `${noProduct} ${noProduct === 1 ? "línea sin producto" : "líneas sin producto"} (elige el producto, marca «Crear» o escribe el nombre del servicio)`,
   ].filter(Boolean) as string[];
   const [leaving, setLeaving] = useState(false);
   const listUrl = `/${org}/contratos/${contractId}/compras`;
@@ -207,9 +208,9 @@ export function PurchaseForm({
   };
 
   // Acciones en lote sobre las líneas: crear todas las que no tienen producto y verificar todas las emparejadas.
-  const pendingCreate = rows.filter((r) => !r.freight && !r.item && !r.create && r.name.trim()).length;
+  const pendingCreate = rows.filter((r) => !r.freight && !r.service && !r.item && !r.create && r.name.trim()).length;
   const pendingVerify = rows.filter((r) => !r.freight && r.item && !r.verified).length;
-  const createAll = () => setRows((rs) => rs.map((r) => (!r.freight && !r.item && !r.create && r.name.trim() ? { ...r, create: true } : r)));
+  const createAll = () => setRows((rs) => rs.map((r) => (!r.freight && !r.service && !r.item && !r.create && r.name.trim() ? { ...r, create: true } : r)));
   const verifyAll = () => setRows((rs) => rs.map((r) => (!r.freight && r.item && !r.verified ? { ...r, verified: true } : r)));
   // Factura entera de servicios: marca (o desmarca) todas las líneas que no son transporte. Un servicio no usa el producto emparejado.
   const goods = rows.filter((r) => !r.freight && (r.item || r.name.trim() || r.xml || r.cost));
@@ -314,7 +315,7 @@ export function PurchaseForm({
         if (!key) return;
         e.preventDefault();
         setRows((rs) =>
-          rs.map((r) => (r.key !== key || r.freight ? r : r.item ? { ...r, verified: true } : r.name.trim() ? { ...r, create: !r.create } : r)),
+          rs.map((r) => (r.key !== key || r.freight || r.service ? r : r.item ? { ...r, verified: true } : r.name.trim() ? { ...r, create: !r.create } : r)),
         );
       }
     }
@@ -336,8 +337,8 @@ export function PurchaseForm({
       if (complete && !cost.ok) {
         found[r.key] = `Línea ${i + 1}: ${cost.error}`;
         order.push(r.key);
-      } else if (complete && !r.freight && !r.item && !(r.create && r.name.trim())) {
-        found[r.key] = `Línea ${i + 1}: elige el producto o marca «Crear» (con nombre).`;
+      } else if (complete && !r.freight && !r.item && !(r.service ? r.name.trim() : r.create && r.name.trim())) {
+        found[r.key] = r.service ? `Línea ${i + 1}: escribe el nombre del servicio.` : `Línea ${i + 1}: elige el producto o marca «Crear» (con nombre).`;
         order.push(r.key);
       }
       lines.push({
@@ -348,7 +349,7 @@ export function PurchaseForm({
         vatRate: r.vat,
         xmlCode: r.xml?.code,
         xmlDescription: r.xml?.description,
-        createItem: r.create,
+        createItem: r.create || (r.service && !r.item),
         newPartNumber: r.code,
         newName: r.name,
         verified: r.verified,
