@@ -38,6 +38,8 @@ export type Movement = {
   credit_note_ref: string | null;
   reference: string;
   notes: string;
+  // Archivo del comprobante de pago (contract_files), si se cargó.
+  receipt_file_id?: string | null;
 };
 
 export type AdvanceOption = { id: string; label: string; remainingCents: number };

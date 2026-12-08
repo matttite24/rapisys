@@ -7,6 +7,7 @@ import { PageSection } from "@/components/page-section";
 import { useRouter } from "next/navigation";
 import { startTransition, useOptimistic, useState, useTransition } from "react";
 import { cn } from "@/lib/utils";
+import { formatCents } from "@/lib/money";
 import { Add01Icon, Cancel01Icon, FileAddIcon } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
 import { LineSearch } from "@/components/line-search";
@@ -167,6 +168,9 @@ export function ReferenceList({
 
   const full = listCount >= MAX_LINES_PER_LIST;
   // Cifra de la barra inferior: cuántas líneas tiene la lista (y cuántas coinciden con la búsqueda).
+  // Valor de la lista: lo del servidor, ajustado por las líneas agregadas o quitadas que aún no confirma.
+  const priceSum = (rows: { referencePriceCents: number | null }[]) => rows.reduce((s, l) => s + (l.referencePriceCents ?? 0), 0);
+  const listValue = Math.max(0, (loaded?.valueCents ?? 0) + priceSum(shown) - priceSum(lines));
   const figures = [
     {
       label: listCount === 1 ? "Línea" : "Líneas",
@@ -174,6 +178,7 @@ export function ReferenceList({
       ...(q ? { note: `${total} coinciden` } : {}),
       ...(full ? { tone: "warn" as const } : {}),
     },
+    ...(listValue > 0 ? [{ label: "Valor de la lista", value: formatCents(listValue) }] : []),
   ];
 
   return (

@@ -1,5 +1,6 @@
 "use server";
 
+import { withVat } from "@/lib/vat-cost";
 import { revalidatePath } from "next/cache";
 import { parseDecimal } from "@/lib/money";
 import { getOrgId } from "@/lib/orgs";
@@ -54,7 +55,7 @@ export async function getLineSupply(lineId: string): Promise<SourceView[]> {
   const supabase = await createClient();
   const { data: rows, error: sourceError } = await supabase
     .from("supply_sources")
-    .select("id, kind, item_id, supplier_id, purchase_line_id, unit_cost_cents, quantity")
+    .select("id, kind, item_id, supplier_id, purchase_line_id, lot_id, unit_cost_cents, quantity")
     .eq("contract_item_id", lineId)
     .order("created_at");
   if (sourceError) throw new Error(friendly(sourceError));
@@ -64,6 +65,7 @@ export async function getLineSupply(lineId: string): Promise<SourceView[]> {
     item_id: string;
     supplier_id: string | null;
     purchase_line_id: string | null;
+    lot_id: string | null;
     unit_cost_cents: number | null;
     quantity: number;
   }[];
@@ -71,16 +73,22 @@ export async function getLineSupply(lineId: string): Promise<SourceView[]> {
 
   const itemIds = [...new Set(sources.map((s) => s.item_id))];
   const supplierIds = [...new Set(sources.map((s) => s.supplier_id).filter((x): x is string => !!x))];
-  const plIds = sources.map((s) => s.purchase_line_id).filter((x): x is string => !!x);
+  // Lo que sale de un lote toma el IVA de la línea de factura del lote.
+  const lotIds = [...new Set(sources.map((s) => s.lot_id).filter((x): x is string => !!x))];
+  const lotRows = lotIds.length ? ((await supabase.from("stock_lots").select("id, purchase_line_id").in("id", lotIds)).data ?? []) as { id: string; purchase_line_id: string | null }[] : [];
+  const lotLine = new Map(lotRows.map((l) => [l.id, l.purchase_line_id]));
+  const lineOf = (s: { purchase_line_id: string | null; lot_id: string | null }) => s.purchase_line_id ?? (s.lot_id ? lotLine.get(s.lot_id) ?? null : null);
+  const plIds = [...new Set(sources.map(lineOf).filter((x): x is string => !!x))];
   const [items, suppliers, pls] = await Promise.all([
     supabase.from("items").select("id, name, sku, part_numbers").in("id", itemIds),
     supplierIds.length ? supabase.from("suppliers").select("id, name").in("id", supplierIds) : { data: [], error: null },
-    plIds.length ? supabase.from("purchase_lines").select("id, purchase_id").in("id", plIds) : { data: [], error: null },
+    plIds.length ? supabase.from("purchase_lines").select("id, purchase_id, vat_rate").in("id", plIds) : { data: [], error: null },
   ]);
   for (const result of [items, suppliers, pls]) {
     if (result.error) throw new Error(friendly(result.error));
   }
-  const plRows = (pls.data ?? []) as { id: string; purchase_id: string }[];
+  const plRows = (pls.data ?? []) as { id: string; purchase_id: string; vat_rate: number | null }[];
+  const vatByLine = new Map(plRows.map((p) => [p.id, p.vat_rate]));
   const { data: purchaseRows, error: purchaseError } = plRows.length
     ? await supabase.from("purchases").select("id, number").in("id", [...new Set(plRows.map((p) => p.purchase_id))])
     : { data: [], error: null };
@@ -98,7 +106,8 @@ export async function getLineSupply(lineId: string): Promise<SourceView[]> {
     itemSku: itemById.get(s.item_id)?.sku ?? null,
     partNumbers: itemById.get(s.item_id)?.part_numbers ?? [],
     supplier: s.supplier_id ? (supplierById.get(s.supplier_id) ?? "") : "",
-    costCents: s.unit_cost_cents === null ? null : Number(s.unit_cost_cents),
+    // Costo final con IVA por unidad.
+    costCents: s.unit_cost_cents === null ? null : withVat(Number(s.unit_cost_cents), vatByLine.get(lineOf(s) ?? "")),
     quantity: Number(s.quantity),
   }));
 }

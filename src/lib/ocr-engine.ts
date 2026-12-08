@@ -265,3 +265,11 @@ export async function gridFromImage(file: Blob, onProgress: (p: number) => void)
     return { grid: gridFromWords(reading.words, borders), raw: reading.lines.map((l) => l.text.trim()).filter(Boolean).join("\n") };
   });
 }
+
+// Texto de una captura (comprobante de pago, por ejemplo), renglón por renglón. Todo ocurre en el navegador.
+export async function textFromImage(file: Blob, onProgress: (p: number) => void): Promise<string> {
+  return withOcr(file, onProgress, async (ocr) => {
+    const reading = await ocr.read((r) => r.lines.length > 3);
+    return reading.lines.map((l) => l.text.trim()).filter(Boolean).join("\n");
+  });
+}

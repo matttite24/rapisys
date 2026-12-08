@@ -1,5 +1,6 @@
 import type { createClient } from "@/lib/supabase/server";
 import type { DbError } from "@/lib/db-error";
+import { withVat } from "@/lib/vat-cost";
 
 // Producto real de la bodega que cubre una línea del proceso (lo asignado en Abastecimiento).
 export type DeliveryProduct = {
@@ -11,6 +12,8 @@ export type DeliveryProduct = {
   line: string | null;
   supplier: string;
   quantity: number;
+  // Costo final por unidad, con IVA y con el descuento al pagar si lo hubo (null si no se conoce).
+  unitCostCents?: number | null;
 };
 
 type Db = Awaited<ReturnType<typeof createClient>>;
@@ -21,12 +24,12 @@ export async function loadLineProducts(db: Db, lineIds: string[], fail: (error: 
   const out = new Map<string, DeliveryProduct[]>();
   if (!lineIds.length) return out;
   const batches = (ids: string[]) => Array.from({ length: Math.ceil(ids.length / 100) }, (_, i) => ids.slice(i * 100, (i + 1) * 100));
-  type Source = { id: string; contract_item_id: string; item_id: string; supplier_id: string | null; quantity: number };
+  type Source = { id: string; contract_item_id: string; item_id: string; supplier_id: string | null; quantity: number; unit_cost_cents: number | null; purchase_line_id: string | null; lot_id: string | null };
   const sourceBatches = await Promise.all(batches(lineIds).map(async (ids) => {
     const rows: Source[] = [];
     for (let offset = 0; ; offset += 1000) {
       const result = await db.from("supply_sources")
-        .select("id, contract_item_id, item_id, supplier_id, quantity")
+        .select("id, contract_item_id, item_id, supplier_id, quantity, unit_cost_cents, purchase_line_id, lot_id")
         .in("contract_item_id", ids).eq("kind", "bodega")
         .order("created_at").order("id").range(offset, offset + 999);
       if (result.error) throw fail(result.error);
@@ -38,6 +41,16 @@ export async function loadLineProducts(db: Db, lineIds: string[], fail: (error: 
   const sources = sourceBatches.flat();
   const itemIds = [...new Set(sources.map((r) => r.item_id))];
   const supplierIds = [...new Set(sources.map((r) => r.supplier_id).filter((id): id is string => !!id))];
+  // IVA de cada producto: el de la línea de factura de su lote (o de la compra directa); sin dato, 15 %.
+  const lotIds = [...new Set(sources.map((r) => r.lot_id).filter((id): id is string => !!id))];
+  const lotResults = await Promise.all(batches(lotIds).map((ids) => db.from("stock_lots").select("id, purchase_line_id").in("id", ids)));
+  for (const result of lotResults) if (result.error) throw fail(result.error);
+  const lotLine = new Map(lotResults.flatMap((r) => r.data ?? []).map((l) => [l.id as string, l.purchase_line_id as string | null]));
+  const lineOf = (s: Source) => s.purchase_line_id ?? (s.lot_id ? lotLine.get(s.lot_id) ?? null : null);
+  const plIds = [...new Set(sources.map(lineOf).filter((id): id is string => !!id))];
+  const plResults = await Promise.all(batches(plIds).map((ids) => db.from("purchase_lines").select("id, vat_rate").in("id", ids)));
+  for (const result of plResults) if (result.error) throw fail(result.error);
+  const vatByLine = new Map(plResults.flatMap((r) => r.data ?? []).map((p) => [p.id as string, p.vat_rate as number | null]));
   const [itemResults, supplierResults] = await Promise.all([
     Promise.all(batches(itemIds).map((ids) => db.from("items").select("id, name, sku, part_numbers, description, line").in("id", ids))),
     Promise.all(batches(supplierIds).map((ids) => db.from("suppliers").select("id, name").in("id", ids))),
@@ -55,6 +68,7 @@ export async function loadLineProducts(db: Db, lineIds: string[], fail: (error: 
       partNumbers: item?.part_numbers ?? [], description: item?.description ?? null, line: item?.line ?? null,
       supplier: source.supplier_id ? (supplierById.get(source.supplier_id) ?? "") : "",
       quantity: Number(source.quantity),
+      ...(source.unit_cost_cents == null ? {} : { unitCostCents: withVat(Number(source.unit_cost_cents), vatByLine.get(lineOf(source) ?? "")) }),
     });
     out.set(source.contract_item_id, products);
   }

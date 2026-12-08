@@ -408,8 +408,14 @@ export function LineRow({ rc, line: l, target }: { rc: Reconcile; line: InvoiceL
             <span className="truncate">{l.name}</span>
             <ItemEditButton org={rc.org} itemId={l.itemId} label={`Editar «${l.name}»`} className="size-6 shrink-0 text-muted-foreground" />
           </span>
-          {/* Precio unitario de la factura (sin IVA), para compararlo con lo que paga el proceso. */}
-          <span className="num shrink-0 text-xs text-muted-foreground">{formatCents(l.unitCostCents)}</span>
+          {/* Costo unitario final (con IVA): el de la factura o, con descuento al pagar, el costo con descuento (la factura va tachada). */}
+          <span
+            className="num shrink-0 text-xs text-muted-foreground"
+            title={l.invoiceUnitCostCents !== undefined ? `Costo final con IVA y descuento. En la factura: ${formatCents(l.invoiceUnitCostCents)}` : undefined}
+          >
+            {l.invoiceUnitCostCents !== undefined && <span className="mr-1 line-through opacity-60">{formatCents(l.invoiceUnitCostCents)}</span>}
+            {formatCents(l.unitCostCents)}
+          </span>
         </span>
       </SelectableRow>
       {selected && <AssignTo rc={rc} target={target} />}

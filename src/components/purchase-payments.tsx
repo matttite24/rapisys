@@ -10,7 +10,11 @@ import { FieldError } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { NativeSelect } from "@/components/ui/native-select";
 import { applyCreditNote } from "@/lib/credit-note-actions";
-import { addPurchaseMovement, deletePurchaseMovement, type PaymentResult } from "@/lib/payment-actions";
+import { getFileUrl } from "@/lib/file-actions";
+import { FILE_ACCEPT, MAX_FILE_BYTES, resolveMime } from "@/lib/files";
+import { matchBank, parseReceipt } from "@/lib/receipt-parse";
+import { uploadPurchaseFile } from "@/lib/upload-purchase-file";
+import { addPurchaseMovement, attachPaymentReceipt, deletePurchaseMovement, type PaymentResult } from "@/lib/payment-actions";
 import { MOVEMENT_LABEL, PAY_METHODS, invoiceBalance, type AdvanceOption, type BankOption, type CreditNoteOption, type Movement, type MovementKind } from "@/lib/payments";
 import { formatIso, todayEcuador } from "@/lib/dates";
 import { centsToInput, formatCents, parseCents, parseDecimal } from "@/lib/money";
@@ -150,6 +154,7 @@ export function PurchasePayments({
               </div>
               <div className="flex items-center gap-3">
                 <span className="num font-mono">{formatCents(m.amount_cents)}</span>
+                {m.receipt_file_id && <ViewReceipt org={org} contractId={contractId} fileId={m.receipt_file_id} />}
                 {canAct && <DeleteMovement org={org} contractId={contractId} id={m.id} />}
               </div>
             </li>
@@ -157,6 +162,26 @@ export function PurchasePayments({
         </ul>
       )}
     </div>
+  );
+}
+
+function ViewReceipt({ org, contractId, fileId }: { org: string; contractId: string; fileId: string }) {
+  const [busy, setBusy] = useState(false);
+  return (
+    <Button
+      size="sm"
+      variant="outline"
+      disabled={busy}
+      onClick={async () => {
+        setBusy(true);
+        const r = await getFileUrl(org, contractId, fileId, "view");
+        setBusy(false);
+        if (r.error || !r.url) return void toast.error(r.error ?? "No se pudo abrir el comprobante.");
+        window.open(r.url, "_blank", "noopener");
+      }}
+    >
+      {busy ? "Abriendo…" : "Comprobante"}
+    </Button>
   );
 }
 
@@ -227,13 +252,69 @@ function MovementForm({
     setPct(base > 0 && cents > 0 ? String(Math.round((cents / base) * 10000) / 100).replace(".", ",") : "");
   };
   const discountCents = kind === "payment" ? centsOf(disc) : 0;
+  // Campos que el comprobante puede completar.
+  const [bankId, setBankId] = useState("");
+  const [reference, setReference] = useState("");
+  const [notes, setNotes] = useState("");
+  // Comprobante de pago: se guarda como archivo del movimiento y, si es una imagen, se leen sus datos.
+  const [receipt, setReceipt] = useState<File | null>(null);
+  const [reading, setReading] = useState<number | null>(null);
   const [state, setState] = useState<PaymentResult>();
   const [saving, setSaving] = useState(false);
+
+  // Pegar el comprobante: con el botón (lee el portapapeles) o con Ctrl/⌘+V sobre el formulario si lo copiado es una imagen.
+  async function pasteReceipt() {
+    try {
+      for (const item of await navigator.clipboard.read()) {
+        const type = item.types.find((t) => t.startsWith("image/"));
+        if (!type) continue;
+        const blob = await item.getType(type);
+        return void pickReceipt(new File([blob], `comprobante-${Date.now()}.${type.split("/")[1] || "png"}`, { type }));
+      }
+      toast.info("No hay una imagen en el portapapeles. Copia la captura del comprobante e inténtalo de nuevo.");
+    } catch {
+      toast.error("No se pudo leer el portapapeles. Usa Ctrl/⌘+V sobre el formulario o elige el archivo.");
+    }
+  }
+  function onPasteImage(e: React.ClipboardEvent) {
+    const file = Array.from(e.clipboardData.files).find((f) => f.type.startsWith("image/"));
+    if (!file || kind !== "payment") return;
+    e.preventDefault();
+    void pickReceipt(file.name && file.name !== "image.png" ? file : new File([file], `comprobante-${Date.now()}.png`, { type: file.type }));
+  }
+
+  async function pickReceipt(f: File | null) {
+    if (!f) return setReceipt(null);
+    if (f.size > MAX_FILE_BYTES) return void toast.error("El archivo supera los 15 MB.");
+    if (!resolveMime(f.name, f.type)) return void toast.error("Sube una imagen o un PDF del comprobante.");
+    setReceipt(f);
+    if (!f.type.startsWith("image/") || f.type === "image/heic") return;
+    setReading(0);
+    try {
+      const { textFromImage } = await import("@/lib/ocr-engine");
+      const data = parseReceipt(await textFromImage(f, (p) => setReading(Math.round(p * 100))));
+      const got: string[] = [];
+      if (data.amountCents && kind === "payment") { setAmount(centsToInput(data.amountCents)); got.push("monto"); }
+      if (data.date) { setDate(data.date); got.push("fecha"); }
+      if (data.reference) { setReference(data.reference); got.push("comprobante"); }
+      const bank = matchBank(data.accountDigits, banks);
+      if (bank) { setBankId(bank); got.push("cuenta"); }
+      const memo = [data.payee ? `A ${data.payee}` : "", data.reason ? `Motivo: ${data.reason}` : ""].filter(Boolean).join(" · ");
+      if (memo) { setNotes(memo.slice(0, 500)); got.push("notas"); }
+      if (got.length) toast.success(`Tomé del comprobante: ${got.join(", ")}.${data.reference ? "" : " No encontré el N.º de comprobante: escríbelo."} Revísalos antes de guardar.`);
+      else toast.info("No pude leer datos del comprobante. Escríbelos a mano; el archivo se guarda igual.");
+    } catch {
+      toast.info("No pude leer el comprobante. Escribe los datos a mano; el archivo se guarda igual.");
+    } finally {
+      setReading(null);
+    }
+  }
   const errors = state?.fields ?? {};
 
   return (
     <form
       noValidate
+      onPaste={onPasteImage}
       className="grid gap-4 border bg-muted/30 p-4 md:grid-cols-3 [&_input]:bg-background"
       onSubmit={(e) => {
         e.preventDefault();
@@ -243,6 +324,12 @@ function MovementForm({
         setSaving(true);
         startTransition(async () => {
           const r = kind === "credit_note" ? await applyCreditNote(org, contractId, purchaseId, data) : await addPurchaseMovement(org, contractId, purchaseId, data);
+          const movementId = "id" in r ? (r.id as string | undefined) : undefined;
+          if (r.ok && movementId && receipt) {
+            const up = await uploadPurchaseFile(org, contractId, purchaseId, receipt);
+            const link = up.id ? await attachPaymentReceipt(org, contractId, movementId, up.id) : { error: up.error };
+            if (link.error) toast.error(`El pago se registró, pero el comprobante no se guardó: ${link.error}`);
+          }
           setSaving(false);
           setState(r);
           if (r.ok) {
@@ -289,7 +376,7 @@ function MovementForm({
           </FormField>
           <FormField name="bank_account_id" label="Cuenta de Bancos (opcional)" error={errors.bank_account_id}>
             {(a11y) => (
-              <NativeSelect {...a11y} className="w-full" defaultValue="">
+              <NativeSelect {...a11y} className="w-full" value={bankId} onChange={(e) => setBankId(e.target.value)}>
                 <option value="">Sin cuenta (efectivo u otra)</option>
                 {banks.map((b) => <option key={b.id} value={b.id}>{b.label}</option>)}
               </NativeSelect>
@@ -317,12 +404,46 @@ function MovementForm({
       )}
       {kind !== "credit_note" && (
         <FormField name="reference" label="N.º de comprobante (opcional)">
-          {(a11y) => <Input {...a11y} maxLength={100} className="font-mono" />}
+          {(a11y) => <Input {...a11y} maxLength={100} className="font-mono" value={reference} onChange={(e) => setReference(e.target.value)} />}
         </FormField>
       )}
       <FormField name="notes" label="Notas (opcional)" className="md:col-span-2">
-        {(a11y) => <Input {...a11y} maxLength={500} />}
+        {(a11y) => <Input {...a11y} maxLength={500} value={notes} onChange={(e) => setNotes(e.target.value)} />}
       </FormField>
+      {kind === "payment" && (
+        <FormField
+          name="receipt"
+          label="Comprobante de pago (opcional)"
+          className="md:col-span-3"
+          hint="Sube o pega (Ctrl/⌘+V) la captura o el PDF de la transferencia: se guarda con este pago y, si es una imagen, se toman monto, fecha, comprobante, cuenta y motivo."
+        >
+          {(a11y) => (
+            <div className="flex flex-wrap items-center gap-3">
+              <Input
+                {...a11y}
+                type="file"
+                accept={FILE_ACCEPT}
+                disabled={saving || reading !== null}
+                className="max-w-sm cursor-pointer"
+                onChange={(e) => {
+                  void pickReceipt(e.target.files?.[0] ?? null);
+                  e.target.value = "";
+                }}
+              />
+              <Button type="button" variant="outline" disabled={saving || reading !== null} onClick={() => void pasteReceipt()}>
+                Pegar del portapapeles
+              </Button>
+              {reading !== null && <span className="num font-mono text-xs text-muted-foreground" role="status">Leyendo el comprobante… {reading}%</span>}
+              {receipt && reading === null && (
+                <span className="flex items-center gap-2 text-xs text-muted-foreground">
+                  <span className="truncate" title={receipt.name}>{receipt.name}</span>
+                  <Button type="button" size="sm" variant="ghost" onClick={() => setReceipt(null)}>Quitar</Button>
+                </span>
+              )}
+            </div>
+          )}
+        </FormField>
+      )}
       {state?.error && <div className="md:col-span-3"><FieldError>{state.error}</FieldError></div>}
       <div className="flex gap-2 md:col-span-3">
         <Button type="submit" variant="brand" disabled={saving}>{saving ? "Guardando…" : "Guardar"}</Button>

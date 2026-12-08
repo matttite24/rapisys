@@ -28,6 +28,7 @@ import { DEFAULT_SUPPLY_COLUMNS, useSupplyColumns, type SupplyColumn } from "@/c
 import { SupplyList, SupplyListSkeleton } from "@/components/supply-list";
 import { AddLineButton, SupplyAddLine } from "@/components/supply-add-line";
 import { cn } from "@/lib/utils";
+import { formatCents } from "@/lib/money";
 
 // Columnas que caben en el teléfono.
 const MOBILE_COLS: Set<SupplyColumn> = new Set<SupplyColumn>(["quantity", "state"]);
@@ -290,7 +291,12 @@ export function SupplyBoard({
           </Button>
         </div>
       </HeaderSlot>
-      <PageFigures figures={[{ label: totalLines === 1 ? "Línea" : "Líneas", value: q || estado ? `${total} de ${totalLines}` : String(totalLines) }]} />
+      <PageFigures
+        figures={[
+          { label: totalLines === 1 ? "Línea" : "Líneas", value: q || estado ? `${total} de ${totalLines}` : String(totalLines) },
+          ...(loaded?.valueCents ? [{ label: "Valor de la lista", value: formatCents(loaded.valueCents) }] : []),
+        ]}
+      />
       <ListTabs
         scope={contractId}
         lists={lists}

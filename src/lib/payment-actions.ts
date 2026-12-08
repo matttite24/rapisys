@@ -9,7 +9,7 @@ import { getOrgId } from "@/lib/orgs";
 import { isMovementKind, isPayMethod } from "@/lib/payments";
 import { createClient } from "@/lib/supabase/server";
 
-export type PaymentResult = { error?: string; fields?: Record<string, string>; ok?: boolean };
+export type PaymentResult = { error?: string; fields?: Record<string, string>; ok?: boolean; id?: string };
 
 const text = (fd: FormData, key: string) => String(fd.get(key) ?? "").trim();
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -74,7 +74,7 @@ export async function addPurchaseMovement(org: string, contractId: string, purch
     if (discountError) return { error: friendly(discountError) };
     discountId = made as string;
   }
-  const { error } = await supabase.rpc("purchase_movement_add", {
+  const { data: movementId, error } = await supabase.rpc("purchase_movement_add", {
     p_purchase_id: purchaseId,
     p_kind: kind,
     p_amount_cents: amount.cents,
@@ -94,6 +94,20 @@ export async function addPurchaseMovement(org: string, contractId: string, purch
   const label = await purchaseLabel(supabase, purchaseId);
   const what = kind === "payment" ? "Registró un pago" : kind === "credit" ? "Registró a crédito" : kind === "discount" ? "Aplicó un descuento" : "Aplicó un anticipo";
   await logPurchase(org, contractId, `${what} de ${formatCents(amount.cents)} en ${label.text}${discountCents > 0 ? ` (con un descuento de ${formatCents(discountCents)})` : ""}`, "purchase_payment");
+  return { ok: true, id: (movementId as string | null) ?? undefined };
+}
+
+// Enlaza el comprobante (un archivo ya subido a esta compra) al movimiento de pago.
+export async function attachPaymentReceipt(org: string, contractId: string, movementId: string, fileId: string): Promise<PaymentResult> {
+  await requireUser();
+  if (!UUID.test(movementId) || !UUID.test(fileId)) return { error: "El comprobante no es válido." };
+  const supabase = await createClient();
+  const { data: file } = await supabase.from("contract_files").select("id").eq("id", fileId).eq("contract_id", contractId).maybeSingle();
+  if (!file) return { error: "No encontramos el comprobante subido." };
+  const { data, error } = await supabase.from("purchase_payments").update({ receipt_file_id: fileId }).eq("id", movementId).select("id");
+  if (error) return { error: friendly(error) };
+  if (!data?.length) return { error: "No encontramos el movimiento." };
+  refresh(org, contractId);
   return { ok: true };
 }
 

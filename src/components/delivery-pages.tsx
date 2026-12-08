@@ -9,6 +9,7 @@ import { PrintAction } from "@/components/print-button";
 import { HeaderAction, HeaderCrumb } from "@/components/header-action";
 import { PageFigures } from "@/components/page-shortcuts";
 import { DeliveryBoard } from "@/components/delivery-board";
+import { DeliveryExport } from "@/components/delivery-export";
 import { ArrowLeft01Icon, File01Icon } from "@hugeicons/core-free-icons";
 import type { DeliveryPhoto } from "@/components/delivery-photos";
 import { FILES_BUCKET } from "@/lib/files";
@@ -375,6 +376,7 @@ async function View({ params }: { params: DeliveryParams }) {
       <HeaderCrumb>{code(d.number)}</HeaderCrumb>
       <HeaderAction icon={ArrowLeft01Icon} label="Volver" href={`${base}/entregas`} secondary />
       <HeaderAction icon={File01Icon} label="Ver documento" href={`${base}/entregas/${deliveryId}/documento`} />
+      <DeliveryExport href={`${base}/entregas/${deliveryId}/excel`} lines={items.map((i) => ({ n: i.n, part_number: i.part_number, description: i.description }))} />
       <PageFigures figures={[
         { label: items.length === 1 ? "Línea" : "Líneas", value: String(items.length) },
         { label: totalUnits === 1 ? "Unidad" : "Unidades", value: String(totalUnits) },

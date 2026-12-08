@@ -18,4 +18,6 @@ export type ListView = {
   other: string;
   plate: string;
   unitNumber: string;
+  // Valor de la lista: suma del precio referencial de sus líneas (solo se calcula para la lista activa).
+  valueCents?: number;
 };

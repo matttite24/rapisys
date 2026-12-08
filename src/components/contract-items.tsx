@@ -127,8 +127,12 @@ async function Items({ params, searchParams }: { params: IdParams; searchParams:
   }));
 
   const extras = await assetExtras(supabase, view.lists.map((l) => l.asset_id));
+  const valueCents = view.active_id
+    ? (((await supabase.from("contract_items").select("reference_price_cents").eq("list_id", view.active_id).limit(1000)).data ?? []) as { reference_price_cents: number | null }[]).reduce((s, r) => s + Number(r.reference_price_cents ?? 0), 0)
+    : 0;
   const lists: ListView[] = view.lists.map((l) => ({
     id: l.id,
+    valueCents: l.id === view.active_id ? valueCents : undefined,
     assetId: l.asset_id,
     name: l.name,
     count: Number(l.count),

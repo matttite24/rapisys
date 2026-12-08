@@ -360,7 +360,7 @@ async function Detail({ params }: { params: PurchaseParams }) {
   const [movRes, advRes, bankRes, orgRes, noteRes] = await Promise.all([
     supabase
       .from("purchase_payments")
-      .select("id, kind, amount_cents, moved_on, due_on, method, bank_account_id, advance_id, credit_note_id, reference, notes")
+      .select("id, kind, amount_cents, moved_on, due_on, method, bank_account_id, advance_id, credit_note_id, reference, notes, receipt_file_id")
       .eq("purchase_id", purchaseId)
       .order("moved_on")
       .order("created_at"),
@@ -401,12 +401,12 @@ async function Detail({ params }: { params: PurchaseParams }) {
     .map(({ n, remaining }) => ({ id: n.id, remainingCents: remaining, label: `N.º ${n.number} · ${formatIso(n.issued_on)} · saldo ${formatCents(remaining)}` }));
   const noteRef = new Map(noteRows.map((n) => [n.id, `Nota de crédito N.º ${n.number}`]));
   const advanceRef = new Map(advRows.map((a) => [a.id, `Anticipo ${formatIso(a.paid_on)}`]));
-  const movements: Movement[] = ((movRes.data ?? []) as { id: string; kind: Movement["kind"]; amount_cents: number; moved_on: string; due_on: string | null; method: string | null; bank_account_id: string | null; advance_id: string | null; credit_note_id: string | null; reference: string; notes: string }[]).map((m) => ({
+  const movements: Movement[] = ((movRes.data ?? []) as { id: string; kind: Movement["kind"]; amount_cents: number; moved_on: string; due_on: string | null; method: string | null; bank_account_id: string | null; advance_id: string | null; credit_note_id: string | null; reference: string; notes: string; receipt_file_id: string | null }[]).map((m) => ({
     id: m.id, kind: m.kind, amount_cents: Number(m.amount_cents), moved_on: m.moved_on, due_on: m.due_on, method: m.method,
     bank: m.bank_account_id ? (bankLabel.get(m.bank_account_id) ?? null) : null,
     advance_ref: m.advance_id ? (advanceRef.get(m.advance_id) ?? "Anticipo") : null,
     credit_note_ref: m.credit_note_id ? (noteRef.get(m.credit_note_id) ?? "Nota de crédito") : null,
-    reference: m.reference, notes: m.notes,
+    reference: m.reference, notes: m.notes, receipt_file_id: m.receipt_file_id,
   }));
 
   // Lo que se paga por la compra (factura + transporte aparte) y cómo va: estado de pago, lo que falta y la recepción.

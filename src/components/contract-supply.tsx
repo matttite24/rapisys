@@ -1,3 +1,4 @@
+import { withVat } from "@/lib/vat-cost";
 import { Suspense } from "react";
 import { connection } from "next/server";
 import Link from "next/link";
@@ -112,12 +113,31 @@ async function Supply({ params, searchParams }: { params: IdParams; searchParams
     // Lo asignado ya trae el producto (una sola consulta); si la relación no se resuelve, se pide aparte más abajo.
     lineIds.length
       ? supabase.from("supply_sources")
-          .select("contract_item_id, item_id, quantity, kind, unit_cost_cents, items(id, name, sku, part_numbers, is_service)")
+          .select("contract_item_id, item_id, quantity, kind, unit_cost_cents, items(id, name, sku, part_numbers, is_service), purchase_lines(vat_rate), stock_lots(purchase_lines(vat_rate))")
           .in("contract_item_id", lineIds).order("created_at")
       : Promise.resolve({ data: [], error: null }),
   ]);
+  // Valor de la lista activa: lo que cuestan, con IVA, los productos ya asignados a sus líneas (cantidad × costo final unitario).
+  type VatRef = { vat_rate: number | null };
+  type Embed<T> = T | T[] | null | undefined;
+  const first1 = <T,>(v: Embed<T>): T | undefined => (Array.isArray(v) ? v[0] : (v ?? undefined));
+  const { data: valueRows } = view.active_id
+    ? await supabase
+        .from("supply_sources")
+        .select("quantity, unit_cost_cents, purchase_lines(vat_rate), stock_lots(purchase_lines(vat_rate)), contract_items!inner(list_id)")
+        .eq("contract_items.list_id", view.active_id)
+        .limit(5000)
+    : { data: [] };
+  const valueCents: number = ((valueRows ?? []) as unknown as { quantity: number; unit_cost_cents: number | null; purchase_lines?: Embed<VatRef>; stock_lots?: Embed<{ purchase_lines?: Embed<VatRef> }> }[]).reduce((sum, r) => {
+    if (r.unit_cost_cents === null) return sum;
+    const vat = first1(r.purchase_lines)?.vat_rate ?? first1(first1(r.stock_lots)?.purchase_lines)?.vat_rate ?? null;
+    return sum + Number(r.quantity) * withVat(Number(r.unit_cost_cents), vat);
+  }, 0);
+  // La suma se redondea una sola vez al final, para que cuadre con lo pagado.
+  const valueRounded = Math.round(valueCents);
   const lists: ListView[] = view.lists.map((l) => ({
     id: l.id,
+    valueCents: l.id === view.active_id ? valueRounded : undefined,
     assetId: l.asset_id,
     name: l.name,
     count: Number(l.count),
@@ -149,7 +169,13 @@ async function Supply({ params, searchParams }: { params: IdParams; searchParams
     kind: "bodega" | "compra";
     unit_cost_cents: number | null;
     items?: Product | Product[] | null;
+    purchase_lines?: { vat_rate: number | null } | { vat_rate: number | null }[] | null;
+    stock_lots?: { purchase_lines?: { vat_rate: number | null } | { vat_rate: number | null }[] | null } | { purchase_lines?: { vat_rate: number | null } | { vat_rate: number | null }[] | null }[] | null;
   }[];
+  // Costo final con IVA de lo asignado: el IVA sale de la línea de factura (directa o por el lote); sin ese dato, 15 %.
+  const one = <T,>(v: T | T[] | null | undefined): T | undefined => (Array.isArray(v) ? v[0] : (v ?? undefined));
+  const vatOf = (x: (typeof sources)[number]) => one(x.purchase_lines)?.vat_rate ?? one(one(x.stock_lots)?.purchase_lines)?.vat_rate ?? null;
+  const unitWithVat = (x: (typeof sources)[number]) => (x.unit_cost_cents === null ? null : withVat(Number(x.unit_cost_cents), vatOf(x)));
   const itemById = new Map<string, Product>();
   for (const x of sources) {
     const embedded = Array.isArray(x.items) ? x.items[0] : x.items;
@@ -210,7 +236,7 @@ async function Supply({ params, searchParams }: { params: IdParams; searchParams
           quantity: Number(x.quantity),
           kind: x.kind,
           isService: !!item?.is_service,
-          costCents: x.unit_cost_cents === null ? null : Number(x.unit_cost_cents),
+          costCents: unitWithVat(x),
         };
       }),
   }));
