@@ -4,6 +4,7 @@ import { useEffect, useState, useTransition } from "react";
 import { toast } from "sonner";
 import { SearchInput } from "@/components/search-input";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { AssetOptionInfo } from "@/components/asset-option-info";
 import { recentAssets, searchAssets, setListAsset, type AssetResult } from "@/lib/contract-list-actions";
 import { useDebouncedSearch } from "@/lib/use-debounced-search";
 
@@ -95,13 +96,10 @@ export function ListAssetDialog({
               <button
                 type="button"
                 disabled={saving}
-                className="flex min-h-14 w-full flex-col items-start gap-0.5 px-4 py-3 text-left hover:bg-accent disabled:opacity-60"
+                className="flex min-h-16 w-full items-start px-4 py-3 text-left hover:bg-accent disabled:opacity-60"
                 onClick={() => choose(a)}
               >
-                <span className="font-medium">{a.name}</span>
-                {[a.brand, a.model, a.serial].some(Boolean) && (
-                  <span className="font-mono text-xs text-muted-foreground">{[a.brand, a.model, a.serial].filter(Boolean).join(" · ")}</span>
-                )}
+                <AssetOptionInfo asset={a} />
               </button>
             </li>
           ))}

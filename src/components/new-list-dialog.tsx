@@ -10,6 +10,7 @@ import { FieldError } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { NativeSelect } from "@/components/ui/native-select";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { AssetOptionInfo } from "@/components/asset-option-info";
 import { createList, quickCreateAsset, recentAssets, searchAssets, type AssetResult, type QuickAssetState } from "@/lib/contract-list-actions";
 import { useDebouncedSearch } from "@/lib/use-debounced-search";
 import { ASSET_KIND_LABEL } from "@/lib/items";
@@ -170,15 +171,10 @@ export function NewListDialog({
                   <button
                     type="button"
                     disabled={saving}
-                    className="flex min-h-14 w-full flex-col items-start gap-0.5 px-4 py-3 text-left hover:bg-accent disabled:opacity-60"
+                    className="flex min-h-16 w-full items-start px-4 py-3 text-left hover:bg-accent disabled:opacity-60"
                     onClick={() => createFor(a.name, a.id)}
                   >
-                    <span className="font-medium">{a.name}</span>
-                    {[a.brand, a.model, a.serial].some(Boolean) && (
-                      <span className="font-mono text-xs text-muted-foreground">
-                        {[a.brand, a.model, a.serial].filter(Boolean).join(" · ")}
-                      </span>
-                    )}
+                    <AssetOptionInfo asset={a} />
                   </button>
                 </li>
               ))}

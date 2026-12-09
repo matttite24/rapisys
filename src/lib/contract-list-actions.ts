@@ -196,6 +196,9 @@ export type AssetResult = {
   brand: string | null;
   model: string | null;
   serial: string | null;
+  unit_number: string | null;
+  plate: string | null;
+  kind: string | null;
 };
 
 // Los últimos activos usados en listas de la organización (los 5 más recientes), para no buscar nada al abrir el modal.
@@ -204,7 +207,7 @@ export async function recentAssets(org: string): Promise<AssetResult[]> {
   const orgId = await getOrgId(org);
   if (!orgId) return [];
   const supabase = await createClient();
-  const cols = "id, name, brand, model, serial";
+  const cols = "id, name, brand, model, serial, unit_number, plate, kind";
 
   const { data: lists } = await supabase
     .from("contract_lists")
@@ -233,7 +236,7 @@ export async function searchAssets(org: string, q: string): Promise<AssetResult[
   const supabase = await createClient();
   let query = supabase
     .from("assets")
-    .select("id, name, brand, model, serial")
+    .select("id, name, brand, model, serial, unit_number, plate, kind")
     .eq("organization_id", orgId)
     .order("name").order("id")
     .limit(12); // el selector avisa cuando llega a este tope
@@ -282,7 +285,7 @@ export async function quickCreateAsset(org: string, input: NewAsset): Promise<Qu
 
   const { data: sameName } = await supabase
     .from("assets")
-    .select("id, name, brand, model, serial")
+    .select("id, name, brand, model, serial, unit_number, plate, kind")
     .eq("organization_id", orgId)
     .ilike("name", v.name.replace(/[\\%_]/g, "\\$&"))
     .limit(20);
@@ -306,7 +309,7 @@ export async function quickCreateAsset(org: string, input: NewAsset): Promise<Qu
       identifier: v.identifier || null,
       other: v.other || null,
     })
-    .select("id, name, brand, model, serial")
+    .select("id, name, brand, model, serial, unit_number, plate, kind")
     .single();
   if (error) return { error: friendly(error) };
   return { asset: data as AssetResult };

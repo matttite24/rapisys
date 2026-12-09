@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { Cancel01Icon, Car01Icon, Search01Icon, Tick02Icon } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
+import { AssetOptionInfo } from "@/components/asset-option-info";
 import { claimRightPanel, setRightPanelOpen, useOnRightPanelClaimed, useRightPanelOpen } from "@/components/use-side-panel";
 import { searchAssets, type AssetResult } from "@/lib/contract-list-actions";
 import { setLineAssets } from "@/lib/supply-actions";
@@ -245,15 +246,14 @@ export function LineAssetPicker({
                           save([{ id: a.id, name: a.name }]);
                           onOpenChange(false);
                         }}
-                        className={cn("flex min-h-14 w-full items-center gap-3 px-4 py-3 text-left transition-colors hover:bg-accent", on && "bg-foreground/[0.06]", !on && full && max > 1 && "opacity-50")}
+                        className={cn("flex min-h-16 w-full items-center gap-3 px-4 py-3 text-left transition-colors hover:bg-accent", on && "bg-state-stock/10", !on && full && max > 1 && "opacity-50")}
                       >
-                        <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-                          <span className={cn("text-sm", on ? "font-semibold" : "font-medium")}>{a.name}</span>
-                          {[a.brand, a.model, a.serial].some(Boolean) && (
-                            <span className="font-mono text-xs text-muted-foreground">{[a.brand, a.model, a.serial].filter(Boolean).join(" · ")}</span>
-                          )}
-                        </span>
-                        {on && <HugeiconsIcon icon={Tick02Icon} className="size-4 shrink-0" aria-hidden />}
+                        <AssetOptionInfo asset={a} selected={on} />
+                        {on && (
+                          <span className="grid size-6 shrink-0 place-items-center rounded-full bg-state-stock-solid text-state-stock-on" title="Asignado a la línea">
+                            <HugeiconsIcon icon={Tick02Icon} strokeWidth={3} className="size-3.5" aria-hidden />
+                          </span>
+                        )}
                       </button>
                     </li>
                   );
