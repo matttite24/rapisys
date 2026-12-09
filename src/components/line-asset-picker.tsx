@@ -8,13 +8,13 @@ import { Cancel01Icon, Car01Icon, Search01Icon, Tick02Icon } from "@hugeicons/co
 import { HugeiconsIcon } from "@hugeicons/react";
 import { claimRightPanel, setRightPanelOpen, useOnRightPanelClaimed, useRightPanelOpen } from "@/components/use-side-panel";
 import { searchAssets, type AssetResult } from "@/lib/contract-list-actions";
-import { setLineAsset } from "@/lib/supply-actions";
+import { setLineAssets } from "@/lib/supply-actions";
 import { useDebouncedSearch } from "@/lib/use-debounced-search";
 import { cn } from "@/lib/utils";
 
-export type LineAsset = { id: string; name: string } | null;
+export type LineAsset = { id: string; name: string };
 
-// Activo de una línea del proceso: la celda muestra el asignado y, al tocarla, abre una columna fija a la derecha (como la de
+// Activos de una línea del proceso (uno por unidad, hasta su cantidad): la celda muestra los asignados y, al tocarla, abre una columna fija a la derecha (como la de
 // asignar productos, que empuja la interfaz) con el buscador del catálogo para cambiarlo o quitarlo. Mide lo mismo que esa
 // columna: si está abierta, la cubre sin mover nada. Sin permiso (proceso cerrado) solo se ve el nombre.
 export function LineAssetPicker({
@@ -23,7 +23,8 @@ export function LineAssetPicker({
   lineId,
   line,
   description,
-  asset,
+  assets,
+  quantity,
   canAct,
 }: {
   org: string;
@@ -33,7 +34,9 @@ export function LineAssetPicker({
   line: string;
   // Nombre de la línea, para el encabezado de la barra lateral.
   description: string;
-  asset: LineAsset;
+  assets: LineAsset[];
+  // Cantidad de la línea: cuántos activos admite (uno por unidad).
+  quantity: number;
   canAct: boolean;
 }) {
   const router = useRouter();
@@ -41,9 +44,12 @@ export function LineAssetPicker({
   const [q, setQ] = useState("");
   const [pending, start] = useTransition();
   // El nombre elegido se ve al instante; el servidor confirma y refresca.
-  const [local, setLocal] = useState<LineAsset | undefined>(undefined);
-  const current = local === undefined ? asset : local;
-  const assigned = Boolean(current);
+  const [local, setLocal] = useState<LineAsset[] | undefined>(undefined);
+  const current = local === undefined ? assets : local;
+  const max = Math.max(1, Math.floor(quantity));
+  const full = current.length >= max;
+  const latest = useRef(current);
+  latest.current = current;
   const { results, loading, error, run, clear } = useDebouncedSearch((text: string) => searchAssets(org, text));
   // La columna entra y sale animando su ancho: `mounted` la mantiene en pantalla mientras sale y `shown` la abre un instante después.
   const [mounted, setMounted] = useState(false);
@@ -105,13 +111,15 @@ export function LineAssetPicker({
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open]);
 
-  function choose(next: AssetResult | null) {
-    const prev = local;
-    setLocal(next ? { id: next.id, name: next.name } : null);
-    setOpen(false);
+  // Agrega o quita un activo de la línea; la columna sigue abierta para elegir el siguiente.
+  function save(next: LineAsset[]) {
+    const prev = latest.current;
+    latest.current = next;
+    setLocal(next);
     start(async () => {
-      const res = await setLineAsset(org, contractId, lineId, next?.id ?? null);
+      const res = await setLineAssets(org, contractId, lineId, next.map((a) => a.id));
       if (res?.error) {
+        latest.current = prev;
         setLocal(prev);
         toast.error(res.error);
         return;
@@ -119,8 +127,24 @@ export function LineAssetPicker({
       router.refresh();
     });
   }
+  function toggle(a: AssetResult) {
+    const cur = latest.current;
+    if (cur.some((x) => x.id === a.id)) return save(cur.filter((x) => x.id !== a.id));
+    if (cur.length >= max) return toast.error(max === 1 ? "La línea es de una unidad: quita el activo para poner otro." : `La línea es de ${max} unidades: ya tiene ${max} activos.`);
+    save([...cur, { id: a.id, name: a.name }]);
+  }
 
-  const label = current ? <span className="break-words">{current.name}</span> : <span className="text-muted-foreground/60">{canAct ? "Asignar" : "—"}</span>;
+  const names = current.map((a) => a.name);
+  const label = names.length ? (
+    <span className="flex flex-col break-words">
+      {names.map((n, i) => (
+        <span key={i}>{n}</span>
+      ))}
+      {canAct && max > 1 && !full && <span className="text-xs text-muted-foreground/70">+ Agregar ({current.length}/{max})</span>}
+    </span>
+  ) : (
+    <span className="text-muted-foreground/60">{canAct ? "Asignar" : "—"}</span>
+  );
   if (!canAct) return <span className="text-sm">{label}</span>;
 
   return (
@@ -132,7 +156,7 @@ export function LineAssetPicker({
           onOpenChange(true);
         }}
         aria-haspopup="dialog"
-        aria-label={current ? `Activo de la ${line}: ${current.name}. Cambiar` : `Asignar activo a la ${line}`}
+        aria-label={names.length ? `Activos de la ${line}: ${names.join(", ")}. Cambiar` : `Asignar activo a la ${line}`}
         className={cn(
           "min-h-7 max-w-full rounded-md px-1.5 py-0.5 text-left text-sm transition-colors hover:bg-foreground/10 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none",
           pending && "opacity-60",
@@ -154,7 +178,7 @@ export function LineAssetPicker({
               <div className="flex h-10 shrink-0 items-center justify-between gap-3 pl-1 lg:h-13 lg:pt-2.5 lg:pb-1.5">
                 <span className="flex items-center gap-2 text-base font-semibold">
                   <HugeiconsIcon icon={Car01Icon} className="size-5" aria-hidden />
-                  Activo de la línea
+                  {max > 1 ? "Activos de la línea" : "Activo de la línea"}
                 </span>
                 <button
                   type="button"
@@ -167,6 +191,30 @@ export function LineAssetPicker({
               </div>
               <div className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-xl border bg-background">
               <p className="line-clamp-2 shrink-0 border-b px-4 py-3 text-sm text-muted-foreground">{description}</p>
+              {max > 1 && (
+                <div className="shrink-0 border-b px-4 py-3 text-sm">
+                  <p className="text-xs text-muted-foreground">
+                    {current.length} de {max} unidades con activo{full ? " · completo" : ""}
+                  </p>
+                  {current.length > 0 && (
+                    <ul aria-label="Asignados" className="mt-2 flex flex-wrap gap-1.5">
+                      {current.map((a) => (
+                        <li key={a.id} className="inline-flex max-w-full items-center gap-1 rounded-md bg-foreground/[0.07] py-0.5 pr-0.5 pl-2 text-xs">
+                          <span className="truncate">{a.name}</span>
+                          <button
+                            type="button"
+                            onClick={() => save(current.filter((x) => x.id !== a.id))}
+                            aria-label={`Quitar ${a.name}`}
+                            className="grid size-5 place-items-center rounded text-muted-foreground hover:bg-foreground/10 hover:text-foreground"
+                          >
+                            <HugeiconsIcon icon={Cancel01Icon} className="size-3" />
+                          </button>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </div>
+              )}
               <label className="flex h-12 shrink-0 items-center gap-2 border-b px-4">
                 <HugeiconsIcon icon={Search01Icon} className="size-4 text-muted-foreground" />
                 <input
@@ -186,14 +234,18 @@ export function LineAssetPicker({
                 {!error && loading && <li className="p-4 text-sm text-muted-foreground">Buscando…</li>}
                 {!error && !loading && results?.length === 0 && <li className="p-4 text-sm text-muted-foreground">Ningún activo coincide.</li>}
                 {results?.map((a) => {
-                  const on = current?.id === a.id;
+                  const on = current.some((x) => x.id === a.id);
                   return (
                     <li key={a.id}>
                       <button
                         type="button"
                         aria-current={on ? "true" : undefined}
-                        onClick={() => choose(a)}
-                        className={cn("flex min-h-14 w-full items-center gap-3 px-4 py-3 text-left transition-colors hover:bg-accent", on && "bg-foreground/[0.06]")}
+                        onClick={() => {
+                          if (max > 1) return toggle(a);
+                          save([{ id: a.id, name: a.name }]);
+                          onOpenChange(false);
+                        }}
+                        className={cn("flex min-h-14 w-full items-center gap-3 px-4 py-3 text-left transition-colors hover:bg-accent", on && "bg-foreground/[0.06]", !on && full && max > 1 && "opacity-50")}
                       >
                         <span className="flex min-w-0 flex-1 flex-col gap-0.5">
                           <span className={cn("text-sm", on ? "font-semibold" : "font-medium")}>{a.name}</span>
@@ -208,15 +260,15 @@ export function LineAssetPicker({
                 })}
                 {results && results.length >= 12 && <li className="p-4 text-xs text-muted-foreground">Se muestran los primeros 12. Afina la búsqueda.</li>}
               </ul>
-              {assigned && (
+              {current.length > 0 && (
                 <div className="shrink-0 border-t p-3">
                   <button
                     type="button"
-                    onClick={() => choose(null)}
+                    onClick={() => save([])}
                     className="flex min-h-10 w-full items-center justify-center gap-2 rounded-lg text-sm text-muted-foreground transition-colors hover:bg-foreground/[0.07] hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
                   >
                     <HugeiconsIcon icon={Cancel01Icon} className="size-4" />
-                    Quitar el activo de esta línea
+                    {max > 1 ? "Quitar todos los activos" : "Quitar el activo de esta línea"}
                   </button>
                 </div>
               )}

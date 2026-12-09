@@ -105,27 +105,28 @@ export function HeaderSlot({ children }: { children: React.ReactNode }) {
 }
 
 // Setter del título del encabezado; lo provee el shell.
-export const HeaderTitleContext = createContext<(title: React.ReactNode) => void>(() => {});
+export const HeaderTitleContext = createContext<React.Dispatch<React.SetStateAction<React.ReactNode>>>(() => {});
 
 // Reemplaza el título del módulo en el encabezado mientras la página está montada.
 export function HeaderTitle({ children }: { children: React.ReactNode }) {
   const setTitle = useContext(HeaderTitleContext);
   useEffect(() => {
     setTitle(children);
-    return () => setTitle(null);
+    // Solo borra el título si sigue siendo el suyo: si otra pantalla ya puso el suyo, no lo pisa con «nada» (dejaba el skeleton).
+    return () => setTitle((cur) => (cur === children ? null : cur));
   }, [children, setTitle]);
   return null;
 }
 
 // Última miga del encabezado cuando la pantalla sabe cómo se llama lo que muestra (p. ej. el código de una entrega, ENT-001).
 // Sin ella, las migas usan el nombre genérico de la pantalla ("Entrega").
-export const HeaderCrumbContext = createContext<(crumb: React.ReactNode) => void>(() => {});
+export const HeaderCrumbContext = createContext<React.Dispatch<React.SetStateAction<React.ReactNode>>>(() => {});
 
 export function HeaderCrumb({ children }: { children: React.ReactNode }) {
   const setCrumb = useContext(HeaderCrumbContext);
   useEffect(() => {
     setCrumb(children);
-    return () => setCrumb(null);
+    return () => setCrumb((cur) => (cur === children ? null : cur));
   }, [children, setCrumb]);
   return null;
 }

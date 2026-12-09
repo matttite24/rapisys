@@ -49,4 +49,6 @@ select
     and to_regproc('public.bank_statement_import') is not null
     and to_regproc('public.bank_account_ledger') is not null                as "bank_entries",
   to_regproc('public.bank_account_ledger_lite') is not null                 as "bank_scale",
-  pg_get_functiondef('public.bank_statement_import(uuid, jsonb, jsonb)'::regprocedure) like '%array_agg%' as "bank_lean";
+  pg_get_functiondef('public.bank_statement_import(uuid, jsonb, jsonb)'::regprocedure) like '%array_agg%' as "bank_lean",
+  to_regclass('public.contract_item_assets') is not null
+    and to_regproc('public.contract_line_assets_set') is not null           as "line_assets";

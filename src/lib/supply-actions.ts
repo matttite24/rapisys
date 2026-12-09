@@ -328,24 +328,23 @@ export async function addLineForProduct(
   return { id: data as string };
 }
 
-// Asigna (o quita, con null) el activo de una línea del proceso. Es el que ven la revisión, el consolidado y los reportes.
-export async function setLineAsset(org: string, contractId: string, lineId: string, assetId: string | null): Promise<SupplyState> {
+// Asigna los activos de una línea del proceso (uno por unidad, hasta su cantidad; lista vacía los quita). El primero es el que
+// ven la revisión y los reportes antiguos; los reportes por unidad usan todos.
+export async function setLineAssets(org: string, contractId: string, lineId: string, assetIds: string[]): Promise<SupplyState> {
   await requireUser();
   const supabase = await createClient();
-  const { data, error } = await supabase
-    .from("contract_items")
-    .update({ asset_id: assetId })
-    .eq("id", lineId)
-    .eq("contract_id", contractId)
-    .select("id");
+  const ids = [...new Set(assetIds)];
+  const { data: line } = await supabase.from("contract_items").select("id").eq("id", lineId).eq("contract_id", contractId).maybeSingle();
+  if (!line) return { error: "No tienes permiso para cambiar esta línea." };
+  const { error } = await supabase.rpc("contract_line_assets_set", { p_line_id: lineId, p_asset_ids: ids });
   if (error) {
+    if (error.message.includes("too_many_assets")) return { error: "La línea no tiene tantas unidades: quita un activo o sube la cantidad." };
     if (error.code === "23503") return { error: "No encontramos ese activo." };
     return { error: friendly(error) };
   }
-  if (!data?.length) return { error: "No tienes permiso para cambiar esta línea." };
   await defer(async () => {
     const name = await lineName(supabase, contractId, lineId);
-    await logProcess(org, contractId, assetId ? `Asignó un activo a la línea «${name}»` : `Quitó el activo de la línea «${name}»`, "line_asset");
+    await logProcess(org, contractId, ids.length ? `Asignó ${ids.length === 1 ? "un activo" : `${ids.length} activos`} a la línea «${name}»` : `Quitó los activos de la línea «${name}»`, "line_asset");
   });
   refresh(org, contractId);
   return { ok: true };

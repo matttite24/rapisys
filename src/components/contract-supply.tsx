@@ -104,11 +104,15 @@ async function Supply({ params, searchParams }: { params: IdParams; searchParams
   }
 
   const lineIds = view.lines.map((l) => l.id);
-  const [extras, { data: priceRows }, srcResult] = await Promise.all([
+  const [extras, { data: priceRows }, { data: assetRows }, srcResult] = await Promise.all([
     assetExtras(supabase, view.lists.map((l) => l.asset_id)),
     // Precio referencial (total de la fila) de las líneas de esta página.
     lineIds.length
       ? supabase.from("contract_items").select("id, reference_price_cents, internal_code, reference, asset_id, assets(name)").in("id", lineIds)
+      : Promise.resolve({ data: [] }),
+    // Activos de cada línea (uno por unidad), en el orden en que se asignaron.
+    lineIds.length
+      ? supabase.from("contract_item_assets").select("contract_item_id, position, asset_id, assets(name)").in("contract_item_id", lineIds).order("position")
       : Promise.resolve({ data: [] }),
     // Lo asignado ya trae el producto (una sola consulta); si la relación no se resuelve, se pide aparte más abajo.
     lineIds.length
@@ -201,16 +205,15 @@ async function Supply({ params, searchParams }: { params: IdParams; searchParams
     ((priceRows ?? []) as { id: string; internal_code?: string | null; reference?: string | null }[]).map((r) => [r.id, { code: r.internal_code ?? "", reference: r.reference ?? "" }]),
   );
 
-  // Activo asignado a cada línea (id y nombre).
-  const assetById = new Map(
-    ((priceRows ?? []) as { id: string; asset_id?: string | null; assets?: { name: string } | { name: string }[] | null }[]).map((r) => {
-      const a = Array.isArray(r.assets) ? r.assets[0] : r.assets;
-      return [r.id, r.asset_id && a ? { id: r.asset_id, name: a.name } : null] as const;
-    }),
-  );
+  // Activos asignados a cada línea (id y nombre), en orden.
+  const assetsByLine = new Map<string, { id: string; name: string }[]>();
+  for (const r of (assetRows ?? []) as { contract_item_id: string; asset_id: string; assets?: { name: string } | { name: string }[] | null }[]) {
+    const a = Array.isArray(r.assets) ? r.assets[0] : r.assets;
+    if (a) assetsByLine.set(r.contract_item_id, [...(assetsByLine.get(r.contract_item_id) ?? []), { id: r.asset_id, name: a.name }]);
+  }
 
   const lines: SupplyLine[] = view.lines.map((l) => ({
-    asset: assetById.get(l.id) ?? null,
+    assets: assetsByLine.get(l.id) ?? [],
     id: l.id,
     referenceCents: refById.get(l.id) ?? null,
     listId: l.list_id,

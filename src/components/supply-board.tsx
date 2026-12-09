@@ -50,8 +50,8 @@ export type SupplyLine = {
   purchased: number;
   delivered: number;
   costCents: number | null;
-  // Activo asignado a la línea (null: ninguno todavía).
-  asset: LineAsset;
+  // Activos asignados a la línea, en orden (uno por unidad como máximo).
+  assets: LineAsset[];
   // Precio referencial TOTAL de la línea (sin IVA): lo que paga el proceso por ella.
   referenceCents: number | null;
   state: SupplyState;

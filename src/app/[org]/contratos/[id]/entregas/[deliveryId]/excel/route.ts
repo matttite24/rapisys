@@ -2,8 +2,8 @@ import type { NextRequest } from "next/server";
 import { getContract } from "@/lib/contract-data";
 import { formatIso } from "@/lib/dates";
 import { parseDeliveryColumns, parseRowNumbers } from "@/lib/delivery-columns";
-import { buildDeliveryWorkbook, type DeliveryExcelLine } from "@/lib/delivery-excel";
-import { assetsForLines } from "@/lib/line-assets";
+import { buildDeliveryWorkbook, splitLineByAssets, type DeliveryExcelLine } from "@/lib/delivery-excel";
+import { assetsForLines, ownAssetsForLines } from "@/lib/line-assets";
 import { loadLineProducts } from "@/lib/line-products";
 import { lineCostCents } from "@/components/delivery-lines";
 import { createClient } from "@/lib/supabase/server";
@@ -54,6 +54,8 @@ export async function GET(req: NextRequest, ctx: RouteContext<"/[org]/contratos/
     }
     // Activo de cada línea: el de sus productos y, si no tiene, el de la lista.
     const byLine = await assetsForLines(supabase, rows.map((r) => r.id));
+    // Activos asignados a la línea (uno por unidad): con más de uno, el reporte lleva una fila por unidad.
+    const own = await ownAssetsForLines(supabase, rows.map((r) => r.id));
     const { data: listRow } = await supabase.from("contract_lists").select("asset_id").eq("id", d.list_id).maybeSingle();
     const { data: listAsset } = listRow?.asset_id ? await supabase.from("assets").select("name, brand, model").eq("id", listRow.asset_id).maybeSingle() : { data: null };
     const listAssetName = listAsset
@@ -62,14 +64,15 @@ export async function GET(req: NextRequest, ctx: RouteContext<"/[org]/contratos/
           return detail && !String(listAsset.name).toLowerCase().includes(detail.toLowerCase()) ? `${listAsset.name} (${detail})` : String(listAsset.name);
         })()
       : "";
-    lines = rows.map((it) => {
+    lines = rows.flatMap((it) => {
       const ps = products.get(it.id) ?? [];
-      return {
+      const line: DeliveryExcelLine = {
         n: it.n, date: dateText, asset: byLine.get(it.id)?.length ? byLine.get(it.id)!.join("; ") : listAssetName, partNumber: it.part_number ?? "", description: it.description, quantity: qty.get(it.id) ?? 0, unit: unitLabel(it.unit),
         products: ps.map((p) => (ps.length > 1 ? `${p.name} (${p.quantity})` : p.name)).join("\n"),
         suppliers: [...new Set(ps.map((p) => p.supplier).filter(Boolean))].join("\n"),
         costCents: lineCostCents(ps),
       };
+      return splitLineByAssets(line, (own.get(it.id) ?? []).map((a) => a.name));
     });
   }
 
