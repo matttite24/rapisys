@@ -30,7 +30,7 @@ export function BankMovement({ org, accountId }: { org: string; accountId: strin
   // Las cuentas para transferir se piden al abrir el cajón (no en cada visita a la pantalla).
   const [accounts, setAccounts] = useState<AccountOption[] | null>(null);
   useEffect(() => {
-    if (open && accounts === null) void getAccountOptions().then(setAccounts);
+    if (open && accounts === null) void getAccountOptions(org).then(setAccounts);
   }, [open, accounts]);
   const canTransfer = (accounts?.length ?? 0) >= 2;
   const done = () => setOpen(false);

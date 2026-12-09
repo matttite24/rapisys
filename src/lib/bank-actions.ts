@@ -157,10 +157,12 @@ export async function deleteBankTransfer(org: string, id: string): Promise<Trans
 
 // Cuentas de la organización para elegir el destino de una transferencia. Se piden al abrir el cajón «Movimiento» (no en cada visita a la
 // pantalla): la mayoría de las veces no se usan.
-export async function getAccountOptions(): Promise<{ id: string; label: string }[]> {
+export async function getAccountOptions(org: string): Promise<{ id: string; label: string }[]> {
   await requireUser();
+  const orgId = await getOrgId(org);
+  if (!orgId) return [];
   const supabase = await createClient();
-  const { data, error } = await supabase.from("bank_accounts").select("id, bank, account_number").order("bank").order("account_number").limit(200);
+  const { data, error } = await supabase.from("bank_accounts").select("id, bank, account_number").eq("organization_id", orgId).order("bank").order("account_number").limit(200);
   if (error) {
     logDbError("bancos: cuentas para transferir", error);
     return [];
