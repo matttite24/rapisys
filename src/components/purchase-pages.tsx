@@ -1,7 +1,6 @@
 import { PageLoading } from "@/components/page-loading";
 import { FormLoading } from "@/components/form-loading";
 import { fetchIn, ok, fetchAllRes } from "@/lib/db-error";
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Badge } from "@/components/ui/badge";
 import { purchaseState } from "@/lib/purchase-state";
 import { Suspense } from "react";
@@ -9,7 +8,7 @@ import { connection } from "next/server";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { PageSection, STATS } from "@/components/page-section";
-import { PageFigures, type PageFigure } from "@/components/page-shortcuts";
+import { PageFigures } from "@/components/page-shortcuts";
 import { AttachFiles } from "@/components/attach-files";
 import { ItemEditButton } from "@/components/item-edit-drawer";
 import { DeletePurchase, VoidReceipt } from "@/components/purchase-actions-ui";
@@ -21,6 +20,7 @@ import { XmlInfoList } from "@/components/xml-info";
 import { ReceiveAll, ReceiveLine, ReceiveShortcuts } from "@/components/receive-controls";
 import { CreateListFromPurchase } from "@/components/purchase-create-list";
 import { PurchasePayments } from "@/components/purchase-payments";
+import { PurchaseList, type PurchaseListRow } from "@/components/purchase-list";
 import { PurchaseTabs } from "@/components/purchase-tabs";
 import { paymentState, type AdvanceOption, type BankOption, type CreditNoteOption, type Movement } from "@/lib/payments";
 import { buttonVariants } from "@/components/ui/button";
@@ -102,25 +102,37 @@ async function List({ params }: { params: IdParams }) {
   }
   const today = todayEcuador();
 
-  const owedTotal = purchases.reduce((sum, p) => {
+  const rows: PurchaseListRow[] = purchases.map((p) => {
     const t = totals.get(p.id);
-    if (p.status === "draft" || !t) return sum;
-    return sum + paymentState(Number(t.payable_cents), byPurchase.get(p.id) ?? [], today).owedCents;
-  }, 0);
-  const listFigures: PageFigure[] = [
-    { label: purchases.length === 1 ? "Factura" : "Facturas", value: String(purchases.length) },
-    { label: "Total", value: formatCents(purchases.reduce((sum, p) => sum + Number(totals.get(p.id)?.payable_cents ?? 0), 0)) },
-    { label: "Por pagar", value: formatCents(owedTotal), ...(owedTotal > 0 ? { tone: "warn" as const } : {}) },
-  ];
+    const draft = p.status === "draft";
+    const total = t ? Number(t.payable_cents) : null;
+    const pay = draft || !t ? null : paymentState(total ?? 0, byPurchase.get(p.id) ?? [], today);
+    const reception = purchaseState(p.status, t);
+    return {
+      id: p.id,
+      href: `/${org}/contratos/${id}/compras/${p.id}${draft ? "/editar" : ""}`,
+      number: p.number ?? "Sin número",
+      draft,
+      receptionLabel: reception.label,
+      receptionVariant: reception.variant,
+      purchasedOn: p.purchased_on,
+      supplier: (p.supplier_id && supplier.get(p.supplier_id)) || "",
+      lines: t ? Number(t.lines) : 0,
+      units: t ? Number(t.units) : 0,
+      received: t ? Number(t.received) : 0,
+      unassigned: t ? Number(t.unassigned) : 0,
+      totalCents: total,
+      payLabel: pay?.label ?? null,
+      payVariant: pay?.variant ?? null,
+      dueOn: pay?.dueOn ?? null,
+      owedCents: pay ? pay.owedCents : null,
+      payHref: `/${org}/contratos/${id}/compras/${p.id}?vista=pagos`,
+    };
+  });
 
   return (
-    <PageSection
-      label={`${purchases.length} ${purchases.length === 1 ? "factura" : "facturas"}`}
-      className="p-0"
-    >
+    <PageSection className="p-0">
       {canAct && <HeaderAction icon={Upload01Icon} label="Subir factura" href={`/${org}/contratos/${id}/compras/nueva`} />}
-      {/* Barra inferior: cuántas facturas, cuánto suman y cuánto falta por pagar. */}
-      <PageFigures figures={listFigures} />
       {purchases.length === 0 ? (
         <div className="flex flex-col items-start gap-4 p-6">
           <p className="max-w-xl text-muted-foreground">
@@ -130,72 +142,7 @@ async function List({ params }: { params: IdParams }) {
           {canAct && NEW_BTN(org, id)}
         </div>
       ) : (
-        <div className="overflow-x-auto">
-          <Table>
-            <TableHeader>
-              <TableRow>
-                <TableHead>Factura</TableHead>
-                <TableHead>Estado</TableHead>
-                <TableHead>Fecha</TableHead>
-                <TableHead>Proveedor</TableHead>
-                <TableHead className="text-right">Líneas</TableHead>
-                <TableHead className="text-right">Unidades</TableHead>
-                <TableHead className="text-right">Recibidas</TableHead>
-                <TableHead className="text-right">Sin reservar</TableHead>
-                <TableHead className="text-right">Total c/IVA</TableHead>
-                <TableHead>Pago</TableHead>
-                <TableHead className="text-right">Por pagar</TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {purchases.map((p) => {
-                const t = totals.get(p.id);
-                const draft = p.status === "draft";
-                const total = t ? Number(t.payable_cents) : 0;
-                const pay = draft || !t ? null : paymentState(total, byPurchase.get(p.id) ?? [], today);
-                return (
-                  <TableRow key={p.id} className="border-b last:border-b-0 hover:bg-accent/60">
-                    <TableCell className="p-0">
-                      <Link
-                        href={`/${org}/contratos/${id}/compras/${p.id}${draft ? "/editar" : ""}`}
-                        className="block px-4 py-3 font-mono font-medium underline-offset-4 hover:underline"
-                      >
-                        {p.number ?? "Sin número"}
-                      </Link>
-                    </TableCell>
-                    <TableCell>
-                      <Badge variant={purchaseState(p.status, t).variant}>{purchaseState(p.status, t).label}</Badge>
-                    </TableCell>
-                    <TableCell className="num whitespace-nowrap">{formatIso(p.purchased_on)}</TableCell>
-                    <TableCell>{(p.supplier_id && supplier.get(p.supplier_id)) || "—"}</TableCell>
-                    <TableCell className="num text-right">{t ? Number(t.lines) : 0}</TableCell>
-                    <TableCell className="num text-right">{t ? Number(t.units) : 0}</TableCell>
-                    <TableCell className={cn("num text-right", t && Number(t.received) >= Number(t.units) && Number(t.units) > 0 && "font-medium")}>
-                      {t ? Number(t.received) : 0}
-                    </TableCell>
-                    <TableCell className={cn("num text-right", t && Number(t.unassigned) > 0 && "font-medium")}>
-                      {draft ? "—" : t ? Number(t.unassigned) : 0}
-                    </TableCell>
-                    <TableCell className="num text-right">
-                      {t ? formatCents(Number(t.payable_cents)) : "—"}
-                    </TableCell>
-                    <TableCell className="whitespace-nowrap">
-                      {pay ? (
-                        <Link href={`/${org}/contratos/${id}/compras/${p.id}?vista=pagos`} className="inline-flex flex-col gap-0.5">
-                          <Badge variant={pay.variant}>{pay.label}</Badge>
-                          {pay.dueOn && <span className="text-xs text-muted-foreground">vence {formatIso(pay.dueOn)}</span>}
-                        </Link>
-                      ) : (
-                        "—"
-                      )}
-                    </TableCell>
-                    <TableCell className={cn("num text-right", pay && pay.owedCents > 0 && "font-medium")}>{pay ? formatCents(pay.owedCents) : "—"}</TableCell>
-                  </TableRow>
-                );
-              })}
-            </TableBody>
-          </Table>
-        </div>
+        <PurchaseList rows={rows} />
       )}
     </PageSection>
   );
