@@ -51,4 +51,9 @@ select
   to_regproc('public.bank_account_ledger_lite') is not null                 as "bank_scale",
   pg_get_functiondef('public.bank_statement_import(uuid, jsonb, jsonb)'::regprocedure) like '%array_agg%' as "bank_lean",
   to_regclass('public.contract_item_assets') is not null
-    and to_regproc('public.contract_line_assets_set') is not null           as "line_assets";
+    and to_regproc('public.contract_line_assets_set') is not null           as "line_assets",
+  to_regclass('public.bank_entry_links') is not null
+    and to_regproc('public.bank_link_add') is not null
+    and to_regproc('public.bank_entries_free') is not null                   as "bank_entry_links",
+  pg_get_functiondef(to_regproc('public.bank_entries_free')) like '%p_from%' as "bank_entries_free_dates",
+  to_regproc('public.bank_link_processes') is not null                      as "bank_link_by_process";

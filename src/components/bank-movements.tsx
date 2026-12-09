@@ -5,6 +5,7 @@ import { notFound } from "next/navigation";
 import { BankAccountCard } from "@/components/bank-account-card";
 import { BankImport } from "@/components/bank-import";
 import { DeleteMovement } from "@/components/bank-delete";
+import { EntryLinks, LinkPanelProvider } from "@/components/bank-link-panel";
 import { BankMovement } from "@/components/bank-entry";
 import { DateRangeFilter } from "@/components/date-range-filter";
 import { EmptyState, NO_RESULTS_IMAGE } from "@/components/empty-state";
@@ -57,6 +58,9 @@ type Movement = {
   delta_cents: number;
   balance_cents: number;
   reconciled_at: string | null;
+  // Lo enlazado: en un movimiento propio, lo repartido y a qué; en un pago, anticipo o gasto, lo cubierto con movimientos del banco.
+  link_cents: number;
+  link_label: string | null;
 };
 type View = {
   opening_cents: number;
@@ -248,6 +252,7 @@ async function Movements({ params, searchParams }: Props) {
           />
         }
       />
+      <LinkPanelProvider org={org} accountId={id}>
       <ReconcileProvider
         barSlot
         key={`${page}|${q}|${from}|${to}|${state}`}
@@ -382,8 +387,25 @@ async function Movements({ params, searchParams }: Props) {
                         r.concept
                       )}
                       {r.notes && <p className="max-w-80 whitespace-pre-wrap break-words text-xs text-muted-foreground">{r.notes}</p>}
+                      {r.kind !== "entry" && Number(r.link_cents ?? 0) > 0 && (
+                        <p className="text-xs text-muted-foreground">↳ Cubierto con movimientos del banco: <span className="num font-mono">{formatCents(Number(r.link_cents))}</span></p>
+                      )}
                     </TableCell>
-                    <TableCell>{r.who || "—"}</TableCell>
+                    <TableCell className="min-w-40">
+                      {r.who || "—"}
+                      {r.kind === "entry" && r.delta_cents <= 0 && (
+                        <EntryLinks
+                          entryId={r.id}
+                          concept={r.concept}
+                          who={r.who}
+                          date={r.on_date}
+                          amountCents={Number(r.amount_cents)}
+                          linkedCents={Number(r.link_cents ?? 0)}
+                          label={r.link_label}
+                          canLink={canEdit}
+                        />
+                      )}
+                    </TableCell>
                     <TableCell className="min-w-40">
                       {r.contract_id ? (
                         <Link href={`/${org}/contratos/${r.contract_id}`} className="underline-offset-4 hover:underline">
@@ -395,7 +417,15 @@ async function Movements({ params, searchParams }: Props) {
                       )}
                     </TableCell>
                     <TableCell>{r.method ? (PAY_METHODS[r.method as keyof typeof PAY_METHODS] ?? r.method) : "—"}</TableCell>
-                    <TableCell className="num whitespace-nowrap text-right">{r.delta_cents < 0 ? formatCents(r.amount_cents) : ""}</TableCell>
+                    <TableCell className="num whitespace-nowrap text-right">
+                      {r.kind === "entry" && r.delta_cents <= 0 && Number(r.link_cents ?? 0) > 0 ? (
+                        // Enlazado: el pago o gasto ya cuenta ese dinero en el saldo, así que aquí cuenta solo lo que quedó libre.
+                        <span title="Lo enlazado ya cuenta en el pago, anticipo o gasto; aquí cuenta solo lo libre.">
+                          <span className={cn(r.delta_cents === 0 && "line-through decoration-muted-foreground")}>{formatCents(r.amount_cents)}</span>
+                          {r.delta_cents < 0 && <span className="block text-xs text-muted-foreground">cuenta {formatCents(-r.delta_cents)}</span>}
+                        </span>
+                      ) : r.delta_cents < 0 ? formatCents(r.amount_cents) : ""}
+                    </TableCell>
                     <TableCell className="num whitespace-nowrap text-right text-success">{r.delta_cents > 0 ? formatCents(r.amount_cents) : ""}</TableCell>
                     <TableCell className={cn("num whitespace-nowrap text-right", r.balance_cents < 0 && "text-destructive")}>{money(r.balance_cents)}</TableCell>
                   </ReconcileTableRow>
@@ -413,6 +443,7 @@ async function Movements({ params, searchParams }: Props) {
         rango que todavía no marcaste. Los pagos en efectivo o sin cuenta no aparecen aquí.
       </p>
       </ReconcileProvider>
+      </LinkPanelProvider>
     </NavPending>
   );
 }

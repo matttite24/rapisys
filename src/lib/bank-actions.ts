@@ -173,6 +173,7 @@ export async function getAccountOptions(): Promise<{ id: string; label: string }
 function entryError(error: { code?: string; message: string }): string {
   if (error.code === "42501" || error.message === "forbidden") return "No tienes permiso para registrar movimientos.";
   if (error.message === "reconciled") return "No se puede eliminar: el movimiento ya está conciliado. Quita primero la conciliación.";
+  if (error.message === "linked") return "No se puede eliminar: el movimiento está enlazado a una factura o pago. Quita primero el enlace.";
   if (error.message === "bad_quantity") return "Son demasiados movimientos de una vez (máximo 1.000).";
   logDbError("bancos: movimiento", error as never);
   return isSchemaError(error as never) ? SCHEMA_MESSAGE : "No se pudo guardar el movimiento. Inténtalo de nuevo.";

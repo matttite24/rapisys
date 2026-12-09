@@ -1,0 +1,400 @@
+"use client";
+
+import { createContext, startTransition, useContext, useEffect, useRef, useState } from "react";
+import { ArrowLeft01Icon, Cancel01Icon, Folder01Icon, Link01Icon } from "@hugeicons/core-free-icons";
+import { HugeiconsIcon } from "@hugeicons/react";
+import { toast } from "sonner";
+import { useDebounced } from "@/components/bank-link";
+import { PageShortcuts } from "@/components/page-shortcuts";
+import { claimRightPanel, setRightPanelOpen, useOnRightPanelClaimed } from "@/components/use-side-panel";
+import { FormField } from "@/components/form-field";
+import { FormError } from "@/components/form-page";
+import { MoneyInput } from "@/components/money-input";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { getEntryLinks, getLinkProcesses, getLinkTargets, linkEntry, unlinkEntry } from "@/lib/bank-link-actions";
+import { LINK_KIND_LABEL, type EntryLink, type LinkProcess, type LinkTarget } from "@/lib/bank-links";
+import { formatIso } from "@/lib/dates";
+import { centsToInput, formatCents } from "@/lib/money";
+import { cn } from "@/lib/utils";
+
+// Movimiento de la cuenta con el que se está trabajando en la barra lateral.
+type Active = { id: string; concept: string; who: string; date: string; amountCents: number };
+
+type PanelContext = { active: Active | null; select: (a: Active) => void; close: () => void };
+const Ctx = createContext<PanelContext | null>(null);
+
+// Envuelve el detalle de la cuenta. La barra lateral es la misma columna fija de Abastecimiento: empuja toda la interfaz a la izquierda
+// (--assign-w) y se queda abierta mientras se van enlazando movimientos uno tras otro.
+export function LinkPanelProvider({ org, accountId, children }: { org: string; accountId: string; children: React.ReactNode }) {
+  const [active, setActive] = useState<Active | null>(null);
+  const [closing, setClosing] = useState(false);
+  // Se deja correr la animación de salida antes de quitar el panel.
+  function close() {
+    setClosing(true);
+    setTimeout(() => {
+      setActive(null);
+      setClosing(false);
+    }, 200);
+  }
+  // Ocupa el mismo lugar que las otras columnas laterales: si otra se abre, esta se cierra.
+  useOnRightPanelClaimed("bank_link", () => {
+    setActive(null);
+    setClosing(false);
+  });
+  return (
+    <Ctx.Provider value={{ active, select: (a) => { setClosing(false); setActive(a); }, close }}>
+      {children}
+      {active && <LinkSidebar org={org} accountId={accountId} active={active} closing={closing} onClose={close} />}
+    </Ctx.Provider>
+  );
+}
+
+// En la columna «Proveedor / cliente» de un movimiento: lo que ya tiene enlazado y el botón que lo abre en la barra lateral.
+export function EntryLinks({
+  entryId, concept, who, date, amountCents, linkedCents, label, canLink,
+}: {
+  entryId: string; concept: string; who: string; date: string; amountCents: number; linkedCents: number; label: string | null; canLink: boolean;
+}) {
+  const panel = useContext(Ctx);
+  const freeCents = amountCents - linkedCents;
+  if ((!canLink && linkedCents === 0) || !panel) return null;
+  const on = panel.active?.id === entryId;
+  return (
+    <div className="mt-1.5 flex flex-col items-start gap-1.5 text-xs">
+      {linkedCents > 0 && (
+        <span className="text-muted-foreground" title="Enlazado con">
+          {label || "Enlazado"} · <span className="num font-mono">{formatCents(linkedCents)}</span>
+          {freeCents > 0 && <> · libre <span className="num font-mono">{formatCents(freeCents)}</span></>}
+        </span>
+      )}
+      {canLink && (
+        <Button
+          type="button"
+          size="sm"
+          variant={on ? "secondary" : "outline"}
+          aria-pressed={on}
+          className="h-7 gap-1.5 px-2 text-xs"
+          onClick={() => panel.select({ id: entryId, concept, who, date, amountCents })}
+        >
+          <HugeiconsIcon icon={Link01Icon} className="size-3.5" aria-hidden />
+          {linkedCents === 0 ? "Enlazar a factura o pago" : freeCents > 0 ? "Enlazar más" : "Ver enlaces"}
+        </Button>
+      )}
+    </div>
+  );
+}
+
+type Loaded<T> = { key: string; rows: T[] };
+
+function LinkSidebar({ org, accountId, active, closing, onClose }: { org: string; accountId: string; active: Active; closing: boolean; onClose: () => void }) {
+  // Cada enlace o desenlace sube la versión: las listas se piden otra vez (lo cubierto cambia).
+  const [version, setVersion] = useState(0);
+  const [links, setLinks] = useState<(Loaded<EntryLink> & { id: string }) | null>(null);
+  const [q, setQ] = useState("");
+  const dq = useDebounced(q).trim();
+  // Primero el proceso; con texto en el buscador se busca en todos a la vez. El proceso se conserva entre movimientos.
+  const [process, setProcess] = useState<LinkProcess | null>(null);
+  const [processes, setProcesses] = useState<{ version: number; rows: LinkProcess[] } | null>(null);
+  const [found, setFound] = useState<Loaded<LinkTarget> | null>(null);
+  const [pick, setPick] = useState<{ entryId: string; target: LinkTarget; amount: string } | null>(null);
+  const [error, setError] = useState<string>();
+  const [saving, setSaving] = useState(false);
+  const [tab, setTab] = useState<"enlazar" | "enlazados">("enlazar");
+
+  // Entra animada (ancho 0 a 32 rem) y empuja la interfaz con --assign-w, igual que la columna de Abastecimiento.
+  const [shown, setShown] = useState(false);
+  useEffect(() => {
+    const id = requestAnimationFrame(() => setShown(true));
+    return () => cancelAnimationFrame(id);
+  }, []);
+  const expanded = shown && !closing;
+  useEffect(() => {
+    claimRightPanel("bank_link");
+  }, []);
+  useEffect(() => {
+    document.documentElement.style.setProperty("--assign-w", closing ? "0rem" : "32rem");
+    setRightPanelOpen(!closing);
+    return () => {
+      document.documentElement.style.removeProperty("--assign-w");
+      setRightPanelOpen(false);
+    };
+  }, [closing]);
+  // Esc cierra el panel (no dentro de un diálogo o menú, ni si otro control ya lo usó).
+  const closeRef = useRef(onClose);
+  useEffect(() => {
+    closeRef.current = onClose;
+  });
+  useEffect(() => {
+    function onKey(e: KeyboardEvent) {
+      if (e.key !== "Escape" || e.defaultPrevented || e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
+      if (e.target instanceof HTMLElement && e.target.closest('[role="dialog"], [role="menu"], [role="listbox"]')) return;
+      e.preventDefault();
+      closeRef.current();
+    }
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
+
+  const linksKey = `${active.id}|${version}`;
+  const loadedLinks = links?.key === linksKey ? links : null;
+  const linked = loadedLinks ? loadedLinks.rows.reduce((s, l) => s + l.amount_cents, 0) : 0;
+  const free = Math.max(0, active.amountCents - linked);
+  const showTargets = process !== null || dq !== "";
+  const targetsKey = `${process?.contract_id ?? ""}|${dq}|${version}`;
+  const targets = found?.key === targetsKey ? found.rows : null;
+  const selected = pick && pick.entryId === active.id ? pick : null;
+  // Sin valor disponible solo queda ver lo enlazado.
+  const view = loadedLinks && free <= 0 ? "enlazados" : tab;
+
+  useEffect(() => {
+    let live = true;
+    void getEntryLinks(active.id).then((r) => {
+      if (!live) return;
+      if (r.error) setError(r.error);
+      else setLinks({ key: linksKey, id: active.id, rows: r.rows ?? [] });
+    });
+    return () => { live = false; };
+  }, [active.id, linksKey]);
+
+  useEffect(() => {
+    if (!loadedLinks || free <= 0) return;
+    let live = true;
+    void getLinkProcesses(accountId).then((r) => {
+      if (!live) return;
+      if (r.error) setError(r.error);
+      else setProcesses({ version, rows: r.rows ?? [] });
+    });
+    return () => { live = false; };
+  }, [accountId, version, free, loadedLinks]);
+
+  useEffect(() => {
+    if (!loadedLinks || free <= 0 || !showTargets) return;
+    let live = true;
+    void getLinkTargets(accountId, process?.contract_id ?? "", dq).then((r) => {
+      if (!live) return;
+      if (r.error) setError(r.error);
+      else setFound({ key: targetsKey, rows: r.rows ?? [] });
+    });
+    return () => { live = false; };
+  }, [accountId, process, dq, targetsKey, free, showTargets, loadedLinks]);
+
+  function choose(t: LinkTarget) {
+    setError(undefined);
+    setPick({ entryId: active.id, target: t, amount: centsToInput(Math.min(free, t.remaining_cents)) });
+  }
+
+  function save() {
+    if (!selected || saving) return;
+    setSaving(true);
+    startTransition(async () => {
+      const r = await linkEntry(org, active.id, selected.target.kind, selected.target.id, selected.amount);
+      setSaving(false);
+      if (r.error) return setError(r.error);
+      toast.success("Movimiento enlazado.");
+      setPick(null);
+      setError(undefined);
+      setVersion((v) => v + 1);
+    });
+  }
+
+  function remove(id: string) {
+    startTransition(async () => {
+      const r = await unlinkEntry(org, id);
+      if (r.error) return void toast.error(r.error);
+      toast.success("Enlace eliminado.");
+      setVersion((v) => v + 1);
+    });
+  }
+
+  const linkCount = loadedLinks?.rows.length ?? 0;
+  return (
+    <aside
+      aria-label="Enlazar movimiento bancario"
+      style={{ "--panel-w": expanded ? "32rem" : "0rem" } as React.CSSProperties}
+      className="max-lg:fixed max-lg:inset-0 max-lg:z-40 max-lg:animate-in max-lg:fade-in-0 lg:fixed lg:top-0 lg:right-0 lg:bottom-0 lg:z-30 lg:flex lg:w-(--panel-w) lg:overflow-hidden lg:transition-[width] lg:duration-200 lg:ease-[cubic-bezier(0.2,0,0,1)] motion-reduce:lg:transition-none"
+    >
+      <div className="relative flex h-full min-h-0 w-full flex-col gap-2 max-lg:bg-layer-2 max-lg:p-3 lg:ml-auto lg:w-[32rem] lg:shrink-0 lg:gap-0 lg:pr-3 lg:pb-3">
+        <PageShortcuts shortcuts={[{ keys: ["Esc"], label: "Cerrar panel" }]} />
+        {/* Encabezado suelto sobre el lienzo: título, lo disponible del movimiento y cerrar. */}
+        <div className="flex h-10 shrink-0 items-center justify-between gap-3 pl-1 lg:h-13 lg:pt-2.5 lg:pb-1.5">
+          <span className="flex items-center gap-2 text-base font-semibold">
+            <HugeiconsIcon icon={Link01Icon} className="size-5" aria-hidden />
+            Enlazar movimiento
+          </span>
+          <div className="flex items-center gap-2">
+            {loadedLinks && (
+              <span className="rounded-md bg-state-running-solid px-2 py-0.5 text-xs text-state-running-on">
+                disponible <span className="num font-semibold">{formatCents(free)}</span>
+              </span>
+            )}
+            <Button variant="ghost" size="icon" className="size-8 shrink-0 rounded-lg hover:bg-foreground/[0.08]" aria-label="Cerrar el panel" onClick={onClose}>
+              <HugeiconsIcon icon={Cancel01Icon} className="size-4" />
+            </Button>
+          </div>
+        </div>
+
+        {/* El contenido va en una sola tarjeta, como la de la página. */}
+        <div className="relative flex min-h-0 flex-1 flex-col overflow-hidden rounded-xl border bg-background">
+          <div role="tablist" aria-label="Qué mostrar" className="flex shrink-0 gap-1 border-b px-2">
+            {(
+              [
+                ["enlazar", "Facturas y pagos", null],
+                ["enlazados", "Enlazados", linkCount > 0 ? linkCount : null],
+              ] as const
+            ).map(([key, label, count]) => (
+              <button
+                key={key}
+                type="button"
+                role="tab"
+                aria-selected={view === key}
+                disabled={key === "enlazar" && free <= 0}
+                onClick={() => setTab(key)}
+                className={cn(
+                  "relative flex h-11 items-center gap-1.5 px-3 text-sm whitespace-nowrap lg:h-15 outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring disabled:opacity-50",
+                  "after:absolute after:inset-x-3 after:bottom-0 after:h-0.5 after:rounded-full after:bg-foreground after:opacity-0",
+                  view === key ? "font-semibold text-foreground after:opacity-100" : "font-medium text-muted-foreground transition-colors hover:text-foreground",
+                )}
+              >
+                {label}
+                {count !== null && <span className="num text-xs font-normal text-muted-foreground">{count}</span>}
+              </button>
+            ))}
+          </div>
+
+          <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto p-4">
+            {!loadedLinks ? (
+              <p className="text-sm text-muted-foreground">Cargando…</p>
+            ) : view === "enlazados" ? (
+              loadedLinks.rows.length === 0 ? (
+                <p className="text-sm text-muted-foreground">Este movimiento todavía no está enlazado.</p>
+              ) : (
+                <ul className="divide-y border">
+                  {loadedLinks.rows.map((l) => (
+                    <li key={l.id} className="flex items-center justify-between gap-2 px-3 py-1.5 text-sm">
+                      <span className="min-w-0 truncate">{l.label}</span>
+                      <span className="flex shrink-0 items-center gap-1">
+                        <span className="num font-mono text-xs">{formatCents(l.amount_cents)}</span>
+                        <Button type="button" size="sm" variant="ghost" onClick={() => remove(l.id)}>Quitar</Button>
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              )
+            ) : (
+              <section aria-label="Elegir a qué enlazar" className="flex min-h-0 flex-col gap-3">
+                <Input
+                  placeholder={process ? `Buscar en ${process.contract_code}: factura, proveedor o valor` : "Buscar en todos los procesos"}
+                  value={q}
+                  onChange={(e) => setQ(e.target.value)}
+                  aria-label="Buscar"
+                />
+                {process && (
+                  <div className="flex items-center gap-2">
+                    <Button type="button" size="sm" variant="ghost" onClick={() => setProcess(null)}>
+                      <HugeiconsIcon icon={ArrowLeft01Icon} className="size-4" aria-hidden />
+                      Procesos
+                    </Button>
+                    <span className="min-w-0 truncate text-sm font-medium" title={process.contract_name}>
+                      <span className="font-mono">{process.contract_code}</span> · {process.contract_name}
+                    </span>
+                  </div>
+                )}
+                {!showTargets ? (
+                  processes === null || processes.version !== version ? (
+                    <p className="py-2 text-sm text-muted-foreground">Cargando procesos…</p>
+                  ) : processes.rows.length === 0 ? (
+                    <p className="py-2 text-sm text-muted-foreground">No hay procesos con facturas o pagos pendientes de cubrir.</p>
+                  ) : (
+                    <ul className="divide-y border">
+                      {processes.rows.map((c) => (
+                        <li key={c.contract_id}>
+                          <button type="button" onClick={() => setProcess(c)} className="flex w-full items-center justify-between gap-3 px-3 py-2 text-left text-sm hover:bg-accent/60">
+                            <span className="flex min-w-0 items-center gap-2">
+                              <HugeiconsIcon icon={Folder01Icon} className="size-4 shrink-0 text-muted-foreground" aria-hidden />
+                              <span className="flex min-w-0 flex-col">
+                                <span className="truncate font-mono text-xs">{c.contract_code}</span>
+                                <span className="truncate">{c.contract_name}</span>
+                              </span>
+                            </span>
+                            <span className="num shrink-0 text-right font-mono text-xs">
+                              <span className="block">{formatCents(c.remaining_cents)}</span>
+                              <span className="block text-muted-foreground">{c.pending_count} {c.pending_count === 1 ? "pendiente" : "pendientes"}</span>
+                            </span>
+                          </button>
+                        </li>
+                      ))}
+                    </ul>
+                  )
+                ) : targets === null ? (
+                  <p className="py-2 text-sm text-muted-foreground">Buscando…</p>
+                ) : targets.length === 0 ? (
+                  <p className="py-2 text-sm text-muted-foreground">No se encontraron facturas, pagos, anticipos ni gastos por cubrir con ese criterio.</p>
+                ) : (
+                  <ul className="divide-y border">
+                    {targets.map((t) => {
+                      const on = selected?.target.id === t.id && selected.target.kind === t.kind;
+                      return (
+                        <li key={`${t.kind}:${t.id}`}>
+                          <button
+                            type="button"
+                            onClick={() => choose(t)}
+                            aria-pressed={on}
+                            className={cn("flex w-full items-center justify-between gap-3 px-3 py-2 text-left text-sm hover:bg-accent/60", on && "bg-accent")}
+                          >
+                            <span className="flex min-w-0 flex-col">
+                              <span className="truncate font-medium">{t.label}</span>
+                              <span className="truncate text-xs text-muted-foreground">
+                                {[LINK_KIND_LABEL[t.kind], t.who, process ? "" : t.contract_code, t.on_date ? formatIso(t.on_date) : ""].filter(Boolean).join(" · ")}
+                              </span>
+                            </span>
+                            <span className="num shrink-0 text-right font-mono text-xs">
+                              <span className="block">{formatCents(t.remaining_cents)}</span>
+                              {t.remaining_cents !== t.amount_cents && <span className="block text-muted-foreground">de {formatCents(t.amount_cents)}</span>}
+                            </span>
+                          </button>
+                        </li>
+                      );
+                    })}
+                  </ul>
+                )}
+              </section>
+            )}
+          </div>
+
+          <FormError error={error} />
+
+          {/* La selección y el valor, fijos sobre el pie. */}
+          {view === "enlazar" && selected && free > 0 && (
+            <div className="flex shrink-0 flex-col gap-3 border-t bg-muted/30 px-4 py-3 [&_input]:bg-background">
+              <div className="flex min-w-0 flex-col gap-0.5">
+                <span className="caps text-muted-foreground">Enlazar con</span>
+                <span className="truncate text-sm font-medium" title={selected.target.label}>{selected.target.label}</span>
+                <span className="truncate text-xs text-muted-foreground">{[selected.target.who, selected.target.contract_code].filter(Boolean).join(" · ")}</span>
+              </div>
+              <FormField name="link_amount" label="Valor a enlazar (USD)" hint={`Máximo ${formatCents(Math.min(free, selected.target.remaining_cents))}`}>
+                {(a11y) => (
+                  <MoneyInput {...a11y} name="link_amount" value={selected.amount} onChange={(v) => setPick({ ...selected, amount: v })} />
+                )}
+              </FormField>
+              <div className="flex gap-2">
+                <Button type="button" variant="brand" disabled={saving} onClick={save}>{saving ? "Enlazando…" : "Enlazar"}</Button>
+                <Button type="button" variant="ghost" onClick={() => setPick(null)}>Cancelar</Button>
+              </div>
+            </div>
+          )}
+
+          {/* Pie: el movimiento con el que se trabaja y sus cifras. */}
+          <div style={{ height: "var(--footer-height)" }} className="flex shrink-0 flex-col justify-center border-t bg-surface-strong px-4">
+            <span className="truncate text-sm font-medium" title={active.concept}>{active.concept || "Movimiento"}</span>
+            <span className="truncate text-xs text-muted-foreground">
+              {[formatIso(active.date), active.who].filter(Boolean).join(" · ")} ·{" "}
+              <span className="num font-mono">{formatCents(active.amountCents)}</span>
+              {loadedLinks && <> · enlazado <span className="num font-mono">{formatCents(linked)}</span></>}
+            </span>
+          </div>
+        </div>
+      </div>
+    </aside>
+  );
+}

@@ -47,7 +47,7 @@ export function useMobileScreen() {
 
 // Solo una columna lateral derecha a la vez (la de Abastecimiento y la de asignar activo ocupan el mismo lugar): quien se
 // abre lo avisa aquí y la otra, si estaba abierta, se cierra.
-export type RightPanelOwner = "reconcile" | "asset";
+export type RightPanelOwner = "reconcile" | "asset" | "bank_link";
 // Se guarda en globalThis: si el módulo se recarga en caliente en desarrollo, las dos columnas siguen compartiendo el mismo registro.
 const store = globalThis as { __rightPanelClaims?: Set<(owner: RightPanelOwner) => void> };
 const claims = (store.__rightPanelClaims ??= new Set());
