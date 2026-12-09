@@ -4,6 +4,7 @@ import { useContext } from "react";
 import { createPortal } from "react-dom";
 import { usePathname, useRouter } from "next/navigation";
 import { HeaderSearchSlotContext } from "@/components/header-action";
+import { useNavRun } from "@/components/filter-pending";
 import { HeaderSearchContext, SearchInput } from "@/components/search-input";
 import { cn } from "@/lib/utils";
 
@@ -23,6 +24,7 @@ export function SearchBar({ children, className, inline }: { children: React.Rea
 export function UrlSearch({ q, label, placeholder }: { q: string; label: string; placeholder: string }) {
   const router = useRouter();
   const path = usePathname();
+  const run = useNavRun();
   return (
     <SearchInput
       label={label}
@@ -33,7 +35,7 @@ export function UrlSearch({ q, label, placeholder }: { q: string; label: string;
         if (t) next.set("q", t);
         else next.delete("q");
         next.delete("page");
-        router.replace(`${path}?${next}`, { scroll: false });
+        run(() => router.replace(`${path}?${next}`, { scroll: false }));
       }}
     />
   );

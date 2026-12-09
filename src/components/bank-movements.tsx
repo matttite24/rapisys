@@ -2,30 +2,38 @@ import Link from "next/link";
 import { Suspense } from "react";
 import { connection } from "next/server";
 import { notFound } from "next/navigation";
-import { PencilEdit01Icon } from "@hugeicons/core-free-icons";
 import { BankAccountCard } from "@/components/bank-account-card";
-import { BankTransfer, DeleteTransfer } from "@/components/bank-transfer";
+import { BankImport } from "@/components/bank-import";
+import { DeleteMovement } from "@/components/bank-delete";
+import { BankMovement } from "@/components/bank-entry";
 import { DateRangeFilter } from "@/components/date-range-filter";
 import { EmptyState, NO_RESULTS_IMAGE } from "@/components/empty-state";
+import { Download01Icon } from "@hugeicons/core-free-icons";
 import { HeaderAction, HeaderTitle } from "@/components/header-action";
-import { PageLoading } from "@/components/page-loading";
-import { ReconcileAll, ReconcileCheck, ReconcileProvider, type ReconcileRow } from "@/components/reconcile-toggle";
+import { BankMovementsSkeleton, BankStatsSkeleton, BankTableSkeleton } from "@/components/bank-movements-skeleton";
+import { NavPending, PendingSwap } from "@/components/filter-pending";
+import { ReconcileAll, ReconcileBar, ReconcileCheck, ReconcileProvider, ReconcileTableRow, type ReconcileRow } from "@/components/reconcile-toggle";
 import { PageSection, STATS } from "@/components/page-section";
 import { PagePagination } from "@/components/page-shortcuts";
 import { PanelCard } from "@/components/panel-slots";
-import { Badge } from "@/components/ui/badge";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { SearchBar, UrlSearch } from "@/components/url-search";
+import { entryShort, entryTone } from "@/lib/bank-entries";
+import { TONE_DOT, TONE_TEXT, type Tone } from "@/lib/state-tone";
 import { ACCOUNT_TYPES, embeddedName, type BankAccount, type MovementKind } from "@/lib/banks";
-import { formatIso } from "@/lib/dates";
+import { monthRange, resolveRange } from "@/lib/bank-range";
+import { formatIso, todayEcuador } from "@/lib/dates";
 import { SCHEMA_MESSAGE, isSchemaError, logDbError, ok } from "@/lib/db-error";
 import { formatCents } from "@/lib/money";
 import { getMyRole, getOrgId } from "@/lib/orgs";
-import { PAGE_SIZE, readPage } from "@/lib/pagination";
+import { readPage } from "@/lib/pagination";
 import { PAY_METHODS } from "@/lib/payments";
 import { cleanSearch } from "@/lib/search";
 import { createClient } from "@/lib/supabase/server";
 import { cn } from "@/lib/utils";
+
+// Movimientos por página: un mes de una cuenta activa cabe casi siempre en una sola página (la función SQL topa en 200).
+const MOVEMENTS_PAGE = 100;
 
 type Props = { params: Promise<{ org: string; id: string }>; searchParams: Promise<Record<string, string | string[] | undefined>> };
 const first = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v) ?? "";
@@ -45,6 +53,7 @@ type Movement = {
   contract_code: string;
   contract_name: string;
   purchase_id: string | null;
+  entry_type: string | null;
   delta_cents: number;
   balance_cents: number;
   reconciled_at: string | null;
@@ -61,8 +70,6 @@ type View = {
   in_cents: number;
   current_cents: number;
   total_count: number;
-  all_pending_count: number;
-  all_pending_cents: number;
   last_reconciled_on: string | null;
   rows: Movement[];
 };
@@ -72,18 +79,21 @@ type State = "" | "pending" | "done";
 const money = (c: number) => (c < 0 ? `−${formatCents(-c)}` : formatCents(c));
 
 const KIND_LABEL: Record<MovementKind, string> = {
-  payment: "Pago de factura",
+  payment: "Pago factura",
   advance: "Anticipo",
   expense: "Gasto",
-  collection: "Cobro de proceso",
-  transfer_out: "Transferencia enviada",
-  transfer_in: "Transferencia recibida",
+  collection: "Cobro",
+  entry: "Movimiento",
+  transfer_out: "Transf. enviada",
+  transfer_in: "Transf. recibida",
 };
-const KIND_TONE = { payment: "stock", advance: "running", expense: "pending", collection: "stock", transfer_out: "partial", transfer_in: "partial" } as const;
+const KIND_TONE: Record<MovementKind, Tone> = { payment: "stock", advance: "running", expense: "pending", collection: "stock", entry: "pending", transfer_out: "partial", transfer_in: "partial" };
+
+const tone = (r: Movement): Tone => (r.kind === "entry" ? entryTone(r.entry_type) : KIND_TONE[r.kind]);
 
 function Stat({ label, value, hint, strong }: { label: string; value: string; hint?: string; strong?: boolean }) {
   return (
-    <div className="flex min-h-24 min-w-0 flex-col justify-center gap-1">
+    <div className="flex min-h-24 min-w-0 flex-col justify-start gap-1">
       <dt className="caps text-muted-foreground">{label}</dt>
       <dd className={cn("num font-mono text-lg", strong && "font-semibold")}>{value}</dd>
       {hint && <dd className="text-xs text-muted-foreground">{hint}</dd>}
@@ -96,28 +106,33 @@ async function Movements({ params, searchParams }: Props) {
   const [{ org, id }, sp] = await Promise.all([params, searchParams]);
   const page = readPage(sp);
   const q = cleanSearch(first(sp.q));
-  const from = isoDate(first(sp.desde));
-  const to = isoDate(first(sp.hasta));
+  const rawFrom = isoDate(first(sp.desde));
+  const rawTo = isoDate(first(sp.hasta));
+  const rango = first(sp.rango) === "todo" ? "todo" : "";
   const rawState = first(sp.estado);
   const state: State = rawState === "pending" || rawState === "done" ? rawState : "";
+  // Con los años la cuenta junta muchos movimientos: sin fechas elegidas se abre el mes en curso (ver lib/bank-range.ts).
+  const today = todayEcuador();
+  let { from, to, defaulted } = resolveRange({ desde: rawFrom, hasta: rawTo, rango, state, today });
 
   // Todo se pide a la vez (antes era en cascada: organización → cuenta → responsable). RLS ya limita la cuenta a quien es miembro;
   // el responsable viene en la misma consulta y el rol se resuelve en paralelo.
   const supabase = await createClient();
-  const rolePromise = getOrgId(org).then((orgId) => (orgId ? getMyRole(orgId) : null));
-  const [accountRes, movementsRes, role, accountsRes] = await Promise.all([
-    supabase.from("bank_accounts").select("id, bank, account_type, account_number, initial_cents, manager_id, contract_managers(name)").eq("id", id).maybeSingle(),
+  const fetchView = (f: string, t: string) =>
     supabase.rpc("bank_account_movements", {
       p_account_id: id,
-      p_from: from || null,
-      p_to: to || null,
+      p_from: f || null,
+      p_to: t || null,
       p_q: q,
       p_state: state,
-      p_offset: (page - 1) * PAGE_SIZE,
-      p_limit: PAGE_SIZE,
-    }),
+      p_offset: (page - 1) * MOVEMENTS_PAGE,
+      p_limit: MOVEMENTS_PAGE,
+    });
+  const rolePromise = getOrgId(org).then((orgId) => (orgId ? getMyRole(orgId) : null));
+  const [accountRes, movementsRes, role] = await Promise.all([
+    supabase.from("bank_accounts").select("id, bank, account_type, account_number, initial_cents, manager_id, contract_managers(name)").eq("id", id).maybeSingle(),
+    fetchView(from, to),
     rolePromise,
-    supabase.from("bank_accounts").select("id, bank, account_number").order("bank").order("account_number").limit(200),
   ]);
   const canEdit = role === "admin" || role === "operator";
   // Respaldo: si falla la consulta con el responsable embebido, se pide la cuenta sola y el nombre aparte.
@@ -139,30 +154,52 @@ async function Movements({ params, searchParams }: Props) {
   if (movementsRes.error) logDbError("bancos: movimientos", movementsRes.error);
   const account = accountRes.data as unknown as BankAccount & { contract_managers: { name: string } | { name: string }[] | null };
   ok("movimientos", movementsRes);
-  const view = movementsRes.data as View | null;
+  let view = movementsRes.data as View | null;
+  // Mes en curso vacío (por ejemplo, el día 1) pero la cuenta sí tiene movimientos: se abre el mes anterior y, si tampoco hay, todo.
+  if (defaulted && view && Number(view.total_count) > 0 && Number(view.range_count) === 0) {
+    const prev = monthRange(today, 1);
+    const retry = await fetchView(prev.from, prev.to);
+    const v = retry.data as View | null;
+    if (!retry.error && v && Number(v.range_count) > 0) {
+      ({ from, to } = prev);
+      view = v;
+    } else {
+      const all = await fetchView("", "");
+      if (!all.error && all.data) {
+        from = "";
+        to = "";
+        defaulted = false;
+        view = all.data as View;
+      }
+    }
+  }
   if (movementsRes.error || !view) {
     return <p role="alert" className="p-6 text-sm text-destructive">{movementsRes.error && isSchemaError(movementsRes.error) ? SCHEMA_MESSAGE : "No se pudieron cargar los movimientos."}</p>;
   }
 
   const rows = view.rows.map((r) => ({ ...r, amount_cents: Number(r.amount_cents), delta_cents: Number(r.delta_cents), balance_cents: Number(r.balance_cents) }));
-  const accountOptions = ((accountsRes.data ?? []) as { id: string; bank: string; account_number: string }[]).map((a) => ({
-    id: a.id,
-    label: `${a.bank} · ${a.account_number}`,
-  }));
   const count = Number(view.count);
   const filtered = Boolean(q || from || to || state);
+  const hasMovements = Number(view.total_count) > 0;
   const base = `/${org}/bancos/${id}`;
   const keep: Record<string, string> = {
     ...(q ? { q } : {}),
     ...(from ? { desde: from } : {}),
     ...(to ? { hasta: to } : {}),
+    ...(rango ? { rango } : {}),
     ...(state ? { estado: state } : {}),
   };
+  // Al cambiar de pestaña solo viajan las fechas que la persona eligió; las de por defecto se vuelven a calcular para cada pestaña
+  // («Sin conciliar» no lleva límite).
+  const tabKeep: Record<string, string> = {
+    ...(q ? { q } : {}),
+    ...(rawFrom ? { desde: rawFrom } : {}),
+    ...(rawTo ? { hasta: rawTo } : {}),
+    ...(rango ? { rango } : {}),
+  };
   const tabHref = (estado: State) => {
-    const params = new URLSearchParams({ ...keep });
-    params.delete("page");
+    const params = new URLSearchParams({ ...tabKeep });
     if (estado) params.set("estado", estado);
-    else params.delete("estado");
     const qs = params.toString();
     return qs ? `${base}?${qs}` : base;
   };
@@ -183,10 +220,20 @@ async function Movements({ params, searchParams }: Props) {
   const manager = embeddedName(account.contract_managers);
 
   return (
-    <>
-      <HeaderAction icon={PencilEdit01Icon} label="Editar cuenta" href={`${base}/editar`} secondary />
+    <NavPending>
       <HeaderTitle>Movimientos</HeaderTitle>
-      {canEdit && <BankTransfer org={org} accountId={id} accounts={accountOptions} />}
+      {Number(view.total_count) > 0 && (
+        <HeaderAction
+          icon={Download01Icon}
+          label="Exportar"
+          title={filtered ? "Descargar a Excel lo que se ve con los filtros" : "Descargar a Excel todos los movimientos de la cuenta"}
+          secondary
+          download
+          href={`${base}/excel${Object.keys(keep).length ? `?${new URLSearchParams(keep)}` : ""}`}
+        />
+      )}
+      {canEdit && <BankImport org={org} accountId={id} accountNumber={account.account_number} />}
+      {canEdit && <BankMovement org={org} accountId={id} />}
       {/* La cuenta en la columna de opciones: sus datos y el saldo actual. El detalle va en el contenido. */}
       <PanelCard
         head={null}
@@ -201,15 +248,55 @@ async function Movements({ params, searchParams }: Props) {
           />
         }
       />
-      {/* Los datos de la cuenta y su saldo actual están en la columna de opciones; aquí va todo el detalle. */}
+      <ReconcileProvider
+        barSlot
+        key={`${page}|${q}|${from}|${to}|${state}`}
+        org={org}
+        accountId={id}
+        rows={reconcileRows}
+        canEdit={canEdit}
+        toolbar={<DateRangeFilter from={from} to={to} />}
+        tabs={{
+          label: "Estado de conciliación",
+          activeKey: state || "all",
+          items: tabs.map((t) => ({ key: t.key || "all", label: t.label, count: t.count })),
+          hrefs: Object.fromEntries(tabs.map((t) => [t.key || "all", tabHref(t.key)])),
+        }}
+      >
+      {/* La cuenta (quién es y cuánto tiene), luego los filtros, las cifras del rango y, abajo, el detalle. */}
+      <PageSection className="p-0">
+        <div className="flex flex-wrap items-center justify-between gap-x-8 gap-y-3 border-b px-5 py-4">
+          <div className="flex min-w-0 flex-col gap-1">
+            <p className="caps text-muted-foreground">{account.bank}</p>
+            <p className="truncate font-mono text-lg leading-tight font-semibold">{account.account_number}</p>
+            <p className="text-xs text-muted-foreground">
+              {ACCOUNT_TYPES[account.account_type] ?? account.account_type}
+              {manager && ` · Dueño: ${manager}`}
+            </p>
+          </div>
+          <div className="text-right">
+            <p className="caps text-muted-foreground">Saldo actual</p>
+            <p className={cn("num font-mono text-2xl leading-tight font-semibold", Number(view.current_cents) < 0 && "text-destructive")}>
+              {money(Number(view.current_cents))}
+            </p>
+          </div>
+        </div>
+      </PageSection>
+      {/* Pestañas, fechas y conciliación: una sola fila fija sobre las cifras. */}
+      <ReconcileBar />
+      <PendingSwap fallback={<BankStatsSkeleton />}>
       <PageSection className="p-0">
         <dl className={cn(STATS, "auto-cols-[minmax(11rem,1fr)] grid-flow-col overflow-x-auto [scrollbar-width:none]")}>
-          <Stat label={from ? `Saldo al ${formatIso(from)}` : "Saldo inicial"} value={money(Number(view.opening_cents))} />
-          <Stat label="Entradas" value={formatCents(Number(view.in_cents))} />
           <Stat
-            label="Salidas"
+            label={from ? `Saldo al ${formatIso(from)}` : "Saldo inicial"}
+            value={money(Number(view.opening_cents))}
+            hint={from ? "Al empezar el rango" : "Con el que se abrió la cuenta"}
+          />
+          <Stat label="Créditos" value={formatCents(Number(view.in_cents))} hint={filtered ? "Entradas, con estos filtros" : "Dinero que entró"} />
+          <Stat
+            label="Débitos"
             value={formatCents(Number(view.out_cents))}
-            hint={`${count} ${count === 1 ? "movimiento" : "movimientos"}${filtered ? " con estos filtros" : ""}`}
+            hint={`Salidas · ${count} ${count === 1 ? "movimiento" : "movimientos"}${filtered ? " con estos filtros" : ""}`}
           />
           <Stat
             label="Sin conciliar (neto)"
@@ -217,7 +304,7 @@ async function Movements({ params, searchParams }: Props) {
             hint={`${Number(view.pending_count)} ${Number(view.pending_count) === 1 ? "movimiento" : "movimientos"} ${range}`}
             strong
           />
-          {/* Sin fecha «hasta», el saldo final es el saldo actual, que ya está en la columna de opciones. */}
+          {/* Sin fecha «hasta», el saldo final es el saldo actual, que ya está arriba. */}
           {to && <Stat label={`Saldo al ${formatIso(to)}`} value={money(Number(view.closing_cents))} hint="Para cotejar con el estado de cuenta" />}
           <Stat
             label="Conciliado hasta"
@@ -226,62 +313,44 @@ async function Movements({ params, searchParams }: Props) {
           />
         </dl>
       </PageSection>
+      </PendingSwap>
 
       <SearchBar>
         <UrlSearch q={q} label="Buscar movimientos" placeholder="Buscar por proveedor, factura, referencia, cuenta, proceso o monto" />
       </SearchBar>
+      <PendingSwap fallback={<BankTableSkeleton />}>
       <PageSection className="p-0">
-        <div role="group" aria-label="Estado de conciliación" className="flex overflow-x-auto border-b bg-surface-strong/60 [scrollbar-width:none]">
-          {tabs.map((t) => (
-            <Link
-              key={t.key || "todos"}
-              href={tabHref(t.key)}
-              aria-current={t.key === state ? "page" : undefined}
-              className={cn(
-                "-mb-px flex h-11 shrink-0 items-center gap-2 border-b-2 px-4 text-sm transition-colors",
-                t.key === state ? "border-b-brand font-semibold text-foreground" : "border-b-transparent text-muted-foreground hover:text-foreground",
-              )}
-            >
-              {t.label}
-              <span className="num bg-muted px-1.5 py-0.5 text-2xs leading-none text-muted-foreground">{t.count}</span>
-            </Link>
-          ))}
-        </div>
-        <ReconcileProvider
-          key={`${page}|${q}|${from}|${to}|${state}`}
-          org={org}
-          accountId={id}
-          rows={reconcileRows}
-          canEdit={canEdit}
-          toolbar={<DateRangeFilter from={from} to={to} />}
-        >
         {rows.length === 0 ? (
-          filtered ? (
-            <EmptyState fill image={NO_RESULTS_IMAGE}>Ningún movimiento coincide con los filtros.</EmptyState>
+          hasMovements ? (
+            <EmptyState fill image={NO_RESULTS_IMAGE}>
+              Ningún movimiento coincide con los filtros{defaulted ? ` del mes actual. Usa «Quitar fechas» para ver todo el historial` : ""}.
+            </EmptyState>
           ) : (
             <EmptyState fill image="File Cabinet ">
-              Esta cuenta todavía no tiene movimientos. Aparecen aquí los pagos de facturas, los anticipos, los gastos, los cobros de procesos y las transferencias que registres con esta cuenta.
+              Esta cuenta todavía no tiene movimientos. Aparecen aquí los pagos de facturas, los anticipos, los gastos, los cobros de procesos, las transferencias y los movimientos que registres o importes del estado de cuenta.
             </EmptyState>
           )
         ) : (
-          <div className="overflow-x-auto">
-            <Table>
-              <TableHeader>
+          <>
+            <Table containerClassName="xl:overflow-x-clip">
+              <TableHeader className="sticky top-0 z-10 shadow-[0_1px_0_0_var(--border)]">
                 <TableRow>
                   <TableHead className="w-px"><ReconcileAll /></TableHead>
+                  <TableHead className="w-px"><span className="sr-only">Eliminar</span></TableHead>
                   <TableHead>Fecha</TableHead>
                   <TableHead>Tipo</TableHead>
                   <TableHead>Detalle</TableHead>
                   <TableHead>Proveedor / cliente</TableHead>
                   <TableHead>Proceso</TableHead>
                   <TableHead>Forma de pago</TableHead>
-                  <TableHead className="text-right">Monto</TableHead>
+                  <TableHead className="text-right">Débito</TableHead>
+                  <TableHead className="text-right">Crédito</TableHead>
                   <TableHead className="text-right">Saldo</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
                 {rows.map((r) => (
-                  <TableRow key={`${r.kind}:${r.id}`} className={cn("border-b align-top last:border-b-0 hover:bg-accent/60", r.reconciled_at && "bg-muted/30 text-muted-foreground")}>
+                  <ReconcileTableRow key={`${r.kind}:${r.id}`} rowKey={`${r.kind}:${r.id}`} className={cn("border-b align-top last:border-b-0 hover:bg-accent/60", r.reconciled_at && "bg-muted/30 text-muted-foreground")}>
                     <TableCell>
                       <ReconcileCheck
                         rowKey={`${r.kind}:${r.id}`}
@@ -289,9 +358,20 @@ async function Movements({ params, searchParams }: Props) {
                         at={r.reconciled_at ? formatIso(r.reconciled_at.slice(0, 10)) : null}
                       />
                     </TableCell>
+                    <TableCell className="w-px px-0">
+                      {canEdit && !r.reconciled_at && (r.kind === "entry" || r.kind === "transfer_out" || r.kind === "transfer_in") && (
+                        <DeleteMovement org={org} id={r.id} kind={r.kind === "entry" ? "entry" : "transfer"} />
+                      )}
+                    </TableCell>
                     <TableCell className="num whitespace-nowrap">{formatIso(r.on_date)}</TableCell>
-                    <TableCell><Badge variant={KIND_TONE[r.kind]}>{KIND_LABEL[r.kind]}</Badge></TableCell>
+                    <TableCell className="w-px whitespace-nowrap">
+                      <span className={cn("inline-flex items-center gap-2 text-xs font-medium whitespace-nowrap", TONE_TEXT[tone(r)])}>
+                        <span aria-hidden="true" className={cn("size-2 shrink-0 rounded-full", TONE_DOT[tone(r)])} />
+                        {r.kind === "entry" ? entryShort(r.entry_type) : KIND_LABEL[r.kind]}
+                      </span>
+                    </TableCell>
                     <TableCell className="min-w-48">
+                      {r.reference && <p className="num font-mono text-sm font-semibold" title="N.º de comprobante">{r.reference}</p>}
                       {r.purchase_id ? (
                         <Link href={`/${org}/contratos/${r.contract_id}/compras/${r.purchase_id}`} className="underline-offset-4 hover:underline">{r.concept}</Link>
                       ) : r.kind === "collection" && r.contract_id ? (
@@ -301,9 +381,7 @@ async function Movements({ params, searchParams }: Props) {
                       ) : (
                         r.concept
                       )}
-                      {r.reference && <p className="font-mono text-xs text-muted-foreground">Ref. {r.reference}</p>}
                       {r.notes && <p className="max-w-80 whitespace-pre-wrap break-words text-xs text-muted-foreground">{r.notes}</p>}
-                      {canEdit && (r.kind === "transfer_out" || r.kind === "transfer_in") && <DeleteTransfer org={org} id={r.id} />}
                     </TableCell>
                     <TableCell>{r.who || "—"}</TableCell>
                     <TableCell className="min-w-40">
@@ -317,23 +395,25 @@ async function Movements({ params, searchParams }: Props) {
                       )}
                     </TableCell>
                     <TableCell>{r.method ? (PAY_METHODS[r.method as keyof typeof PAY_METHODS] ?? r.method) : "—"}</TableCell>
-                    <TableCell className="num whitespace-nowrap text-right">{r.delta_cents < 0 ? "−" : "+"}{formatCents(r.amount_cents)}</TableCell>
+                    <TableCell className="num whitespace-nowrap text-right">{r.delta_cents < 0 ? formatCents(r.amount_cents) : ""}</TableCell>
+                    <TableCell className="num whitespace-nowrap text-right text-success">{r.delta_cents > 0 ? formatCents(r.amount_cents) : ""}</TableCell>
                     <TableCell className={cn("num whitespace-nowrap text-right", r.balance_cents < 0 && "text-destructive")}>{money(r.balance_cents)}</TableCell>
-                  </TableRow>
+                  </ReconcileTableRow>
                 ))}
               </TableBody>
             </Table>
-          </div>
+          </>
         )}
-        </ReconcileProvider>
         {/* La paginación va en la barra inferior (y, en móvil, al final de la página). */}
-        <PagePagination basePath={base} page={page} total={count} params={keep} />
+        <PagePagination basePath={base} page={page} total={count} params={keep} size={MOVEMENTS_PAGE} />
       </PageSection>
-      <p className="px-4 py-3 text-xs text-muted-foreground">
-        Aquí se ven los pagos de facturas, los anticipos, los gastos, los cobros de procesos y las transferencias de esta cuenta. El saldo parte del saldo inicial, resta cada salida y suma cada entrada,
-        en orden de fecha; no cambia al filtrar. «Sin conciliar» es el efecto neto de lo del rango de fechas que todavía no marcaste. Los pagos en efectivo o sin cuenta no aparecen.
+      </PendingSwap>
+      <p className="max-w-4xl px-5 py-4 text-xs leading-relaxed text-muted-foreground">
+        Marca los movimientos que ya cuadran con el banco y pulsa «Conciliar». El saldo parte del saldo inicial, suma cada entrada y resta cada salida en orden de fecha; no cambia al filtrar. «Sin conciliar» es el efecto neto de lo del
+        rango que todavía no marcaste. Los pagos en efectivo o sin cuenta no aparecen aquí.
       </p>
-    </>
+      </ReconcileProvider>
+    </NavPending>
   );
 }
 
@@ -341,7 +421,7 @@ export function BankMovementsPage(props: Props) {
   return (
     <>
       <h1 className="sr-only">Movimientos de la cuenta</h1>
-      <Suspense fallback={<PageLoading />}>
+      <Suspense fallback={<BankMovementsSkeleton />}>
         <Movements {...props} />
       </Suspense>
     </>

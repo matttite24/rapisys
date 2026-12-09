@@ -44,4 +44,9 @@ select
   exists (select 1 from information_schema.columns
           where table_schema = 'public' and table_name = 'contract_expenses' and column_name = 'bank_account_id') as "expense_bank_account",
   to_regclass('public.contract_collections') is not null
-    and to_regproc('public.contract_collect') is not null                   as "contract_collections";
+    and to_regproc('public.contract_collect') is not null                   as "contract_collections",
+  to_regclass('public.bank_entries') is not null
+    and to_regproc('public.bank_statement_import') is not null
+    and to_regproc('public.bank_account_ledger') is not null                as "bank_entries",
+  to_regproc('public.bank_account_ledger_lite') is not null                 as "bank_scale",
+  pg_get_functiondef('public.bank_statement_import(uuid, jsonb, jsonb)'::regprocedure) like '%array_agg%' as "bank_lean";

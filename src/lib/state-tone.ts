@@ -36,3 +36,15 @@ export const TONE_DOT: Record<Tone, string> = {
   quoted: "bg-state-quoted",
   collect: "bg-state-collect",
 };
+
+// Solo el texto en el color del tono (junto a un punto TONE_DOT), sin fondo.
+export const TONE_TEXT: Record<Tone, string> = {
+  pending: "text-state-pending-ink",
+  partial: "text-state-partial-ink",
+  arriving: "text-state-arriving-ink",
+  stock: "text-state-stock-ink",
+  delivered: "text-state-delivered-ink",
+  running: "text-state-running-ink",
+  quoted: "text-state-quoted-ink",
+  collect: "text-state-collect-ink",
+};

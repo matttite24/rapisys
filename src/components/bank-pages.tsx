@@ -3,7 +3,8 @@ import { FormLoading } from "@/components/form-loading";
 import { Suspense } from "react";
 import { connection } from "next/server";
 import { notFound } from "next/navigation";
-import { Add01Icon } from "@hugeicons/core-free-icons";
+import { Add01Icon, PencilEdit01Icon } from "@hugeicons/core-free-icons";
+import { HugeiconsIcon } from "@hugeicons/react";
 import { BankForm } from "@/components/bank-form";
 import { EmptyState, NO_RESULTS_IMAGE } from "@/components/empty-state";
 import { HeaderAction } from "@/components/header-action";
@@ -78,7 +79,7 @@ async function List({ params, searchParams }: { params: Params; searchParams: Se
       <SearchBar>
         <UrlSearch q={q} label="Buscar cuentas" placeholder="Buscar por banco o número de cuenta" />
       </SearchBar>
-      <PageSection label={`${total} ${total === 1 ? "cuenta" : "cuentas"}${q ? ` para “${q}”` : ""}`} className="p-0">
+      <PageSection className="p-0">
         <HeaderAction icon={Add01Icon} label="Nueva cuenta" href={newHref} />
         {rows.length === 0 ? (
           q ? (
@@ -98,6 +99,7 @@ async function List({ params, searchParams }: { params: Params; searchParams: Se
                   <TableHead>Número de cuenta</TableHead>
                   <TableHead>Dueño</TableHead>
                   <TableHead className="text-right">Saldo inicial</TableHead>
+                  <TableHead className="w-px"><span className="sr-only">Acciones</span></TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
@@ -110,6 +112,16 @@ async function List({ params, searchParams }: { params: Params; searchParams: Se
                     <TableCell className="num">{r.account_number}</TableCell>
                     <TableCell>{embeddedName(r.contract_managers) || "—"}</TableCell>
                     <TableCell className="num text-right">{formatCents(Number(r.initial_cents))}</TableCell>
+                    <TableCell className="py-1.5 text-right">
+                      <Link
+                        href={`/${org}/bancos/${r.id}/editar`}
+                        aria-label={`Editar la cuenta ${r.bank} ${r.account_number}`}
+                        className={buttonVariants({ variant: "ghost", size: "sm" })}
+                      >
+                        <HugeiconsIcon icon={PencilEdit01Icon} className="size-4" />
+                        Editar
+                      </Link>
+                    </TableCell>
                   </TableRow>
                 ))}
               </TableBody>

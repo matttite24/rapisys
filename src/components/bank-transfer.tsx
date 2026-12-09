@@ -1,57 +1,23 @@
 "use client";
 
 import { startTransition, useState } from "react";
-import { Cancel01Icon, ArrowDataTransferHorizontalIcon } from "@hugeicons/core-free-icons";
-import { HugeiconsIcon } from "@hugeicons/react";
 import { toast } from "sonner";
-import { CELL_ROW } from "@/components/cell-header";
-import { ConfirmTap } from "@/components/confirm-tap";
 import { DatePicker } from "@/components/date-picker";
 import { FormField } from "@/components/form-field";
 import { FormError } from "@/components/form-page";
-import { HeaderAction } from "@/components/header-action";
 import { MoneyInput } from "@/components/money-input";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { NativeSelect } from "@/components/ui/native-select";
-import { Sheet, SheetClose, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
-import { createBankTransfer, deleteBankTransfer, type TransferResult } from "@/lib/bank-actions";
+import { SheetDescription } from "@/components/ui/sheet";
+import { createBankTransfer, type TransferResult } from "@/lib/bank-actions";
 import { todayEcuador } from "@/lib/dates";
-import { cn } from "@/lib/utils";
 
 export type AccountOption = { id: string; label: string };
 
-// Botón del encabezado y cajón para mover dinero entre dos cuentas propias: queda una salida en la de origen y un ingreso en la
-// de destino, y cada una lo concilia con su estado de cuenta.
-export function BankTransfer({ org, accountId, accounts }: { org: string; accountId: string; accounts: AccountOption[] }) {
-  const [open, setOpen] = useState(false);
-  // Con una sola cuenta no hay a dónde transferir: el botón se ve, pero inactivo.
-  const alone = accounts.length < 2;
-  return (
-    <>
-      <HeaderAction
-        icon={ArrowDataTransferHorizontalIcon}
-        label="Transferencia"
-        onClick={() => setOpen(true)}
-        disabled={alone}
-        title={alone ? "Necesitas al menos dos cuentas para transferir" : undefined}
-      />
-      <Sheet open={open} onOpenChange={setOpen}>
-        <SheetContent showCloseButton={false} className="gap-0 data-[side=right]:w-full data-[side=right]:sm:max-w-xl">
-          <SheetHeader className={cn(CELL_ROW, "flex-row justify-between gap-3 px-4 pr-4 shadow-bar")}>
-            <SheetTitle className="caps-md min-w-0 truncate font-medium">Transferencia entre cuentas</SheetTitle>
-            <SheetClose render={<Button type="button" variant="ghost" size="icon" aria-label="Cerrar" />}>
-              <HugeiconsIcon icon={Cancel01Icon} className="size-5" />
-            </SheetClose>
-          </SheetHeader>
-          {open && <TransferForm org={org} accountId={accountId} accounts={accounts} onDone={() => setOpen(false)} />}
-        </SheetContent>
-      </Sheet>
-    </>
-  );
-}
-
-function TransferForm({ org, accountId, accounts, onDone }: { org: string; accountId: string; accounts: AccountOption[]; onDone: () => void }) {
+// Formulario para mover dinero entre dos cuentas propias: queda una salida en la de origen y un ingreso en la de destino, y cada
+// una lo concilia con su estado de cuenta. Va dentro del cajón «Movimiento» (bank-entry.tsx).
+export function TransferForm({ org, accountId, accounts, onDone }: { org: string; accountId: string; accounts: AccountOption[]; onDone: () => void }) {
   const [from, setFrom] = useState(accountId);
   const [to, setTo] = useState("");
   const [date, setDate] = useState(todayEcuador);
@@ -127,31 +93,5 @@ function TransferForm({ org, accountId, accounts, onDone }: { org: string; accou
         <Button type="submit" variant="brand" disabled={saving}>{saving ? "Guardando…" : "Registrar transferencia"}</Button>
       </div>
     </form>
-  );
-}
-
-// Elimina una transferencia (los dos lados); no se puede si alguno ya está conciliado.
-export function DeleteTransfer({ org, id }: { org: string; id: string }) {
-  const [busy, setBusy] = useState(false);
-  return (
-    <ConfirmTap
-      variant="ghost"
-      size="sm"
-      className="h-7 px-2 text-xs text-muted-foreground"
-      hint="Toca otra vez para eliminar la transferencia"
-      hintSide="top"
-      disabled={busy}
-      onConfirm={() => {
-        setBusy(true);
-        startTransition(async () => {
-          const r = await deleteBankTransfer(org, id);
-          setBusy(false);
-          if (r.error) toast.error(r.error);
-          else toast.success("Transferencia eliminada.");
-        });
-      }}
-    >
-      Eliminar
-    </ConfirmTap>
   );
 }

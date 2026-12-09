@@ -20,6 +20,7 @@ export function FolderTabs({
   leading,
   trailing,
   compact,
+  sticky = true,
 }: {
   tabs: FolderTab[];
   activeKey: string | null | undefined;
@@ -33,6 +34,8 @@ export function FolderTabs({
   trailing?: React.ReactNode;
   // Menos relleno por pestaña, para filas angostas (el panel lateral).
   compact?: boolean;
+  // Fija la fila arriba al hacer scroll (por defecto sí). Con `false` se va con el contenido.
+  sticky?: boolean;
 }) {
   const active = tabs.some((t) => t.key === activeKey) ? activeKey : tabs[0]?.key;
   const listRef = useRef<HTMLDivElement>(null);
@@ -53,7 +56,7 @@ export function FolderTabs({
   }
 
   return (
-    <div className="sticky top-0 z-20 flex h-12 items-end gap-2 bg-layer-2 px-3 pt-2">
+    <div className={cn("relative flex h-12 items-end gap-2 bg-layer-2 px-3 pt-2", sticky && "sticky top-0 z-20")}>
       {/* Línea de la base: la pestaña activa la tapa y se une al contenido. */}
       <span aria-hidden className="pointer-events-none absolute inset-x-0 bottom-0 h-px bg-border" />
       {leading}
