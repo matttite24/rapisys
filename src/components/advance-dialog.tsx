@@ -73,11 +73,11 @@ function AdvanceForm({
       }}
     >
       {/* Los campos se desplazan; el error y los botones se quedan fijos (el error no puede quedar fuera de vista). */}
-      <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto p-6">
-      <SheetDescription className="text-sm text-muted-foreground">
+      <div className="grid min-h-0 flex-1 content-start gap-4 overflow-y-auto p-6 sm:grid-cols-2">
+      <SheetDescription className="text-sm text-muted-foreground sm:col-span-2">
         Dinero entregado a un proveedor antes de tener la factura. Se aplica después a una o varias facturas suyas.
       </SheetDescription>
-      <FormField name="supplier_id" label="Proveedor" error={errors.supplier_id}>
+      <FormField name="supplier_id" label="Proveedor" error={errors.supplier_id} className="sm:col-span-2">
         {(a11y) => (
           <NativeSelect {...a11y} className="w-full" defaultValue="">
             <option value="" disabled>Selecciona…</option>
@@ -109,7 +109,7 @@ function AdvanceForm({
       <FormField name="reference" label="N.º de comprobante (opcional)">
         {(a11y) => <Input {...a11y} maxLength={100} className="font-mono" />}
       </FormField>
-      <FormField name="notes" label="Notas (opcional)">
+      <FormField name="notes" label="Notas (opcional)" className="sm:col-span-2">
         {(a11y) => <Input {...a11y} maxLength={500} />}
       </FormField>
       </div>

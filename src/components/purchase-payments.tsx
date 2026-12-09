@@ -1,7 +1,12 @@
 "use client";
 
-import { startTransition, useState } from "react";
+import { startTransition, useRef, useState } from "react";
+import { Add01Icon, BankIcon, Cancel01Icon, ClipboardPasteIcon, Coins01Icon, File01Icon } from "@hugeicons/core-free-icons";
+import { HugeiconsIcon } from "@hugeicons/react";
 import { toast } from "sonner";
+import { CELL_ROW } from "@/components/cell-header";
+import { Sheet, SheetClose, SheetContent, SheetHeader, SheetTitle } from "@/components/ui/sheet";
+import { PurchaseBankPaymentForm } from "@/components/bank-payment-forms";
 import { DatePicker } from "@/components/date-picker";
 import { FormField } from "@/components/form-field";
 import { MoneyInput } from "@/components/money-input";
@@ -20,6 +25,8 @@ import { formatIso, todayEcuador } from "@/lib/dates";
 import { centsToInput, formatCents, parseCents, parseDecimal } from "@/lib/money";
 import { cn } from "@/lib/utils";
 
+type DrawerKind = "payment" | "credit" | "discount" | "credit_note";
+
 // Movimientos de una factura de compra: pagos, registro a crédito (con vencimiento) y anticipos aplicados.
 export function PurchasePayments({
   org,
@@ -34,6 +41,7 @@ export function PurchasePayments({
   creditNotes = [],
   banks,
   canAct,
+  purchasedOn,
 }: {
   org: string;
   contractId: string;
@@ -49,8 +57,15 @@ export function PurchasePayments({
   creditNotes?: CreditNoteOption[];
   banks: BankOption[];
   canAct: boolean;
+  // Fecha de la factura: el selector de movimientos del banco abre con los de ese mes.
+  purchasedOn?: string;
 }) {
+  // Aplicar un anticipo se hace en la misma pantalla; el resto de movimientos, en un cajón.
   const [mode, setMode] = useState<MovementKind | null>(null);
+  const [drawer, setDrawer] = useState(false);
+  const [drawerKind, setDrawerKind] = useState<DrawerKind>("payment");
+  // «Pago desde el banco» es un flujo aparte de «Registrar pago»: aquí se eligen movimientos que ya están en Bancos.
+  const [fromBank, setFromBank] = useState(false);
   const bal = invoiceBalance(totalCents, movements);
   const part = "inline-flex items-baseline gap-1.5";
 
@@ -59,48 +74,91 @@ export function PurchasePayments({
       {/* Resumen y acciones en una sola barra: el total y lo que falta por pagar ya están arriba, en el resumen de la factura. */}
       <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3 border-b px-4 py-3">
         <p className="flex flex-wrap items-baseline gap-x-5 gap-y-1 text-sm">
-          <span className={part}><span className="text-muted-foreground">Pagado</span><span className="num font-mono font-medium">{formatCents(bal.paid)}</span></span>
+          <span className={part}><span className="text-muted-foreground">Pagos registrados</span><span className="num font-mono font-medium">{formatCents(bal.paid)}</span></span>
           {bal.discount > 0 && <span className={part}><span className="text-muted-foreground">Descuento</span><span className="num font-mono font-medium">{formatCents(bal.discount)}</span></span>}
           <span className={part}><span className="text-muted-foreground">A crédito</span><span className="num font-mono font-medium">{formatCents(bal.credit)}</span></span>
           <span className={part}>
-            <span className="text-muted-foreground">Por registrar</span>
+            <span className="text-muted-foreground">Saldo pendiente</span>
             <span className={cn("num font-mono", bal.pending > 0 ? "font-semibold" : "font-medium")}>{formatCents(bal.pending)}</span>
           </span>
         </p>
         {canAct && (
           <div className="flex flex-wrap gap-2">
-            <Button size="sm" variant={mode === "payment" ? "secondary" : "outline"} onClick={() => setMode(mode === "payment" ? null : "payment")}>Registrar pago</Button>
-            <Button size="sm" variant={mode === "credit" ? "secondary" : "outline"} onClick={() => setMode(mode === "credit" ? null : "credit")}>Registrar a crédito</Button>
+            {/* Pago, crédito, descuento y nota de crédito van en un cajón: una sola entrada en la barra. */}
+            <Button size="sm" variant="outline" onClick={() => { setFromBank(false); setMode(null); setDrawer(true); }}>
+              <HugeiconsIcon icon={Add01Icon} className="size-4" aria-hidden />
+              Registrar movimiento
+            </Button>
             <Button
               size="sm"
-              variant={mode === "discount" ? "secondary" : "outline"}
+              variant={fromBank ? "secondary" : "outline"}
               disabled={bal.pending <= 0}
-              title={bal.pending <= 0 ? "La factura ya está cubierta" : "Descuento obtenido sin pago: baja lo que falta por registrar"}
-              onClick={() => setMode(mode === "discount" ? null : "discount")}
+              title={bal.pending <= 0 ? "La factura ya está cubierta" : "Paga la factura con movimientos que ya están en Bancos"}
+              onClick={() => { setMode(null); setFromBank((v) => !v); }}
             >
-              Aplicar descuento
+              <HugeiconsIcon icon={BankIcon} className="size-4" aria-hidden />
+              Pago desde el banco
             </Button>
             <Button
               size="sm"
               variant={mode === "advance" ? "secondary" : "outline"}
               disabled={advances.length === 0}
               title={advances.length === 0 ? "No hay anticipos disponibles de este proveedor en el proceso" : undefined}
-              onClick={() => setMode(mode === "advance" ? null : "advance")}
+              onClick={() => { setFromBank(false); setMode(mode === "advance" ? null : "advance"); }}
             >
+              <HugeiconsIcon icon={Coins01Icon} className="size-4" aria-hidden />
               Aplicar anticipo
-            </Button>
-            <Button
-              size="sm"
-              variant={mode === "credit_note" ? "secondary" : "outline"}
-              disabled={creditNotes.length === 0}
-              title={creditNotes.length === 0 ? "Este proveedor no tiene notas de crédito con saldo. Se registran en Bodega → Proveedores." : undefined}
-              onClick={() => setMode(mode === "credit_note" ? null : "credit_note")}
-            >
-              Usar nota de crédito
             </Button>
           </div>
         )}
       </div>
+
+      {canAct && (
+        <Sheet open={drawer} onOpenChange={setDrawer}>
+          <SheetContent showCloseButton={false} className="gap-0 data-[side=right]:w-full data-[side=right]:sm:max-w-xl">
+            <SheetHeader className={cn(CELL_ROW, "flex-row justify-between gap-3 px-4 pr-4 shadow-bar")}>
+              <SheetTitle className="caps-md min-w-0 truncate font-medium">Movimiento de la factura</SheetTitle>
+              <SheetClose render={<Button type="button" variant="ghost" size="icon" aria-label="Cerrar" />}>
+                <HugeiconsIcon icon={Cancel01Icon} className="size-5" />
+              </SheetClose>
+            </SheetHeader>
+            {drawer && (
+              <>
+                <div className="shrink-0 border-b bg-background px-6 py-4">
+                  <label htmlFor="drawer-kind" className="block pb-1.5 text-sm font-medium">Tipo de movimiento</label>
+                  <NativeSelect id="drawer-kind" className="w-full" value={drawerKind} onChange={(e) => setDrawerKind(e.target.value as DrawerKind)}>
+                    <option value="payment">Pago</option>
+                    <option value="credit">Crédito (pago diferido)</option>
+                    <option value="discount" disabled={bal.pending <= 0}>Descuento{bal.pending <= 0 ? " (factura sin saldo)" : ""}</option>
+                    <option value="credit_note" disabled={creditNotes.length === 0}>Nota de crédito{creditNotes.length === 0 ? " (el proveedor no tiene saldo a favor)" : ""}</option>
+                  </NativeSelect>
+                </div>
+                <div className="min-h-0 flex-1 overflow-y-auto p-6">
+                  <MovementForm
+                    key={drawerKind}
+                    flat
+                    org={org}
+                    contractId={contractId}
+                    purchaseId={purchaseId}
+                    kind={drawerKind}
+                    pendingCents={bal.pending}
+                    advances={advances}
+                    creditNotes={creditNotes}
+                    banks={banks}
+                    onDone={() => setDrawer(false)}
+                  />
+                </div>
+              </>
+            )}
+          </SheetContent>
+        </Sheet>
+      )}
+
+      {canAct && fromBank && (
+        <div className="border-b p-4">
+          <PurchaseBankPaymentForm org={org} contractId={contractId} purchaseId={purchaseId} pendingCents={bal.pending} purchasedOn={purchasedOn} onDone={() => setFromBank(false)} />
+        </div>
+      )}
 
       {canAct && mode && (
         <div className="border-b p-4">
@@ -211,8 +269,10 @@ function DeleteMovement({ org, contractId, id }: { org: string; contractId: stri
 }
 
 function MovementForm({
-  org, contractId, purchaseId, kind, pendingCents, advances, creditNotes, banks, onDone,
+  org, contractId, purchaseId, kind, pendingCents, advances, creditNotes, banks, onDone, flat,
 }: {
+  // flat: dentro de un cajón (una columna, sin tarjeta propia).
+  flat?: boolean;
   org: string; contractId: string; purchaseId: string; kind: MovementKind; pendingCents: number;
   advances: AdvanceOption[]; creditNotes: CreditNoteOption[]; banks: BankOption[]; onDone: () => void;
 }) {
@@ -258,6 +318,7 @@ function MovementForm({
   const [notes, setNotes] = useState("");
   // Comprobante de pago: se guarda como archivo del movimiento y, si es una imagen, se leen sus datos.
   const [receipt, setReceipt] = useState<File | null>(null);
+  const receiptInput = useRef<HTMLInputElement>(null);
   const [reading, setReading] = useState<number | null>(null);
   const [state, setState] = useState<PaymentResult>();
   const [saving, setSaving] = useState(false);
@@ -271,9 +332,9 @@ function MovementForm({
         const blob = await item.getType(type);
         return void pickReceipt(new File([blob], `comprobante-${Date.now()}.${type.split("/")[1] || "png"}`, { type }));
       }
-      toast.info("No hay una imagen en el portapapeles. Copia la captura del comprobante e inténtalo de nuevo.");
+      toast.info("No hay una imagen en el portapapeles. Copia la imagen del comprobante e inténtalo nuevamente.");
     } catch {
-      toast.error("No se pudo leer el portapapeles. Usa Ctrl/⌘+V sobre el formulario o elige el archivo.");
+      toast.error("No se pudo acceder al portapapeles. Use Ctrl/⌘+V sobre el formulario o seleccione el archivo.");
     }
   }
   function onPasteImage(e: React.ClipboardEvent) {
@@ -286,7 +347,7 @@ function MovementForm({
   async function pickReceipt(f: File | null) {
     if (!f) return setReceipt(null);
     if (f.size > MAX_FILE_BYTES) return void toast.error("El archivo supera los 15 MB.");
-    if (!resolveMime(f.name, f.type)) return void toast.error("Sube una imagen o un PDF del comprobante.");
+    if (!resolveMime(f.name, f.type)) return void toast.error("Adjunte el comprobante como imagen o PDF.");
     setReceipt(f);
     if (!f.type.startsWith("image/") || f.type === "image/heic") return;
     setReading(0);
@@ -294,17 +355,17 @@ function MovementForm({
       const { textFromImage } = await import("@/lib/ocr-engine");
       const data = parseReceipt(await textFromImage(f, (p) => setReading(Math.round(p * 100))));
       const got: string[] = [];
-      if (data.amountCents && kind === "payment") { setAmount(centsToInput(data.amountCents)); got.push("monto"); }
+      if (data.amountCents && kind === "payment") { setAmount(centsToInput(data.amountCents)); got.push("valor"); }
       if (data.date) { setDate(data.date); got.push("fecha"); }
-      if (data.reference) { setReference(data.reference); got.push("comprobante"); }
+      if (data.reference) { setReference(data.reference); got.push("N.º de comprobante"); }
       const bank = matchBank(data.accountDigits, banks);
       if (bank) { setBankId(bank); got.push("cuenta"); }
       const memo = [data.payee ? `A ${data.payee}` : "", data.reason ? `Motivo: ${data.reason}` : ""].filter(Boolean).join(" · ");
-      if (memo) { setNotes(memo.slice(0, 500)); got.push("notas"); }
-      if (got.length) toast.success(`Tomé del comprobante: ${got.join(", ")}.${data.reference ? "" : " No encontré el N.º de comprobante: escríbelo."} Revísalos antes de guardar.`);
-      else toast.info("No pude leer datos del comprobante. Escríbelos a mano; el archivo se guarda igual.");
+      if (memo) { setNotes(memo.slice(0, 500)); got.push("observaciones"); }
+      if (got.length) toast.success(`Datos extraídos del comprobante: ${got.join(", ")}.${data.reference ? "" : " No se identificó el N.º de comprobante: ingréselo manualmente."} Verifíquelos antes de guardar.`);
+      else toast.info("No se pudieron extraer datos del comprobante. Ingréselos manualmente; el archivo se adjunta igualmente.");
     } catch {
-      toast.info("No pude leer el comprobante. Escribe los datos a mano; el archivo se guarda igual.");
+      toast.info("No se pudo procesar el comprobante. Ingrese los datos manualmente; el archivo se adjunta igualmente.");
     } finally {
       setReading(null);
     }
@@ -315,7 +376,7 @@ function MovementForm({
     <form
       noValidate
       onPaste={onPasteImage}
-      className="grid gap-4 border bg-muted/30 p-4 md:grid-cols-3 [&_input]:bg-background"
+      className={cn("grid gap-4 [&_input]:bg-background", flat ? "grid-cols-1 sm:grid-cols-2" : "border bg-muted/30 p-4 md:grid-cols-3")}
       onSubmit={(e) => {
         e.preventDefault();
         if (saving) return;
@@ -328,56 +389,56 @@ function MovementForm({
           if (r.ok && movementId && receipt) {
             const up = await uploadPurchaseFile(org, contractId, purchaseId, receipt);
             const link = up.id ? await attachPaymentReceipt(org, contractId, movementId, up.id) : { error: up.error };
-            if (link.error) toast.error(`El pago se registró, pero el comprobante no se guardó: ${link.error}`);
+            if (link.error) toast.error(`El pago fue registrado, pero no se pudo adjuntar el comprobante: ${link.error}`);
           }
           setSaving(false);
           setState(r);
           if (r.ok) {
-            toast.success(`${MOVEMENT_LABEL[kind]} registrado.`);
+            toast.success(`${MOVEMENT_LABEL[kind]} registrado correctamente.`);
             onDone();
           }
         });
       }}
     >
-      <FormField name="moved_on" label={kind === "credit" ? "Fecha del crédito" : "Fecha"} error={errors.moved_on}>
+      <FormField name="moved_on" label={kind === "payment" ? "Fecha de pago" : kind === "credit" ? "Fecha del crédito" : kind === "discount" ? "Fecha del descuento" : "Fecha de aplicación"} error={errors.moved_on}>
         {(a11y) => <DatePicker {...a11y} name="moved_on" value={date} onChange={setDate} />}
       </FormField>
       <FormField
         name="amount"
-        label={kind === "payment" ? "Pago: lo que sale (USD, con IVA)" : kind === "discount" ? "Descuento (USD, con IVA)" : "Monto (USD, con IVA)"}
+        label={kind === "payment" ? "Valor pagado (USD, con IVA)" : kind === "discount" ? "Valor del descuento (USD, con IVA)" : "Valor (USD, con IVA)"}
         error={errors.amount}
-        hint={kind === "payment" && discountCents > 0 ? `Factura ${formatCents(base)} − descuento ${formatCents(discountCents)} = ${formatCents(Math.max(0, base - discountCents))}` : undefined}
+        hint={kind === "payment" && discountCents > 0 ? `Saldo ${formatCents(base)} − descuento ${formatCents(discountCents)} = valor a pagar ${formatCents(Math.max(0, base - discountCents))}` : undefined}
       >
         {(a11y) => <MoneyInput {...a11y} name="amount" value={amount} onChange={kind === "discount" ? onDiscountAmount : setAmount} />}
       </FormField>
       {kind === "payment" && (
-        <FormField name="discount" label="Descuento obtenido (USD, opcional)" error={errors.discount} hint="Se registra aparte: la factura queda cuadrada con el pago.">
+        <FormField name="discount" label="Descuento obtenido (USD, opcional)" error={errors.discount} hint="Se registra como movimiento aparte: el pago más el descuento cubren el saldo de la factura.">
           {(a11y) => <MoneyInput {...a11y} name="discount" value={disc} onChange={onDisc} />}
         </FormField>
       )}
       {(kind === "payment" || kind === "discount") && (
-        <FormField name="discount_pct" label={kind === "payment" ? "o descuento en %" : "Descuento en %"} hint={`Sobre lo que falta de la factura (${formatCents(base)}).`}>
+        <FormField name="discount_pct" label={kind === "payment" ? "Descuento en % (opcional)" : "Descuento en %"} hint={`Se calcula sobre el saldo pendiente de la factura (${formatCents(base)}).`}>
           {(a11y) => <Input {...a11y} name="discount_pct" inputMode="decimal" maxLength={6} placeholder="10" value={pct} onChange={(e) => onPct(e.target.value)} className="font-mono" />}
         </FormField>
       )}
       {kind === "credit" && (
-        <FormField name="due_on" label="Vence el" error={errors.due_on}>
+        <FormField name="due_on" label="Fecha de vencimiento" error={errors.due_on}>
           {(a11y) => <DatePicker {...a11y} name="due_on" value={due} onChange={setDue} />}
         </FormField>
       )}
       {kind === "payment" && (
         <>
-          <FormField name="method" label="Cómo se pagó" error={errors.method}>
+          <FormField name="method" label="Forma de pago" error={errors.method}>
             {(a11y) => (
               <NativeSelect {...a11y} className="w-full" defaultValue="transfer">
                 {Object.entries(PAY_METHODS).map(([k, label]) => <option key={k} value={k}>{label}</option>)}
               </NativeSelect>
             )}
           </FormField>
-          <FormField name="bank_account_id" label="Cuenta de Bancos (opcional)" error={errors.bank_account_id}>
+          <FormField name="bank_account_id" label="Cuenta bancaria (opcional)" error={errors.bank_account_id}>
             {(a11y) => (
               <NativeSelect {...a11y} className="w-full" value={bankId} onChange={(e) => setBankId(e.target.value)}>
-                <option value="">Sin cuenta (efectivo u otra)</option>
+                <option value="">Sin cuenta bancaria</option>
                 {banks.map((b) => <option key={b.id} value={b.id}>{b.label}</option>)}
               </NativeSelect>
             )}
@@ -407,33 +468,38 @@ function MovementForm({
           {(a11y) => <Input {...a11y} maxLength={100} className="font-mono" value={reference} onChange={(e) => setReference(e.target.value)} />}
         </FormField>
       )}
-      <FormField name="notes" label="Notas (opcional)" className="md:col-span-2">
+      <FormField name="notes" label="Observaciones (opcional)" className={flat ? "col-span-full" : "md:col-span-2"}>
         {(a11y) => <Input {...a11y} maxLength={500} value={notes} onChange={(e) => setNotes(e.target.value)} />}
       </FormField>
       {kind === "payment" && (
         <FormField
           name="receipt"
           label="Comprobante de pago (opcional)"
-          className="md:col-span-3"
-          hint="Sube o pega (Ctrl/⌘+V) la captura o el PDF de la transferencia: se guarda con este pago y, si es una imagen, se toman monto, fecha, comprobante, cuenta y motivo."
+          className={flat ? "col-span-full" : "md:col-span-3"}
+          hint="Adjunte o pegue (Ctrl/⌘+V) el comprobante de la transferencia, en imagen o PDF. Se guarda junto al pago; si es una imagen, se extraen valor, fecha, N.º de comprobante, cuenta y detalle."
         >
           {(a11y) => (
             <div className="flex flex-wrap items-center gap-3">
-              <Input
+              <input
                 {...a11y}
+                ref={receiptInput}
                 type="file"
                 accept={FILE_ACCEPT}
-                disabled={saving || reading !== null}
-                className="max-w-sm cursor-pointer"
+                className="hidden"
                 onChange={(e) => {
                   void pickReceipt(e.target.files?.[0] ?? null);
                   e.target.value = "";
                 }}
               />
-              <Button type="button" variant="outline" disabled={saving || reading !== null} onClick={() => void pasteReceipt()}>
-                Pegar del portapapeles
+              <Button type="button" variant="outline" disabled={saving || reading !== null} onClick={() => receiptInput.current?.click()}>
+                <HugeiconsIcon icon={File01Icon} className="size-4" aria-hidden />
+                Elegir archivo
               </Button>
-              {reading !== null && <span className="num font-mono text-xs text-muted-foreground" role="status">Leyendo el comprobante… {reading}%</span>}
+              <Button type="button" variant="outline" disabled={saving || reading !== null} onClick={() => void pasteReceipt()} title="Pegar la imagen del comprobante copiada en el portapapeles">
+                <HugeiconsIcon icon={ClipboardPasteIcon} className="size-4" aria-hidden />
+                Pegar
+              </Button>
+              {reading !== null && <span className="num font-mono text-xs text-muted-foreground" role="status">Procesando comprobante… {reading}%</span>}
               {receipt && reading === null && (
                 <span className="flex items-center gap-2 text-xs text-muted-foreground">
                   <span className="truncate" title={receipt.name}>{receipt.name}</span>
@@ -444,8 +510,8 @@ function MovementForm({
           )}
         </FormField>
       )}
-      {state?.error && <div className="md:col-span-3"><FieldError>{state.error}</FieldError></div>}
-      <div className="flex gap-2 md:col-span-3">
+      {state?.error && <div className={flat ? "col-span-full" : "md:col-span-3"}><FieldError>{state.error}</FieldError></div>}
+      <div className={cn("flex gap-2", flat ? "col-span-full" : "md:col-span-3")}>
         <Button type="submit" variant="brand" disabled={saving}>{saving ? "Guardando…" : "Guardar"}</Button>
         <Button type="button" variant="outline" onClick={onDone}>Cancelar</Button>
       </div>

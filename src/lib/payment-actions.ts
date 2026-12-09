@@ -150,7 +150,7 @@ export async function addSupplierAdvance(org: string, contractId: string, form: 
   const supabase = await createClient();
   const { data: contract } = await supabase.from("contracts").select("id").eq("id", contractId).eq("organization_id", orgId).maybeSingle();
   if (!contract) return { error: "No encontramos el proceso." };
-  const { error } = await supabase.from("supplier_advances").insert({
+  const { data: made, error } = await supabase.from("supplier_advances").insert({
     organization_id: orgId,
     contract_id: contractId,
     supplier_id: supplier,
@@ -160,10 +160,10 @@ export async function addSupplierAdvance(org: string, contractId: string, form: 
     bank_account_id: bank || null,
     reference: text(form, "reference").slice(0, 100),
     notes: text(form, "notes").slice(0, 500),
-  });
+  }).select("id").single();
   if (error) return { error: friendly(error) };
   refresh(org, contractId);
-  return { ok: true };
+  return { ok: true, id: made?.id as string | undefined };
 }
 
 export async function deleteSupplierAdvance(org: string, contractId: string, advanceId: string): Promise<PaymentResult> {

@@ -435,16 +435,21 @@ async function Detail({ params }: { params: PurchaseParams }) {
           { label: "Por pagar", value: formatCents(pay.owedCents), ...(pay.owedCents > 0 ? { tone: "warn" as const } : {}) },
         ]}
       />
+      {/* Volver a la lista, en el encabezado de la página. */}
+      <HeaderAction icon={ArrowLeft01Icon} label="Volver" href={`/${org}/contratos/${id}/compras`} secondary />
+      {canAct && (
+        <EditPurchaseInfo org={org} contractId={id} purchaseId={purchaseId} number={p.number} date={p.purchased_on} notes={p.notes ?? ""} />
+      )}
+      {/* Fila de la factura: título y número. Debajo, las pestañas Detalle y Pagos. */}
       <PageSection
         label={`Factura ${p.number}`}
         meta={<AttachFiles org={org} contractId={id} source="purchase" sourceId={purchaseId} label={`Factura ${p.number}`} count={filesRes.count ?? 0} variant="ghost" />}
-        className="p-0"
-      >
-        {/* Volver a la lista, en el encabezado de la página. */}
-        <HeaderAction icon={ArrowLeft01Icon} label="Volver" href={`/${org}/contratos/${id}/compras`} secondary />
-        {canAct && (
-          <EditPurchaseInfo org={org} contractId={id} purchaseId={purchaseId} number={p.number} date={p.purchased_on} notes={p.notes ?? ""} />
-        )}
+      />
+
+      <PurchaseTabs
+        paymentsCount={movements.length}
+        invoice={
+        <>
         {/* Una sola fila: comprador (el de la factura electrónica; sin XML, la organización), proveedor y fecha. */}
         <div className="px-4 py-3">
           <div className="grid min-w-0 grid-cols-2 gap-x-8 gap-y-3 sm:flex sm:flex-wrap">
@@ -501,12 +506,7 @@ async function Detail({ params }: { params: PurchaseParams }) {
           vat={String(Number(p.freight_vat_rate))}
           canEdit={canAct}
         />
-      </PageSection>
-
-      <PurchaseTabs
-        paymentsCount={movements.length}
-        invoice={
-        <>
+      
       <PageSection className="p-0">
         {/* La recepción y su acción, pegadas a la tabla. */}
         {(totalUnits > 0 || tableAction || canAct) && (
@@ -652,7 +652,6 @@ async function Detail({ params }: { params: PurchaseParams }) {
         }
         payments={
         <>
-      <PageSection className="p-0">
         <PurchasePayments
           org={org}
           contractId={id}
@@ -664,9 +663,9 @@ async function Detail({ params }: { params: PurchaseParams }) {
           advances={advances}
           creditNotes={creditNotes}
           banks={banks}
+          purchasedOn={p.purchased_on}
           canAct={found.c.status === "in_progress" || found.c.status === "finished" || found.c.status === "invoiced" || found.c.status === "pending_payment"}
         />
-      </PageSection>
         </>
         }
       />

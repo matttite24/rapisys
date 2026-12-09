@@ -2,65 +2,46 @@
 
 import { useState } from "react";
 import { useSearchParams } from "next/navigation";
-import { cn } from "@/lib/utils";
+import { File01Icon, Wallet01Icon } from "@hugeicons/core-free-icons";
+import { FolderTabs } from "@/components/folder-tabs";
 
-// Dos pestañas en la factura: sus datos (líneas, recepción, totales) y sus pagos. Las dos se arman en el servidor; aquí solo
-// se elige cuál se ve. La elegida viaja en la URL (?vista=pagos) para que recargar o compartir el enlace la conserve.
+type Tab = "detalle" | "pagos";
+
+// Dos pestañas tipo carpeta justo debajo de la fila de la factura: Detalle (datos de la factura, líneas, recepción y totales) y Pagos
+// (la gestión de pagos). Las dos se arman en el servidor; aquí solo se elige cuál se ve. La elegida viaja en la URL (?vista=pagos)
+// para que recargar o compartir el enlace la conserve.
 export function PurchaseTabs({
   invoice,
   payments,
   paymentsCount,
-  actions,
 }: {
   invoice: React.ReactNode;
   payments: React.ReactNode;
   paymentsCount: number;
-  // Acciones de la factura, a la derecha de las pestañas (solo con la pestaña Factura abierta).
-  actions?: React.ReactNode;
 }) {
   const search = useSearchParams();
-  const [tab, setTab] = useState<"factura" | "pagos">(search.get("vista") === "pagos" ? "pagos" : "factura");
+  const [tab, setTab] = useState<Tab>(search.get("vista") === "pagos" ? "pagos" : "detalle");
 
-  function pick(next: "factura" | "pagos") {
-    setTab(next);
+  function pick(next: string) {
+    const value: Tab = next === "pagos" ? "pagos" : "detalle";
+    setTab(value);
     const url = new URL(window.location.href);
-    if (next === "pagos") url.searchParams.set("vista", "pagos");
+    if (value === "pagos") url.searchParams.set("vista", "pagos");
     else url.searchParams.delete("vista");
     window.history.replaceState(null, "", url);
   }
 
-  const items = [
-    { key: "factura", label: "Factura" },
-    { key: "pagos", label: "Pagos", count: paymentsCount },
-  ] as const;
-
   return (
     <>
-      <div className="flex items-stretch justify-between gap-3 border-b bg-surface-strong/60 pr-3">
-      <div role="tablist" aria-label="Secciones de la factura" className="flex">
-        {items.map((i) => (
-          <button
-            key={i.key}
-            type="button"
-            role="tab"
-            id={`purchase-tab-${i.key}`}
-            aria-selected={tab === i.key}
-            aria-controls={`purchase-panel-${i.key}`}
-            onClick={() => pick(i.key)}
-            className={cn(
-              "-mb-px flex h-11 items-center gap-2 border-b-2 px-5 text-sm transition-colors",
-              tab === i.key ? "border-b-brand font-semibold text-foreground" : "border-b-transparent text-muted-foreground hover:text-foreground",
-            )}
-          >
-            {i.label}
-            {"count" in i && i.count > 0 && <span className="num bg-muted px-1.5 py-0.5 text-2xs leading-none text-muted-foreground">{i.count}</span>}
-          </button>
-        ))}
-      </div>
-      {tab === "factura" && actions && <div className="flex items-center">{actions}</div>}
-      </div>
-      <div role="tabpanel" id="purchase-panel-factura" aria-labelledby="purchase-tab-factura" hidden={tab !== "factura"}>{invoice}</div>
-      <div role="tabpanel" id="purchase-panel-pagos" aria-labelledby="purchase-tab-pagos" hidden={tab !== "pagos"}>{payments}</div>
+      <FolderTabs
+        label="Secciones de la factura"
+        activeKey={tab}
+        onSelect={pick}
+        sticky={false}
+        tabs={[{ key: "detalle", label: "Detalle", icon: File01Icon }, { key: "pagos", label: "Pagos", count: paymentsCount, icon: Wallet01Icon }]}
+      />
+      <div role="tabpanel" aria-label="Detalle" hidden={tab !== "detalle"}>{invoice}</div>
+      <div role="tabpanel" aria-label="Pagos" hidden={tab !== "pagos"}>{payments}</div>
     </>
   );
 }
