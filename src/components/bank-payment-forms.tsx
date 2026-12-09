@@ -16,7 +16,6 @@ import { NativeSelect } from "@/components/ui/native-select";
 import { Sheet, SheetClose, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { linkEntriesToTarget } from "@/lib/bank-link-actions";
 import { coveredCents, type FreeEntry } from "@/lib/bank-links";
-import { formatIso } from "@/lib/dates";
 import { centsToInput, formatCents } from "@/lib/money";
 import { addPurchaseMovement, addSupplierAdvance, type PaymentResult } from "@/lib/payment-actions";
 import { cn } from "@/lib/utils";
@@ -74,32 +73,12 @@ export function PurchaseBankPaymentForm({
     });
   }
 
-  const figure = "flex min-w-0 flex-col gap-1";
   return (
     <div className="flex flex-col gap-5 [&_input]:bg-background">
       <h3 className="caps-md font-semibold">Pago con movimientos bancarios</h3>
 
-      <dl className="grid grid-cols-2 gap-x-8 gap-y-3 border-y py-3 sm:grid-cols-4">
-        <div className={figure}>
-          <dt className="caps text-muted-foreground">Saldo pendiente</dt>
-          <dd className="num font-mono text-base">{formatCents(pendingCents)}</dd>
-        </div>
-        <div className={figure}>
-          <dt className="caps text-muted-foreground">Movimientos seleccionados</dt>
-          <dd className="num font-mono text-base">{picked.length} · {formatCents(selected)}</dd>
-        </div>
-        <div className={figure}>
-          <dt className="caps text-muted-foreground">Cuenta bancaria</dt>
-          <dd className="truncate text-base" title={first?.account_label}>{first?.account_label ?? "—"}</dd>
-        </div>
-        <div className={figure}>
-          <dt className="caps text-muted-foreground">Fecha de pago</dt>
-          <dd className="num text-base">{first ? formatIso(first.moved_on) : "—"}</dd>
-        </div>
-      </dl>
-
       <section aria-label="Movimientos bancarios">
-        <EntryPicker accountId="" picked={picked} onChange={onPick} monthOf={purchasedOn} flat title="Movimientos de salida disponibles" />
+        <EntryPicker org={org} accountId="" picked={picked} onChange={onPick} monthOf={purchasedOn} flat />
       </section>
 
       <div className="grid gap-4 sm:grid-cols-3">
@@ -188,7 +167,7 @@ function AdvanceBankForm({ org, contractId, suppliers, onDone }: { org: string; 
         <SheetDescription className="text-sm text-muted-foreground sm:col-span-2">
           Seleccione los movimientos de salida registrados en Bancos con los que se entregó el anticipo. La cuenta bancaria, la fecha y el N.º de comprobante se toman del primer movimiento seleccionado.
         </SheetDescription>
-        <div className="sm:col-span-2"><EntryPicker accountId="" picked={picked} onChange={onPick} /></div>
+        <div className="sm:col-span-2"><EntryPicker org={org} accountId="" picked={picked} onChange={onPick} /></div>
         <FormField name="supplier_id" label="Proveedor" error={errors.supplier_id}>
           {(a11y) => (
             <NativeSelect {...a11y} className="w-full" value={supplier} onChange={(e) => setSupplier(e.target.value)}>

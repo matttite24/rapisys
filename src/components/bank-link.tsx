@@ -4,7 +4,8 @@ import { useEffect, useState } from "react";
 import { DatePicker } from "@/components/date-picker";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { getFreeEntries } from "@/lib/bank-link-actions";
+import { NativeSelect } from "@/components/ui/native-select";
+import { getBankAccountOptions, getFreeEntries } from "@/lib/bank-link-actions";
 import type { FreeEntry } from "@/lib/bank-links";
 import { monthRange } from "@/lib/bank-range";
 import { formatIso, todayEcuador } from "@/lib/dates";
@@ -28,9 +29,9 @@ export function useDebounced<T>(value: T, ms = 250): T {
 // Para no cargar todo el historial, abre con los últimos 15 del mes de `monthOf` (la fecha de la factura; por defecto, hoy) y se afina
 // con la búsqueda y un rango de fechas.
 export function EntryPicker({
-  accountId, picked, onChange, monthOf, flat, title,
+  org, accountId, picked, onChange, monthOf, flat, title,
 }: {
-  accountId: string; picked: FreeEntry[]; onChange: (entries: FreeEntry[]) => void; monthOf?: string;
+  org: string; accountId: string; picked: FreeEntry[]; onChange: (entries: FreeEntry[]) => void; monthOf?: string;
   // Sin borde ni fondo propios: para cuando ya va dentro de otro bloque.
   flat?: boolean;
   // Título que va al inicio de la fila de búsqueda.
@@ -40,19 +41,27 @@ export function EntryPicker({
   const dq = useDebounced(q);
   const [range, setRange] = useState(() => monthRange(monthOf || todayEcuador()));
   const { from, to } = range;
-  const lock = picked[0]?.bank_account_id ?? accountId;
+  // Cuenta elegida en el selector (vacío = todas). Con movimientos marcados queda fija en la cuenta de ellos.
+  const [account, setAccount] = useState(accountId);
+  const [accounts, setAccounts] = useState<{ id: string; label: string }[]>([]);
+  const lock = picked[0]?.bank_account_id ?? account;
+  useEffect(() => {
+    let live = true;
+    void getBankAccountOptions(org).then((r) => { if (live) setAccounts(r.rows ?? []); });
+    return () => { live = false; };
+  }, [org]);
   const [rows, setRows] = useState<FreeEntry[] | null>(null);
   const [error, setError] = useState<string>();
 
   useEffect(() => {
     let live = true;
-    void getFreeEntries(lock, dq, from, to).then((r) => {
+    void getFreeEntries(org, lock, dq, from, to).then((r) => {
       if (!live) return;
       setError(r.error);
       setRows(r.rows ?? []);
     });
     return () => { live = false; };
-  }, [lock, dq, from, to]);
+  }, [org, lock, dq, from, to]);
 
   const ids = new Set(picked.map((p) => p.id));
   const toggle = (e: FreeEntry) => onChange(ids.has(e.id) ? picked.filter((p) => p.id !== e.id) : [...picked, e]);
@@ -71,6 +80,19 @@ export function EntryPicker({
           aria-label="Buscar movimientos del banco"
           className="min-w-56 flex-1"
         />
+        {accounts.length > 0 && (
+          <NativeSelect
+            aria-label="Cuenta bancaria"
+            className="w-56 shrink-0"
+            value={lock}
+            disabled={picked.length > 0}
+            title={picked.length > 0 ? "La cuenta queda fija mientras haya movimientos seleccionados" : undefined}
+            onChange={(e) => setAccount(e.target.value)}
+          >
+            <option value="">Todas las cuentas</option>
+            {accounts.map((a) => <option key={a.id} value={a.id}>{a.label}</option>)}
+          </NativeSelect>
+        )}
         <div className="w-40 shrink-0">
           <DatePicker name="entries_from" aria-label="Desde" value={from} onChange={(v) => setRange((r) => ({ ...r, from: v }))} placeholder="Desde" />
         </div>
@@ -85,7 +107,14 @@ export function EntryPicker({
       ) : rows === null ? (
         <p className="text-sm text-muted-foreground">Cargando movimientos…</p>
       ) : shown.length === 0 ? (
-        <p className="text-sm text-muted-foreground">No existen movimientos de salida disponibles{lock ? " en esta cuenta" : ""} en el rango de fechas indicado. Modifique el rango o regístrelos en Bancos.</p>
+        <div className="flex min-h-48 flex-col items-center justify-center gap-1 border border-dashed px-6 py-8 text-center">
+          <p className="text-sm font-medium">Sin movimientos de salida disponibles</p>
+          <p className="max-w-md text-sm text-muted-foreground">
+            No hay movimientos por cubrir{lock ? " en esta cuenta" : ""}{q.trim() ? ` que coincidan con «${q.trim()}»` : ""} entre esas fechas.
+            Amplíe el rango, cambie de cuenta o registre el movimiento en Bancos.
+          </p>
+          <Button type="button" variant="outline" size="sm" className="mt-2" onClick={() => { setQ(""); setRange({ from: "", to: "" }); }}>Ver todo el historial</Button>
+        </div>
       ) : (
         <ul className="max-h-64 divide-y overflow-y-auto">
           {shown.map((e) => (

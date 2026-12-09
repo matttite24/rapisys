@@ -6,6 +6,7 @@ import { isLinkKind, type EntryLink, type FreeEntry, type LinkProcess, type Link
 import { SCHEMA_MESSAGE, isSchemaError, logDbError, type DbError } from "@/lib/db-error";
 import { parseCents } from "@/lib/money";
 import { cleanSearch } from "@/lib/search";
+import { getOrgId } from "@/lib/orgs";
 import { createClient } from "@/lib/supabase/server";
 
 export type LinkResult = { error?: string; ok?: boolean; linked?: number };
@@ -33,18 +34,34 @@ const refresh = (org: string) => revalidatePath(`/${org}`, "layout");
 const FREE_ENTRIES_PAGE = 15;
 const ISO = /^\d{4}-\d{2}-\d{2}$/;
 
-export async function getFreeEntries(accountId: string, q: string, from: string, to: string): Promise<{ rows?: FreeEntry[]; error?: string }> {
+export async function getFreeEntries(org: string, accountId: string, q: string, from: string, to: string): Promise<{ rows?: FreeEntry[]; error?: string }> {
   await requireUser();
+  const orgId = await getOrgId(org);
+  if (!orgId) return { error: "No encontramos la organización." };
   if (accountId && !UUID.test(accountId)) return { error: "Cuenta no válida." };
   if ((from && !ISO.test(from)) || (to && !ISO.test(to))) return { error: "Fechas no válidas." };
   const supabase = await createClient();
-  const { data, error } = await supabase.rpc("bank_entries_free", { p_account: accountId || null, p_q: cleanSearch(q), p_from: from || null, p_to: to || null, p_limit: FREE_ENTRIES_PAGE });
+  const { data, error } = await supabase.rpc("bank_entries_free", { p_org: orgId, p_account: accountId || null, p_q: cleanSearch(q), p_from: from || null, p_to: to || null, p_limit: FREE_ENTRIES_PAGE });
   if (error) {
     logDbError("bancos: movimientos libres", error);
     return { error: isSchemaError(error) ? SCHEMA_MESSAGE : "No se pudieron cargar los movimientos del banco." };
   }
   const rows = (data as FreeEntry[] | null) ?? [];
   return { rows: rows.map((r) => ({ ...r, amount_cents: Number(r.amount_cents), free_cents: Number(r.free_cents) })) };
+}
+
+// Cuentas bancarias de la organización, para elegir de cuál ver los movimientos.
+export async function getBankAccountOptions(org: string): Promise<{ rows?: { id: string; label: string }[]; error?: string }> {
+  await requireUser();
+  const orgId = await getOrgId(org);
+  if (!orgId) return { error: "No encontramos la organización." };
+  const supabase = await createClient();
+  const { data, error } = await supabase.from("bank_accounts").select("id, bank, account_number").eq("organization_id", orgId).order("bank").order("account_number").limit(200);
+  if (error) {
+    logDbError("bancos: cuentas para elegir", error);
+    return { error: "No se pudieron cargar las cuentas bancarias." };
+  }
+  return { rows: (data ?? []).map((a) => ({ id: a.id as string, label: `${a.bank} · ${a.account_number}` })) };
 }
 
 // Procesos con facturas, pagos, anticipos o gastos por cubrir con un movimiento de esa cuenta.
