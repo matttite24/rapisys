@@ -251,7 +251,7 @@ export function ReconcilePanel({
           <PanelError message={activeSupply.error} onRetry={() => { setSupply(null); setSupplyRetry((n) => n + 1); }} />
         ) : (
           <div className="flex min-h-0 flex-1 flex-col">
-            {canAct && <LineEditor key={focus.id} org={org} contractId={contractId} line={focus} />}
+            {canAct && <LineEditor org={org} contractId={contractId} line={focus} />}
             <AssignedView rc={rc} org={org} contractId={contractId} sources={sources} canAct={canAct} />
           </div>
         )

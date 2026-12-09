@@ -9,7 +9,8 @@ import { Button } from "@/components/ui/button";
 import type { SupplyLine } from "@/components/supply-board";
 
 // Datos de la línea abierta en el panel: ocultos hasta tocar «Editar». Usa el mismo formulario que Listas y que
-// «Añadir línea» de Abastecimiento, en su versión angosta.
+// «Añadir línea» de Abastecimiento, en su versión angosta. Si está abierto y se toca otra línea, sigue abierto con los datos de
+// la nueva: así se editan varias seguidas sin volver a tocar «Editar».
 export function LineEditor({ org, contractId, line }: { org: string; contractId: string; line: SupplyLine }) {
   const [editing, setEditing] = useState(false);
 
@@ -28,6 +29,7 @@ export function LineEditor({ org, contractId, line }: { org: string; contractId:
   return (
     <div className="border-b px-4 py-3">
       <LineForm
+        key={line.id}
         org={org}
         contractId={contractId}
         listId={line.listId}

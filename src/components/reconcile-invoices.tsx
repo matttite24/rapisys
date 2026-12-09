@@ -34,6 +34,8 @@ export function InvoiceMode({ rc, target, partNumber, listId }: { rc: Reconcile;
   useEnterToAssign(rc, target);
   const [filter, setFilter] = useState("");
   const [showCovered, setShowCovered] = useState(false);
+  // Lista de facturas: por defecto solo las que aún tienen unidades disponibles.
+  const [onlyAvailable, setOnlyAvailable] = useState(true);
   const root = useRef<HTMLDivElement>(null);
   // Asignar una factura completa crea líneas en la lista: se pide confirmar para evitar un toque accidental.
   const [ask, setAsk] = useState<{ invoiceId?: string; number: string } | null>(null);
@@ -111,30 +113,43 @@ export function InvoiceMode({ rc, target, partNumber, listId }: { rc: Reconcile;
       rc.invoices === null ? <PanelLoading label="Cargando facturas" /> :
       <>
       {confirmAll}
+      {rc.invoices.length > 0 && (
+        <label className="flex shrink-0 cursor-pointer items-center justify-between gap-3 border-b px-4 py-1.5 text-xs text-muted-foreground">
+          <span>
+            Solo con disponibles <span className="num">({rc.invoices.filter((i) => i.available > 0).length} de {rc.invoices.length})</span>
+          </span>
+          <button
+            type="button"
+            role="switch"
+            aria-checked={onlyAvailable}
+            aria-label="Mostrar solo las facturas con ítems disponibles"
+            onClick={() => setOnlyAvailable((v) => !v)}
+            className={cn("relative block h-5 w-9 shrink-0 rounded-full transition-colors focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none", onlyAvailable ? "bg-foreground" : "bg-foreground/25")}
+          >
+            <span aria-hidden className={cn("absolute top-0.5 left-0.5 size-4 rounded-full bg-background shadow transition-transform", onlyAvailable && "translate-x-4")} />
+          </button>
+        </label>
+      )}
       <ul className="min-h-0 flex-1 divide-y overflow-y-auto">
         {rc.invoices.length === 0 ? (
           <li className="px-4 py-4 text-sm text-muted-foreground">Este proceso aún no tiene facturas completas.</li>
+        ) : onlyAvailable && !rc.invoices.some((i) => i.available > 0) ? (
+          <li className="px-4 py-4 text-sm text-muted-foreground">Ninguna factura tiene ítems disponibles. Desactiva «Solo con disponibles» para ver todas.</li>
         ) : (
-          rc.invoices.map((i) => (
-            <li key={i.id} className="flex items-stretch hover:bg-accent">
-              <button
-                type="button"
-                className="flex min-w-0 flex-1 items-center justify-between gap-4 py-3 pl-4 text-left"
-                onClick={() => void rc.chooseInvoice(i.id)}
-              >
-                <span className="flex min-w-0 flex-col">
-                  <span className="truncate font-mono text-sm">{i.number}</span>
-                  <span className="truncate text-xs text-muted-foreground">{i.supplier || "Sin proveedor"}</span>
-                </span>
-                {/* Cuánto queda por asignar de esta factura y cuánto ya se usó. */}
-                <span className="num flex shrink-0 flex-col items-end gap-0.5 font-mono text-xs text-muted-foreground">
-                  <span className="flex items-center gap-1.5 text-sm text-foreground">
-                    <span aria-hidden className={cn("size-2 rounded-full", i.available > 0 ? STATE.in_stock.dot : STATE.pending.dot)} />
+          rc.invoices.filter((i) => !onlyAvailable || i.available > 0).map((i) => (
+            <li key={i.id} className={cn("flex items-center gap-2 pr-3 hover:bg-accent/60", i.available === 0 && "text-muted-foreground")}>
+              <button type="button" className="flex min-w-0 flex-1 flex-col gap-0.5 py-3 pl-4 text-left" onClick={() => void rc.chooseInvoice(i.id)}>
+                <span className={cn("truncate text-sm font-medium", i.available === 0 && "font-normal")}>{i.supplier || "Sin proveedor"}</span>
+                <span className="truncate font-mono text-xs text-muted-foreground">{i.number}</span>
+                <span className="num mt-0.5 flex items-center gap-1.5 text-xs text-muted-foreground">
+                  <span aria-hidden className={cn("size-2 shrink-0 rounded-full", i.available > 0 ? STATE.in_stock.dot : STATE.pending.dot)} />
+                  <span className={cn("font-medium", i.available > 0 && "text-foreground")}>
                     {i.available} {i.available === 1 ? "disponible" : "disponibles"}
                   </span>
-                  <span>
-                    {i.assigned} {i.assigned === 1 ? "asignado" : "asignados"} · {i.items} {i.items === 1 ? "ítem" : "ítems"}
-                  </span>
+                  <span aria-hidden>·</span>
+                  <span>{i.assigned} {i.assigned === 1 ? "asignado" : "asignados"}</span>
+                  <span aria-hidden>·</span>
+                  <span>{i.items} {i.items === 1 ? "ítem" : "ítems"}</span>
                 </span>
               </button>
               {listId && i.available > 0 && (
@@ -144,19 +159,18 @@ export function InvoiceMode({ rc, target, partNumber, listId }: { rc: Reconcile;
                       <Button
                         variant="outline"
                         size="icon"
-                        className="my-auto mr-3 ml-1 size-8 shrink-0"
+                        className="size-8 shrink-0"
                         aria-label={`Asignar toda la factura ${i.number} a la lista`}
                         disabled={rc.busy}
                         onClick={() => setAsk({ invoiceId: i.id, number: i.number })}
                       />
                     }
                   >
-                    <HugeiconsIcon icon={CheckListIcon} className="size-5" />
+                    <HugeiconsIcon icon={CheckListIcon} className="size-4.5" />
                   </TooltipTrigger>
                   <TooltipContent>Asignar toda la factura a la lista</TooltipContent>
                 </Tooltip>
               )}
-              {!(listId && i.available > 0) && <span className="w-4 shrink-0" />}
             </li>
           ))
         )}

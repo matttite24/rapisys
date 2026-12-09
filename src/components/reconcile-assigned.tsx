@@ -3,7 +3,7 @@
 import { PanelLoading } from "@/components/panel-loading";
 import { ConfirmTap } from "@/components/confirm-tap";
 import { useState } from "react";
-import { ClipboardCheckIcon } from "@hugeicons/core-free-icons";
+import { ClipboardCheckIcon, Unlink01Icon } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
 import type { Reconcile } from "@/components/use-reconcile";
 import { STATE } from "@/components/supply-progress";
@@ -18,9 +18,9 @@ export function ReleaseButtons({ rc, org, contractId, sourceId }: { rc: Reconcil
   const [busy, setBusy] = useState(false);
   return (
     <ConfirmTap
-      size="xs"
-      variant="ghost"
-      className="shrink-0 text-muted-foreground hover:text-foreground"
+      size="sm"
+      variant="outline"
+      className="shrink-0 gap-1.5"
       disabled={busy}
       hint="Toca otra vez para liberar"
       hintSide="top"
@@ -36,6 +36,7 @@ export function ReleaseButtons({ rc, org, contractId, sourceId }: { rc: Reconcil
         }
       }}
     >
+      <HugeiconsIcon icon={Unlink01Icon} className="size-4" aria-hidden />
       Liberar
     </ConfirmTap>
   );
@@ -98,32 +99,35 @@ export function AssignedView({
       </div>
       <ul className="min-h-0 flex-1 divide-y overflow-y-auto">
         {sources.map((s) => (
-          // Nombre primero y, debajo, el código; después el origen con Liberar.
-          <li key={s.id} className="grid grid-cols-[minmax(0,1fr)_auto] items-baseline gap-x-4 gap-y-1 px-4 py-3.5">
-            <span className="line-clamp-2 text-sm font-medium" title={s.itemName}>
-              {s.itemName}
-            </span>
-            <span className="num text-right font-mono text-sm">{s.quantity}</span>
-            <span className={cn("truncate font-mono text-xs text-muted-foreground", ![s.itemSku, ...s.partNumbers].some(Boolean) && "opacity-70")}>
-              {[s.itemSku, ...s.partNumbers].filter(Boolean).join(" · ") || "Sin código"}
-            </span>
-            <span className="num text-right text-xs text-muted-foreground">
-              {s.costCents === null ? "Sin costo" : `${formatCents(s.costCents)} c/u`}
-            </span>
-            <span className="flex min-h-7 items-center gap-1.5 text-xs text-muted-foreground">
-              <span aria-hidden className={cn("size-2 shrink-0 rounded-full", s.kind === "compra" ? STATE.purchased.dot : STATE.in_stock.dot)} />
-              <span className="truncate">
-                {s.kind === "compra" ? `Por llegar · factura ${s.invoice}` : "De la bodega"}
-                {s.supplier ? ` · ${s.supplier}` : ""}
+          // A la izquierda el nombre, el código y el origen; a la derecha la cantidad, el precio y Liberar.
+          <li key={s.id} className="flex items-start gap-3 px-4 py-3.5">
+            <div className="flex min-w-0 flex-1 flex-col gap-1">
+              <span className="line-clamp-2 text-sm font-medium" title={s.itemName}>
+                {s.itemName}
               </span>
-            </span>
-            {canAct ? (
-              <span className="justify-self-end">
-                <ReleaseButtons rc={rc} org={org} contractId={contractId} sourceId={s.id} />
+              <span className="num flex min-w-0 items-baseline gap-1.5 text-xs text-muted-foreground">
+                <span className={cn("truncate font-mono", ![s.itemSku, ...s.partNumbers].some(Boolean) && "opacity-70")}>
+                  {[s.itemSku, ...s.partNumbers].filter(Boolean).join(" · ") || "Sin código"}
+                </span>
               </span>
-            ) : (
-              <span />
-            )}
+              {s.supplier && (
+                <span className="truncate text-xs text-muted-foreground" title={s.supplier}>
+                  {s.supplier}
+                </span>
+              )}
+              <span className="flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground">
+                <span aria-hidden className={cn("size-2 shrink-0 rounded-full", s.kind === "compra" ? STATE.purchased.dot : STATE.in_stock.dot)} />
+                <span className="truncate">{s.kind === "compra" ? `Por llegar · factura ${s.invoice}` : "De la bodega"}</span>
+              </span>
+            </div>
+            {/* A la derecha, en tres filas: la cantidad, el precio y Liberar debajo. */}
+            <div className="num flex shrink-0 flex-col items-end gap-1.5">
+              <span className="text-sm font-medium">
+                {s.quantity} {s.quantity === 1 ? "unidad" : "unidades"}
+              </span>
+              <span className="text-xs text-muted-foreground">{s.costCents === null ? "Sin costo" : `${formatCents(s.costCents)} c/u`}</span>
+              {canAct && <ReleaseButtons rc={rc} org={org} contractId={contractId} sourceId={s.id} />}
+            </div>
           </li>
         ))}
       </ul>
