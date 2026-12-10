@@ -18,9 +18,11 @@ import { useMobileAction } from "@/components/mobile-bar";
 import { HeaderSlotContext } from "@/components/header-action";
 import { cn } from "@/lib/utils";
 
-// Columnas de la lista de entrega: casilla, N.º, ítem (o producto), activo, n.º de parte, SKU, proveedor y cantidad.
-const COLS = "2.25rem 2.5rem minmax(14rem, 2fr) minmax(8rem, 1fr) minmax(8rem, 1fr) minmax(7rem, 1fr) minmax(8rem, 1fr) 6.5rem";
+// Columnas de la lista de entrega: casilla, N.º, ítem de la lista, producto a entregar, activo, n.º de parte, SKU, proveedor y cantidad.
+// La fila de la línea llena «ítem» y «activo»; cada producto asignado, debajo, llena «producto», n.º de parte, SKU, proveedor y cantidad.
+const COLS = "2.25rem 2.5rem minmax(12rem, 1.4fr) minmax(14rem, 1.8fr) minmax(8rem, 1fr) minmax(8rem, 1fr) minmax(7rem, 1fr) minmax(8rem, 1fr) 6.5rem";
 const ROW = "grid gap-x-3";
+const same = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
 
 // Generar una entrega: botón discreto (ghost) en el encabezado, y el cajón donde se arma.
 export function DeliveryActions({
@@ -191,9 +193,9 @@ function DeliveryBody({
           </p>
         ) : (
           <div className="overflow-x-auto">
-            {/* Misma forma que la lista de Abastecimiento: cabecera gris y, por línea, un bloque redondeado. Los datos van en
-                columnas que reparten el ancho de la pantalla (ítem, n.º de parte, SKU, proveedor y cantidad), no apilados. */}
-            <div role="table" aria-label="Líneas listas para entregar" className="min-w-[66rem] text-sm">
+            {/* Misma forma que la lista de Abastecimiento: cabecera gris y, por línea, un bloque redondeado. El ítem de la lista y el
+                producto que lo cubre van en columnas distintas; el nombre no se repite. */}
+            <div role="table" aria-label="Líneas listas para entregar" className="min-w-[82rem] text-sm">
               <div role="row" style={{ gridTemplateColumns: COLS }} className={cn(ROW, "sticky top-0 z-10 h-10 items-center bg-surface-strong px-6 text-xs font-medium text-muted-foreground")}>
                 <div role="columnheader">
                   <input
@@ -206,7 +208,8 @@ function DeliveryBody({
                   />
                 </div>
                 <div role="columnheader" className="text-right">N.º</div>
-                <div role="columnheader">Ítem solicitado y productos a entregar</div>
+                <div role="columnheader">Ítem de la lista</div>
+                <div role="columnheader">Producto a entregar</div>
                 <div role="columnheader">Activo</div>
                 <div role="columnheader">N.º de parte</div>
                 <div role="columnheader">SKU</div>
@@ -232,6 +235,7 @@ function DeliveryBody({
                         </div>
                         <div role="cell" className="num pt-0.5 text-right text-muted-foreground">{r.n}</div>
                         <div role="cell" className="min-w-0 font-medium break-words">{r.description}</div>
+                        <div role="cell" />
                         <div role="cell" className="min-w-0 text-xs break-words">{r.assets.length > 0 ? r.assets.join(" · ") : <span className="text-muted-foreground">—</span>}</div>
                         <div role="cell" className="font-mono text-xs break-words text-muted-foreground">{r.partNumber || "—"}</div>
                         <div role="cell" />
@@ -243,14 +247,17 @@ function DeliveryBody({
                       <div role="rowgroup" className="bg-background/50 py-1.5">
                         {r.products.length === 0 ? (
                           <div role="row" style={{ gridTemplateColumns: COLS }} className={cn(ROW, "px-3 py-2")}>
-                            <div role="cell" className="col-start-3 col-span-6 text-xs text-destructive">No se encontraron productos asignados. Actualiza antes de entregar.</div>
+                            <div role="cell" className="col-start-4 col-span-6 text-xs text-destructive">No se encontraron productos asignados. Actualiza antes de entregar.</div>
                           </div>
                         ) : (
                           r.products.map((product) => (
                             <div key={product.id} role="row" style={{ gridTemplateColumns: COLS }} className={cn(ROW, "items-start border-t border-border/50 px-3 py-2.5 first-of-type:border-t-0")}>
-                              <div role="cell" className="col-start-3 min-w-0">
+                              <div role="cell" className="col-start-4 min-w-0">
                                 <p className="break-words text-sm font-medium">{product.name}</p>
-                                {product.description && <p className="whitespace-pre-wrap break-words text-xs text-muted-foreground">{product.description}</p>}
+                                {/* La descripción del producto solo se muestra si aporta algo: no repite su nombre ni el de la línea. */}
+                                {product.description && ![product.name, r.description].some((t) => same(t, product.description!)) && (
+                                  <p className="whitespace-pre-wrap break-words text-xs text-muted-foreground">{product.description}</p>
+                                )}
                                 {product.line && <p className="text-xs text-muted-foreground">Línea: {product.line}</p>}
                               </div>
                               <div role="cell" />
