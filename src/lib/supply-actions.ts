@@ -294,6 +294,34 @@ export async function renameLine(org: string, contractId: string, lineId: string
   return { ok: true };
 }
 
+// Guarda la descripción de una línea como Nombre TDR de los productos asignados a ella, para que al usar el mismo producto en otro
+// proceso ya traiga el nombre de su último uso. Sin productos asignados no hace nada.
+export async function saveLineTdrName(org: string, contractId: string, lineId: string, rawDescription: string): Promise<{ error?: string; updated?: number }> {
+  await requireUser();
+  const tdr = rawDescription.trim();
+  if (!tdr) return { updated: 0 };
+  if (tdr.length > 300) return { error: "La descripción pasa de 300 caracteres: no se guardó como Nombre TDR del producto." };
+  const orgId = await getOrgId(org);
+  if (!orgId) return { error: "No encontramos la organización." };
+  const supabase = await createClient();
+  const { data: line } = await supabase.from("contract_items").select("id").eq("id", lineId).eq("contract_id", contractId).maybeSingle();
+  if (!line) return { error: "No encontramos la línea." };
+  const { data: sources, error: sourceError } = await supabase.from("supply_sources").select("item_id").eq("contract_item_id", lineId);
+  if (sourceError) return { error: friendly(sourceError) };
+  const itemIds = [...new Set((sources ?? []).map((s) => s.item_id as string))];
+  if (!itemIds.length) return { updated: 0 };
+  // Solo los que cambian: así no se registra actividad cada vez que se guarda la línea sin tocar el nombre.
+  const { data: current, error: readError } = await supabase.from("items").select("id, tdr_name").in("id", itemIds).eq("organization_id", orgId);
+  if (readError) return { error: friendly(readError) };
+  const stale = (current ?? []).filter((i) => i.tdr_name !== tdr).map((i) => i.id as string);
+  if (!stale.length) return { updated: 0 };
+  const { data, error } = await supabase.from("items").update({ tdr_name: tdr }).in("id", stale).eq("organization_id", orgId).select("id");
+  if (error) return { error: friendly(error) };
+  if (!data?.length) return { error: "No tienes permiso para cambiar el Nombre TDR del producto." };
+  await logProcess(org, contractId, "Guardó el Nombre TDR de un producto desde la línea", "item_tdr", { "Nombre TDR": ["—", tdr.slice(0, 200)] });
+  return { updated: data.length };
+}
+
 // Crea la línea de la lista para un producto (proceso a crédito: la línea nace del producto, con su Nombre TDR).
 export async function addLineForProduct(
   org: string,

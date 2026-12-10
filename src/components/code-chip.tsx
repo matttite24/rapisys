@@ -9,8 +9,8 @@ export function CodeChip({ code }: { code: string }) {
   return (
     <button
       type="button"
-      title="Copiar código interno"
-      aria-label={`Copiar código interno ${code}`}
+      title="Copiar código auxiliar"
+      aria-label={`Copiar código auxiliar ${code}`}
       onClick={async (e) => {
         // En Abastecimiento la fila entera abre el panel: copiar no debe abrirlo.
         e.stopPropagation();

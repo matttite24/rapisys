@@ -32,6 +32,7 @@ export function LineForm({
   onUpdate,
   onDone,
   compact = false,
+  affectsTdr = false,
   onCancel,
 }: {
   org: string;
@@ -44,6 +45,8 @@ export function LineForm({
   onDone: () => void;
   // En una columna angosta (el panel de Abastecimiento): dos columnas y botones Cancelar / Guardar.
   compact?: boolean;
+  // Editar desde Abastecimiento: la descripción también pasa a ser el Nombre TDR del producto asignado.
+  affectsTdr?: boolean;
   onCancel?: () => void;
 }) {
   const formRef = useRef<HTMLFormElement>(null);
@@ -147,12 +150,15 @@ export function LineForm({
           <Input {...a11y} autoComplete="off" maxLength={60} className="font-mono" placeholder="236-8228" defaultValue={editing?.partNumber} />
         )}
       </FormField>
-      <FormField name="internal_code" label="Cód. interno" error={errors.internal_code}>
+      <FormField name="internal_code" label="Cód. auxiliar" error={errors.internal_code}>
         {(a11y) => (
           <Input {...a11y} autoComplete="off" maxLength={60} className="font-mono" placeholder="RP-0123" defaultValue={editing?.internalCode} />
         )}
       </FormField>
-      <FormField name="description" label="Descripción" error={errors.description} className={cn(compact && "col-span-2")}>
+      <FormField
+        name="description"
+        label={affectsTdr ? <>Descripción <span className="font-normal text-muted-foreground">· Afecta Nombre TDR</span></> : "Descripción"}
+        error={errors.description} className={cn(compact && "col-span-2")}>
         {(a11y) => <Input {...a11y} autoComplete="off" maxLength={500} placeholder="Descripción del ítem" defaultValue={editing?.description} />}
       </FormField>
       <FormField name="reference" label="Referencia" error={errors.reference} className={cn(compact && "col-span-2")}>

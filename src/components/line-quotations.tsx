@@ -155,7 +155,7 @@ export function LineQuotations({ org, contractId, lineId, canAct, onSaved, vatRa
       {editing && canAct && (
         <form onSubmit={save} className="space-y-4 border-b bg-muted/20 p-4">
           <fieldset disabled={saving} className="space-y-4">
-            <FormField name="internalCode" label="Código interno" hint="Se guarda en la línea: es el código con el que se busca al proveedor y se usa en la factura.">
+            <FormField name="internalCode" label="Código auxiliar" hint="Se guarda en la línea: es el código con el que se busca al proveedor y se usa en la factura.">
               {(props) => <Input {...props} autoComplete="off" maxLength={60} className="font-mono" placeholder="RP-0123" defaultValue={internalCode} />}
             </FormField>
             <FormField name="supplier" label="Proveedor" hint={supplierId ? "Del catálogo de proveedores" : undefined}>

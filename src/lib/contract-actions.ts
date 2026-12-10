@@ -224,7 +224,7 @@ export async function updateLine(
   if (before) {
     const price = (c: unknown) => (c === null || c === undefined ? "" : formatCents(Number(c)));
     const detail = diffFields(
-      { part: "N.º de parte", code: "Código interno", reference: "Referencia", description: "Descripción", quantity: "Cantidad", unit: "Unidad", price: "Precio referencial" },
+      { part: "N.º de parte", code: "Código auxiliar", reference: "Referencia", description: "Descripción", quantity: "Cantidad", unit: "Unidad", price: "Precio referencial" },
       { part: before.part_number, code: before.internal_code, reference: before.reference, description: before.description, quantity: Number(before.quantity), unit: before.unit, price: price(before.reference_price_cents) },
       { part: v.partNumber, code: v.internalCode, reference: v.reference, description: v.description, quantity: v.quantity, unit: v.unit, price: price(v.referencePriceCents) },
     );
