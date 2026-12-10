@@ -21,5 +21,5 @@ export async function acceptInvitation(
         : "No se pudo aceptar la invitación. Inténtalo de nuevo.",
     };
   }
-  redirect(`/${data.slug}/contratos`);
+  redirect(`/${data.slug}`);
 }

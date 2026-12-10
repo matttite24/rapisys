@@ -19,7 +19,8 @@ export function useActiveModule() {
   const path = pathname.slice(org.length + 1) || "/";
   const active =
     modules.find((m) => path === m.href || path.startsWith(m.href + "/")) ??
-    modules[0];
+    // Una ruta que no es de ningún módulo cuenta como Procesos (el primero es Inicio, que solo es la ruta «/»).
+    modules.find((m) => m.href === "/contratos") ?? modules[0];
   return { org, path, active, to: (href: string) => `/${org}${href}` };
 }
 

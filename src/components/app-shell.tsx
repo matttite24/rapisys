@@ -2,6 +2,7 @@
 
 import { ListFilterNavigationProvider } from "@/components/list-filter-navigation";
 import { useCallback, useEffect, useState } from "react";
+import { usePathname } from "next/navigation";
 import { HugeiconsIcon } from "@hugeicons/react";
 import { Menu01Icon } from "@hugeicons/core-free-icons";
 import { NavBadgesContext, NavBadgesSetContext } from "@/components/nav-badges";
@@ -20,7 +21,7 @@ import { MobileNav } from "@/components/mobile-nav";
 import { MobileActionsContext, MobileBar, mobileBarHasContent, type MobileAction } from "@/components/mobile-bar";
 import { Footer, SectionHeader } from "@/components/app-footer";
 import { TopBar } from "@/components/top-bar";
-import { CommandPalette } from "@/components/command-palette";
+import { CommandPalette, OpenSearchContext } from "@/components/command-palette";
 
 export function AppShell({
   org,
@@ -34,6 +35,8 @@ export function AppShell({
   children: React.ReactNode;
 }) {
   const mod = useModKey();
+  // La pantalla de bienvenida va directo sobre el fondo: sin la tarjeta, el encabezado de sección ni el pie.
+  const home = usePathname() === `/${org}`;
   const [panelPref, setPanelPref] = usePanelOpen();
   // La barra lateral se pliega sola en pantallas angostas o con la columna derecha abierta; el usuario puede abrirla mientras dure ese estado.
   const narrow = useNarrowScreen();
@@ -101,9 +104,10 @@ export function AppShell({
       <PageNewActionContext.Provider value={setNewLabel}>
       <NavBadgesSetContext.Provider value={setNavBadges}>
       <NavBadgesContext.Provider value={navBadges}>
+      <OpenSearchContext.Provider value={() => setSearchOpen(true)}>
       {/* Con una columna lateral fija abierta (--assign-w), toda la interfaz, encabezado incluido, se empuja a la izquierda. */}
       <div className="fixed inset-0 flex flex-col bg-layer-2 lg:pr-(--assign-w,0rem) lg:transition-[padding] lg:duration-200 lg:ease-[cubic-bezier(0.2,0,0,1)] motion-reduce:lg:transition-none print:static print:block print:bg-transparent">
-      <TopBar expanded={panelOpen} onToggle={() => setPanelOpen((v) => !v)} mod={mod} orgSwitcher={orgSwitcher} crumb={crumb} onSearch={() => setSearchOpen(true)} />
+      <TopBar expanded={panelOpen} onToggle={() => setPanelOpen((v) => !v)} mod={mod} orgSwitcher={orgSwitcher} crumb={crumb} onSearch={() => setSearchOpen(true)} home={home} />
       <CommandPalette org={org} open={searchOpen} onOpenChange={setSearchOpen} />
       <div className="flex h-0 min-h-0 flex-1 gap-1 md:pr-3 md:pb-3 print:block print:h-auto print:p-0">
         {/* Escritorio: barra lateral principal, sobre el lienzo, que se pliega a íconos y lleva las subsecciones de cada módulo. */}
@@ -111,7 +115,8 @@ export function AppShell({
 
         {/* Contenido: una tarjeta con el encabezado, las partes del proceso abierto y la página. El pie (cifras, atajos y
             paginación) flota sobre su borde inferior. */}
-        <div className="relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden bg-background md:rounded-xl md:border print:overflow-visible print:rounded-none print:border-0">
+        <div className={cn("relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden print:overflow-visible print:rounded-none print:border-0", home ? "bg-transparent" : "bg-background md:rounded-xl md:border")}>
+          <div className={home ? "md:hidden" : "contents"}>
           <SectionHeader
             setSlot={setSlot}
             setSearchSlot={setSearchSlot}
@@ -151,27 +156,30 @@ export function AppShell({
           >
             <SectionTabs trailing={panelCard?.tail} />
           </SectionHeader>
+          </div>
           <main
             className={cn(
-              "flex-1 overflow-y-auto md:pb-(--footer-height) print:overflow-visible",
+              "flex-1 overflow-y-auto print:overflow-visible",
+              !home && "md:pb-(--footer-height)",
               // Deja el final del contenido por encima de la barra de contexto del móvil.
               mobileBarHasContent(pageFigures, pagePagination, mobileActions) && "max-md:pb-[calc(5rem+env(safe-area-inset-bottom))]",
             )}
           >
             {children}
           </main>
-          <Footer
+          {!home && <Footer
             setActionsSlot={setFooterActionsSlot}
             setContextSlot={setFooterContextSlot}
             newLabel={newLabel}
             pageShortcuts={pageShortcuts}
             pageFigures={pageFigures}
             pagePagination={pagePagination}
-          />
+          />}
         </div>
       </div>
       <MobileBar figures={pageFigures} pagination={pagePagination} actions={mobileActions} />
       </div>
+      </OpenSearchContext.Provider>
       </NavBadgesContext.Provider>
       </NavBadgesSetContext.Provider>
       </PageNewActionContext.Provider>

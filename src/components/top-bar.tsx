@@ -33,6 +33,8 @@ export function Breadcrumbs({ crumb }: { crumb?: React.ReactNode }) {
   const currentItem = useCurrentNavItem();
   // Gastos cuelga de Pagos.
   const section = contractSection(path.replace(/^(\/contratos\/[^/]+)\/gastos(?=\/|$)/, "$1/pagos"));
+  // La pantalla de bienvenida no lleva migas.
+  if (path === "/") return null;
   const sub = crumb ?? contractSubsection(path);
   const base = path.match(/^\/contratos\/[0-9a-f-]{36}/i)?.[0] ?? "";
   let items: React.ReactNode;
@@ -75,6 +77,7 @@ export function TopBar({
   orgSwitcher,
   crumb,
   onSearch,
+  home = false,
 }: {
   expanded: boolean;
   onToggle: () => void;
@@ -84,6 +87,8 @@ export function TopBar({
   crumb?: React.ReactNode;
   // Abre la búsqueda global (Ctrl/⌘ + K).
   onSearch: () => void;
+  // Pantalla de bienvenida: ya tiene su propio buscador grande, así que el botón del encabezado se oculta.
+  home?: boolean;
 }) {
   return (
     <div className="hidden h-13 shrink-0 items-center gap-1 px-2.5 pt-2.5 pb-1.5 md:flex print:hidden">
@@ -108,6 +113,8 @@ export function TopBar({
       <nav aria-label="Migas" className="min-w-0 flex-1">
         <Breadcrumbs crumb={crumb} />
       </nav>
+      {!home && (
+      <>
       {/* Búsqueda global: no es un campo, es un botón con su ícono, la palabra «Buscador» y el atajo al lado (así no se confunde con los buscadores de cada pantalla). */}
       <Tooltip>
         <TooltipTrigger
@@ -126,6 +133,8 @@ export function TopBar({
         </TooltipTrigger>
         <TooltipContent side="bottom">Buscar en todo el sistema</TooltipContent>
       </Tooltip>
+      </>
+      )}
     </div>
   );
 }

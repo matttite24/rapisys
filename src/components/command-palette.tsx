@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { createContext, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { HugeiconsIcon, type IconSvgElement } from "@hugeicons/react";
 import {
@@ -43,6 +43,9 @@ const SCOPES: { key: Scope; label: string }[] = [
 ];
 // Escribir una letra y un espacio al empezar (`p laboratorio`) elige el filtro sin tocar el ratón.
 const PREFIX: Record<string, Scope> = { p: "process", i: "item", a: "asset", v: "supplier", c: "client", r: "manager" };
+
+// Abre la búsqueda global desde cualquier pantalla (la de bienvenida tiene su propio campo grande).
+export const OpenSearchContext = createContext<() => void>(() => {});
 
 type Row = { key: string; group: string; title: string; subtitle: string; href: string; icon: IconSvgElement };
 

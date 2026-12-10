@@ -43,7 +43,7 @@ export function OrgSwitcherMenu({ orgs, org, side = "bottom" }: { orgs: OrgOptio
       </DropdownMenuTrigger>
       <DropdownMenuContent side={side} align="start" className="min-w-56">
         {orgs.map((o) => (
-          <DropdownMenuItem key={o.slug} render={<Link href={`/${o.slug}/contratos`} />}>
+          <DropdownMenuItem key={o.slug} render={<Link href={`/${o.slug}`} />}>
             <span className="flex-1 truncate">{o.name}</span>
             {o.slug === org && (
               <span className="text-xs text-muted-foreground">Actual</span>

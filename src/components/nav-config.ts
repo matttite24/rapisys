@@ -10,6 +10,7 @@ import {
   ContractsIcon,
   DeliveryTruck01Icon,
   File01Icon,
+  Home01Icon,
   Analytics01Icon,
   FileMinusIcon,
   Folder01Icon,
@@ -43,6 +44,12 @@ export type NavModule = {
 
 // Primera columna = módulos; segunda columna = grupos del módulo activo.
 export const modules: NavModule[] = [
+  {
+    title: "Inicio",
+    href: "/",
+    icon: Home01Icon,
+    groups: [{ items: [{ title: "Inicio", href: "/", icon: Home01Icon }] }],
+  },
   {
     title: "Procesos",
     href: "/contratos",
