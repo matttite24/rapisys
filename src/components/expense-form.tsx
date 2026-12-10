@@ -17,8 +17,10 @@ import { centsToInput, formatCents, parseCents } from "@/lib/money";
 import { saveExpense } from "@/lib/expense-actions";
 
 type LineDraft = { key: number; concept: string; category: ExpenseCategory; amount: string };
-export function ExpenseForm({ org, contractId, expense, banks = [], onClose }: {
+export function ExpenseForm({ org, contractId, expense, banks = [], onClose, bare = false }: {
   org: string; contractId: string; expense?: Expense; banks?: { id: string; label: string }[]; onClose: () => void;
+  // Sin encabezado propio: lo pone el cajón que lo contiene.
+  bare?: boolean;
 }) {
   const router = useRouter();
   const [date, setDate] = useState(() => expense?.spent_on ?? toIsoDate(new Date()));
@@ -61,7 +63,7 @@ export function ExpenseForm({ org, contractId, expense, banks = [], onClose }: {
   }
   return (
     <>
-      <SheetHeader><SheetTitle>{expense ? "Editar documento de gastos" : "Registrar documento de gastos"}</SheetTitle><SheetDescription className="sr-only">Un comprobante con varias líneas de gasto y un total automático.</SheetDescription></SheetHeader>
+      {!bare && <SheetHeader><SheetTitle>{expense ? "Editar documento de gastos" : "Registrar documento de gastos"}</SheetTitle><SheetDescription className="sr-only">Un comprobante con varias líneas de gasto y un total automático.</SheetDescription></SheetHeader>}
       <form onSubmit={submit} noValidate className="flex min-h-0 flex-1 flex-col">
         <fieldset disabled={saving} className="min-h-0 flex-1 space-y-5 overflow-y-auto p-6">
           <div className="grid grid-cols-2 gap-4">

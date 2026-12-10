@@ -1,24 +1,19 @@
 "use client";
 
 import { startTransition, useState } from "react";
-import { Add01Icon, Cancel01Icon } from "@hugeicons/core-free-icons";
-import { HugeiconsIcon } from "@hugeicons/react";
 import { toast } from "sonner";
 import { EntryPicker } from "@/components/bank-link";
-import { CELL_ROW } from "@/components/cell-header";
 import { FormField } from "@/components/form-field";
 import { FormError } from "@/components/form-page";
-import { HeaderAction } from "@/components/header-action";
 import { MoneyInput } from "@/components/money-input";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { NativeSelect } from "@/components/ui/native-select";
-import { Sheet, SheetClose, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
+import { SheetDescription } from "@/components/ui/sheet";
+import { SupplierPicker } from "@/components/purchase-pickers";
 import { linkEntriesToTarget } from "@/lib/bank-link-actions";
 import { coveredCents, type FreeEntry } from "@/lib/bank-links";
 import { centsToInput, formatCents } from "@/lib/money";
 import { addPurchaseMovement, addSupplierAdvance, type PaymentResult } from "@/lib/payment-actions";
-import { cn } from "@/lib/utils";
 
 // Qué falta decidir de un pago hecho desde el banco: se toma todo de los movimientos elegidos (cuenta, fecha, comprobante) y el monto
 // es lo que cubren, sin pasar de `limitCents`.
@@ -105,29 +100,9 @@ export function PurchaseBankPaymentForm({
 }
 
 // Registrar un anticipo a un proveedor eligiendo movimientos que ya están en Bancos. Flujo aparte de «Registrar anticipo».
-export function AdvanceFromBank({ org, contractId, suppliers }: { org: string; contractId: string; suppliers: { id: string; name: string }[] }) {
-  const [open, setOpen] = useState(false);
-  return (
-    <>
-      <HeaderAction icon={Add01Icon} label="Anticipo desde el banco" onClick={() => setOpen(true)} />
-      <Sheet open={open} onOpenChange={setOpen}>
-        <SheetContent showCloseButton={false} className="gap-0 data-[side=right]:w-full data-[side=right]:sm:max-w-xl">
-          <SheetHeader className={cn(CELL_ROW, "flex-row justify-between gap-3 px-4 pr-4 shadow-bar")}>
-            <SheetTitle className="caps-md min-w-0 truncate font-medium">Anticipo desde el banco</SheetTitle>
-            <SheetClose render={<Button type="button" variant="ghost" size="icon" aria-label="Cerrar" />}>
-              <HugeiconsIcon icon={Cancel01Icon} className="size-5" />
-            </SheetClose>
-          </SheetHeader>
-          {open && <AdvanceBankForm org={org} contractId={contractId} suppliers={suppliers} onDone={() => setOpen(false)} />}
-        </SheetContent>
-      </Sheet>
-    </>
-  );
-}
-
-function AdvanceBankForm({ org, contractId, suppliers, onDone }: { org: string; contractId: string; suppliers: { id: string; name: string }[]; onDone: () => void }) {
+export function AdvanceBankForm({ org, contractId, onDone }: { org: string; contractId: string; onDone: () => void }) {
   const { picked, amount, setAmount, onPick } = useBankPick();
-  const [supplier, setSupplier] = useState("");
+  const [supplier, setSupplier] = useState<{ id: string; name: string } | null>(null);
   const [notes, setNotes] = useState("");
   const [state, setState] = useState<PaymentResult>();
   const [saving, setSaving] = useState(false);
@@ -138,7 +113,7 @@ function AdvanceBankForm({ org, contractId, suppliers, onDone }: { org: string; 
     if (saving) return;
     if (!first) return setState({ error: "Seleccione al menos un movimiento bancario." });
     const data = new FormData();
-    data.set("supplier_id", supplier);
+    data.set("supplier_id", supplier?.id ?? "");
     data.set("amount", amount);
     data.set("paid_on", first.moved_on);
     data.set("method", "transfer");
@@ -169,12 +144,7 @@ function AdvanceBankForm({ org, contractId, suppliers, onDone }: { org: string; 
         </SheetDescription>
         <div className="sm:col-span-2"><EntryPicker org={org} accountId="" picked={picked} onChange={onPick} /></div>
         <FormField name="supplier_id" label="Proveedor" error={errors.supplier_id}>
-          {(a11y) => (
-            <NativeSelect {...a11y} className="w-full" value={supplier} onChange={(e) => setSupplier(e.target.value)}>
-              <option value="" disabled>Selecciona…</option>
-              {suppliers.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
-            </NativeSelect>
-          )}
+          {(a11y) => <SupplierPicker id={a11y.id as string} org={org} selected={supplier} onPick={(s) => setSupplier({ id: s.id, name: s.name })} onClear={() => setSupplier(null)} />}
         </FormField>
         <FormField name="amount" label="Valor del anticipo (USD)" error={errors.amount} hint={first ? `Los movimientos seleccionados suman ${formatCents(coveredCents(picked))}.` : undefined}>
           {(a11y) => <MoneyInput {...a11y} name="amount" value={amount} onChange={setAmount} />}

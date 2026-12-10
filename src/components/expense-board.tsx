@@ -2,20 +2,19 @@
 
 import { useCallback, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
-import { Add01Icon, Edit02Icon, Delete02Icon } from "@hugeicons/core-free-icons";
+import { Edit02Icon, Delete02Icon } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
 import { toast } from "sonner";
 import { useExpenseCategory } from "@/components/use-expense-category";
 import { EmptyState } from "@/components/empty-state";
-import { HeaderAction } from "@/components/header-action";
+import { RegisterPayment } from "@/components/register-payment";
 import { PageFigures } from "@/components/page-shortcuts";
 import { PageSection } from "@/components/page-section";
 import { SearchBar, UrlSearch } from "@/components/url-search";
-import { TAB, TABS_ROW } from "@/components/count-tabs";
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent } from "@/components/ui/sheet";
 import { Pager } from "@/components/pager";
-import { PageLoading } from "@/components/page-loading";
+import { TableSkeleton } from "@/components/table-skeleton";
 import { ConfirmTap } from "@/components/confirm-tap";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { AttachFiles } from "@/components/attach-files";
@@ -40,7 +39,9 @@ export function ExpenseBoard({ org, contractId, rows: serverRows, count: serverC
     [serverRows, serverCount, serverTotal, serverAllCount, serverAllTotal, serverCategory, serverPage]);
   const categoryView = useExpenseCategory(org, contractId, q, initial);
   const { rows, count, totalCents, allCount, allTotalCents, category, page, loading: pending } = categoryView;
-  const openNew = useCallback(() => setEditing(null), []);
+  // «Registrar» (gasto o anticipo) es un solo cajón; editar un gasto existente sigue abriendo el suyo.
+  const [registering, setRegistering] = useState(false);
+  const openNew = useCallback(() => setRegistering(true), []);
   const close = useCallback(() => setEditing(undefined), []);
   const basePath = `/${org}/contratos/${contractId}/gastos`;
   const filtered = !!(q || category);
@@ -57,20 +58,12 @@ export function ExpenseBoard({ org, contractId, rows: serverRows, count: serverC
   }
   return (
     <PageSection className="p-0">
-      <HeaderAction icon={Add01Icon} label="Registrar gasto" onClick={openNew} />
+      <RegisterPayment org={org} contractId={contractId} banks={banks} open={registering} onOpenChange={setRegistering} />
       <PageFigures figures={[{ label: allCount === 1 ? "Documento" : "Documentos", value: pending ? "…" : categoryView.error ? "—" : filtered ? `${count} de ${allCount}` : String(allCount) }, { label: "Gastos del proceso", value: formatCents(allTotalCents) }, ...(filtered ? [{ label: "Total de documentos mostrados", value: pending || categoryView.error ? "—" : formatCents(totalCents) }] : [])]} />
       <SearchBar>
         <UrlSearch q={q} label="Buscar gastos" placeholder="Buscar por concepto, beneficiario o comprobante" />
       </SearchBar>
-      <div role="group" aria-label="Filtrar por categoría" className={TABS_ROW}>
-        {[["", "Todas"], ...Object.entries(EXPENSE_CATEGORIES)].map(([key, label]) => (
-          <button key={key} type="button" aria-pressed={category === key} className={TAB(category === key)} onClick={() => {
-            const selected = category === key ? "" : key;
-            void categoryView.select(selected);
-          }}>{label}</button>
-        ))}
-      </div>
-      {pending ? <PageLoading /> : categoryView.error ? (
+      {pending ? <TableSkeleton rows={8} cols={6} /> : categoryView.error ? (
         <div role="alert" className="space-y-3 p-6"><p className="text-sm text-destructive">{categoryView.error}</p><Button variant="outline" onClick={() => void categoryView.retry()}>Reintentar</Button></div>
       ) : allCount === 0 ? (
         <EmptyState image="image-Y9XTBPYYZden371yTkDUk5RakCVmX9" fill action={<Button onClick={openNew}>Registrar primer gasto</Button>}>

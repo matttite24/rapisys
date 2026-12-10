@@ -58,14 +58,6 @@ describe("Gastos del contrato", () => {
     await waitFor(() => expect(deleteExpense).toHaveBeenCalledWith("org", "contract", "expense"));
     await waitFor(() => expect(router.refresh).toHaveBeenCalledOnce());
   });
-  it("conserva búsqueda al cambiar categoría y reinicia paginación", async () => {
-    render(<ExpenseBoard {...props} q="taxi" page={2} />);
-    fireEvent.click(screen.getByRole("button", { name: "Transporte" }));
-    await waitFor(() => expect(loadExpenses).toHaveBeenCalledWith("org", "contract", "taxi", "transport", 1));
-    expect(window.location.search).toBe("?q=taxi&categoria=transport");
-    expect(router.push).not.toHaveBeenCalled();
-    await waitFor(() => expect(screen.queryByRole("status", { name: "Cargando" })).toBeNull());
-  });
 });
 
 it("añade y quita líneas sin perder datos y recalcula total del documento", async () => {

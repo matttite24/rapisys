@@ -1,56 +1,28 @@
 "use client";
 
 import { startTransition, useState } from "react";
-import { Add01Icon, Cancel01Icon } from "@hugeicons/core-free-icons";
-import { HugeiconsIcon } from "@hugeicons/react";
 import { toast } from "sonner";
 import { DatePicker } from "@/components/date-picker";
 import { FormField } from "@/components/form-field";
-import { HeaderAction } from "@/components/header-action";
 import { MoneyInput } from "@/components/money-input";
 import { Button } from "@/components/ui/button";
 import { FormError } from "@/components/form-page";
 import { Input } from "@/components/ui/input";
 import { NativeSelect } from "@/components/ui/native-select";
-import { Sheet, SheetClose, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
-import { CELL_ROW } from "@/components/cell-header";
-import { cn } from "@/lib/utils";
+import { SheetDescription } from "@/components/ui/sheet";
+import { SupplierPicker } from "@/components/purchase-pickers";
 import { todayEcuador } from "@/lib/dates";
 import { addSupplierAdvance, deleteSupplierAdvance, type PaymentResult } from "@/lib/payment-actions";
 import { PAY_METHODS, type BankOption } from "@/lib/payments";
 
-// Registrar un anticipo al proveedor (sin factura): después se aplica a una o varias facturas desde cada una.
-export function AdvanceDialog({
-  org, contractId, suppliers, banks,
+// Formulario de anticipo al proveedor (sin factura): después se aplica a una o varias facturas desde cada una. Va dentro del cajón «Registrar».
+export function AdvanceForm({
+  org, contractId, banks, onDone,
 }: {
-  org: string; contractId: string; suppliers: { id: string; name: string }[]; banks: BankOption[];
-}) {
-  const [open, setOpen] = useState(false);
-  return (
-    <>
-      <HeaderAction icon={Add01Icon} label="Registrar anticipo" onClick={() => setOpen(true)} />
-      <Sheet open={open} onOpenChange={setOpen}>
-        <SheetContent showCloseButton={false} className="gap-0 data-[side=right]:w-full data-[side=right]:sm:max-w-xl">
-          {/* Encabezado solo con el título (una línea, como los demás cajones); la explicación va en el cuerpo. */}
-          <SheetHeader className={cn(CELL_ROW, "flex-row justify-between gap-3 px-4 pr-4 shadow-bar")}>
-            <SheetTitle className="caps-md min-w-0 truncate font-medium">Registrar anticipo</SheetTitle>
-            <SheetClose render={<Button type="button" variant="ghost" size="icon" aria-label="Cerrar" />}>
-              <HugeiconsIcon icon={Cancel01Icon} className="size-5" />
-            </SheetClose>
-          </SheetHeader>
-          {open && <AdvanceForm org={org} contractId={contractId} suppliers={suppliers} banks={banks} onDone={() => setOpen(false)} />}
-        </SheetContent>
-      </Sheet>
-    </>
-  );
-}
-
-function AdvanceForm({
-  org, contractId, suppliers, banks, onDone,
-}: {
-  org: string; contractId: string; suppliers: { id: string; name: string }[]; banks: BankOption[]; onDone: () => void;
+  org: string; contractId: string; banks: BankOption[]; onDone: () => void;
 }) {
   const [date, setDate] = useState(todayEcuador);
+  const [supplier, setSupplier] = useState<{ id: string; name: string } | null>(null);
   const [amount, setAmount] = useState("");
   const [state, setState] = useState<PaymentResult>();
   const [saving, setSaving] = useState(false);
@@ -79,10 +51,11 @@ function AdvanceForm({
       </SheetDescription>
       <FormField name="supplier_id" label="Proveedor" error={errors.supplier_id} className="sm:col-span-2">
         {(a11y) => (
-          <NativeSelect {...a11y} className="w-full" defaultValue="">
-            <option value="" disabled>Selecciona…</option>
-            {suppliers.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
-          </NativeSelect>
+          <>
+            {/* Se busca por nombre o RUC: no se carga la lista entera de proveedores. */}
+            <SupplierPicker id={a11y.id as string} org={org} selected={supplier} onPick={(s) => setSupplier({ id: s.id, name: s.name })} onClear={() => setSupplier(null)} />
+            <input type="hidden" name="supplier_id" value={supplier?.id ?? ""} />
+          </>
         )}
       </FormField>
       <FormField name="paid_on" label="Fecha" error={errors.paid_on}>

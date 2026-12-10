@@ -2,11 +2,11 @@ import { Suspense } from "react";
 import { connection } from "next/server";
 import { notFound, redirect } from "next/navigation";
 import { ExpenseBoard } from "@/components/expense-board";
-import { PaymentTabs } from "@/components/payments-view";
+import { PaymentTabs } from "@/components/payment-tabs";
 import { PageLoading } from "@/components/page-loading";
 import { getContract } from "@/lib/contract-data";
 import { createClient } from "@/lib/supabase/server";
-import { EXPENSE_CATEGORIES, EXPENSE_PAGE_SIZE, type Expense } from "@/lib/expenses";
+import { EXPENSE_PAGE_SIZE, type Expense } from "@/lib/expenses";
 import { cleanSearch } from "@/lib/search";
 import { pageCount, readPage } from "@/lib/pagination";
 import { SCHEMA_MESSAGE, isSchemaError, logDbError, ok } from "@/lib/db-error";
@@ -18,8 +18,8 @@ async function Expenses({ params, searchParams }: Props) {
   await connection();
   const [{ org, id }, search] = await Promise.all([params, searchParams]);
   const q = cleanSearch(first(search.q) ?? "").slice(0, 200);
-  const rawCategory = first(search.categoria) ?? "";
-  const category = Object.hasOwn(EXPENSE_CATEGORIES, rawCategory) ? rawCategory : "";
+  // Una sola lista de gastos: ya no se filtra por categoría (un enlace viejo con ?categoria= se ignora).
+  const category: string = "";
   const page = readPage(search);
   const db = await createClient();
   const [contract, { data, error }] = await Promise.all([
