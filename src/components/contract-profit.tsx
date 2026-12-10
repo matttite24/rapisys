@@ -7,23 +7,21 @@ import { ConsolidatedExport } from "@/components/consolidated-export";
 import { BillingTable, type BillingLine, type BillingServerTotals } from "@/components/billing-table";
 import { Download01Icon } from "@hugeicons/core-free-icons";
 import { HeaderAction } from "@/components/header-action";
-import { PageSection, SectionBar, STATS } from "@/components/page-section";
+import { PageSection, STATS } from "@/components/page-section";
 import { assetsForLines } from "@/lib/line-assets";
 import { Pager } from "@/components/pager";
 import { ServicesPanel, serviceRows } from "@/components/contract-services";
 import { ProfitTabs, type ProfitTab } from "@/components/profit-tabs";
 import type { PageFigure } from "@/components/page-shortcuts";
-import { Badge } from "@/components/ui/badge";
-import { paymentState, type MovementKind, type PaymentState } from "@/lib/payments";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { getContract } from "@/lib/contract-data";
-import { formatIso, todayEcuador } from "@/lib/dates";
-import { SCHEMA_MESSAGE, isSchemaError, logDbError, ok, fetchAll, fetchAllRes } from "@/lib/db-error";
+import { formatIso } from "@/lib/dates";
+import { SCHEMA_MESSAGE, isSchemaError, logDbError, ok, fetchAll } from "@/lib/db-error";
 import { formatCents } from "@/lib/money";
+import { purchaseCode } from "@/lib/purchase-code";
 import { readPage } from "@/lib/pagination";
 import { summarizeProfit } from "@/lib/profit";
 import { createClient } from "@/lib/supabase/server";
-import { supplierNames } from "@/lib/supplier-names";
 import { cn } from "@/lib/utils";
 
 type IdParams = Promise<{ org: string; id: string }>;
@@ -76,12 +74,17 @@ async function Profit({ params, searchParams }: { params: IdParams; searchParams
   // El resumen del proceso (y los totales de cobro) solo se muestran en Facturas y Gastos: en Consolidado, Lista de
   // entregas y cada entrega no se piden, así esas pestañas no cargan cálculos de todo el proceso en cada cambio.
   const wanted = first(sp.pestana);
-  const wantsSummary = !wanted || wanted === "facturas" || wanted === "gastos" || !/^[0-9a-f-]{36}$/i.test(wanted) && wanted !== "consolidado" && wanted !== "items" && wanted !== "servicios";
-  const [contract, summaryRes, navRes, deliveriesRes, servicesRes] = await Promise.all([
+  const wantsSummary = !wanted || wanted === "gastos" || !/^[0-9a-f-]{36}$/i.test(wanted) && wanted !== "consolidado" && wanted !== "items" && wanted !== "servicios" && wanted !== "remanentes";
+  // El costo por entrega (cálculo pesado: suma el costo de cada línea del proceso) solo se pide al abrir una entrega. Para las demás
+  // pestañas bastan dos conteos: cuántas entregas vigentes hay y cuántas líneas suman (lo que muestran las pestañas).
+  const openingDelivery = !!wanted && /^[0-9a-f-]{36}$/i.test(wanted);
+  const [contract, summaryRes, navRes, deliveriesRes, deliveryCountRes, deliveryLinesCountRes, servicesRes] = await Promise.all([
     getContract(org, id),
     wantsSummary ? supabase.rpc("contract_profit_summary", { p_contract_id: id }) : null,
     supabase.rpc("contract_nav_counts", { p_contract_id: id }),
-    supabase.rpc("contract_profit_deliveries", { p_contract_id: id }),
+    openingDelivery ? supabase.rpc("contract_profit_deliveries", { p_contract_id: id }) : null,
+    openingDelivery ? null : supabase.from("deliveries").select("id", { count: "exact", head: true }).eq("contract_id", id).is("voided_at", null),
+    openingDelivery ? null : supabase.from("delivery_lines").select("id, deliveries!inner(contract_id, voided_at)", { count: "exact", head: true }).eq("deliveries.contract_id", id).is("deliveries.voided_at", null),
     // Cuántos servicios tiene el proceso (para la pestaña); la lista solo se pide al abrirla.
     supabase.from("purchase_lines").select("id, purchases!inner(contract_id)", { count: "exact", head: true }).eq("purchases.contract_id", id).eq("is_service", true),
   ]);
@@ -106,23 +109,26 @@ async function Profit({ params, searchParams }: { params: IdParams; searchParams
     : summarizeProfit(summary.lists.map(totalsOf), Number(summary.expenses_cents));
 
   // Una pestaña por entrega (en lugar de una por lista).
-  ok("entregas", deliveriesRes);
-  const deliveries = ((deliveriesRes.data ?? []) as DeliverySummary[]).map((d) => ({ ...d, id: d.id, name: `Entrega ${d.number}` }));
+  if (deliveriesRes) ok("entregas", deliveriesRes);
+  const deliveries = ((deliveriesRes?.data ?? []) as DeliverySummary[]).map((d) => ({ ...d, id: d.id, name: `Entrega ${d.number}` }));
+  const deliveryCount = deliveriesRes ? deliveries.length : (deliveryCountRes?.count ?? 0);
+  const deliveryLineCount = deliveriesRes ? deliveries.reduce((a, d) => a + Number(d.lines), 0) : (deliveryLinesCountRes?.count ?? 0);
   const delivery = deliveries.find((d) => d.id === wanted);
-  const active = delivery ? delivery.id : wanted === "gastos" ? "gastos" : wanted === "consolidado" ? "consolidado" : wanted === "items" ? "items" : wanted === "servicios" ? "servicios" : "facturas";
+  const active = delivery ? delivery.id : wanted === "gastos" ? "gastos" : wanted === "consolidado" ? "consolidado" : wanted === "items" ? "items" : wanted === "servicios" ? "servicios" : wanted === "remanentes" ? "remanentes" : "gastos";
   // Una entrega que ya no existe: vuelve a la primera pestaña (que sí lleva el resumen del proceso).
-  if (!wantsSummary && (active === "facturas" || active === "gastos")) redirect(`${base}/revision`);
+  if (!wantsSummary && active === "gastos") redirect(`${base}/revision`);
   const page = readPage(sp);
 
   const tabs: ProfitTab[] = [
-    { key: "facturas", label: "Facturas", count: Number(nav.purchases ?? 0) },
     { key: "gastos", label: "Gastos", count: Number(nav.expenses ?? 0) },
     // Lista de entregas (una fila por entrega), antes de cada una.
-    { key: "consolidado", label: "Lista de entregas", count: deliveries.length },
+    { key: "consolidado", label: "Lista de entregas", count: deliveryCount },
     // Todas las líneas de todas las entregas en una sola lista, item por item.
-    { key: "items", label: "Consolidado", count: deliveries.reduce((a, d) => a + Number(d.lines), 0) },
+    { key: "items", label: "Consolidado", count: deliveryLineCount },
     // Servicios cargados con las facturas (torno, reparaciones, tapizado…).
     { key: "servicios", label: "Servicios", count: servicesRes.error ? 0 : (servicesRes.count ?? 0) },
+    // Lo comprado que no se asignó a ninguna línea (el recuento solo se calcula al abrir la pestaña).
+    { key: "remanentes", label: "Remanentes" },
   ];
 
   const figures: { label: string; value: string; note?: string; strong?: boolean; negative?: boolean }[] = [
@@ -137,8 +143,6 @@ async function Profit({ params, searchParams }: { params: IdParams; searchParams
 
   let panel: React.ReactNode;
   let barFigures: PageFigure[];
-  let note: React.ReactNode | undefined;
-  let heading: React.ReactNode | undefined;
   if (delivery) {
     const g = summarizeProfit([totalsOf(delivery)], 0);
     const lines = await deliveryLines(supabase, delivery.id, page);
@@ -169,12 +173,9 @@ async function Profit({ params, searchParams }: { params: IdParams; searchParams
       { label: Number(delivery.lines) === 1 ? "Línea" : "Líneas", value: String(delivery.lines) },
       { label: "Utilidad de la entrega", value: formatCents(lines.totals.final_cents - lines.totals.cost_cents), ...(lines.totals.final_cents - lines.totals.cost_cents < 0 ? { tone: "warn" as const } : {}) },
     ];
-    // Sin nota bajo las pestañas: la entrega y sus explicaciones van dentro de su panel, junto a las cifras.
-    note = undefined;
   } else if (active === "consolidado") {
     const rows = await consolidatedRows(supabase, id);
     panel = <ConsolidatedPanel rows={rows} base={base} />;
-    heading = <SectionBar bare label="Lista de entregas" meta="Entregas vigentes, sin anuladas" />;
     const counted = rows.reduce((a, r) => a + r.counted, 0);
     const final = rows.reduce((a, r) => a + r.final_cents, 0);
     const cost = rows.reduce((a, r) => a + r.cost_cents, 0);
@@ -183,44 +184,37 @@ async function Profit({ params, searchParams }: { params: IdParams; searchParams
       { label: "Líneas incluidas", value: String(counted) },
       { label: "Utilidad generada", value: formatCents(final - cost), ...(final - cost < 0 ? { tone: "warn" as const } : {}) },
     ];
-    note = undefined;
   } else if (active === "items") {
     const items = await itemRows(supabase, id, page);
     panel = <ItemsPanel rows={items.rows} total={items.total} page={page} base={base} />;
-    heading = <SectionBar bare label="Consolidado de items" meta="Entregas vigentes, sin anuladas" />;
     barFigures = [
       { label: items.total === 1 ? "Item" : "Items", value: String(items.total) },
-      { label: "Entregas", value: String(deliveries.length) },
+      { label: "Entregas", value: String(deliveryCount) },
     ];
-    note = undefined;
+  } else if (active === "remanentes") {
+    const remnants = await remnantRows(supabase, id, page);
+    panel = <RemnantsPanel view={remnants} base={base} org={org} contractId={id} page={page} />;
+    tabs[tabs.length - 1].count = remnants.total;
+    barFigures = [
+      { label: remnants.total === 1 ? "Remanente" : "Remanentes", value: String(remnants.total) },
+      { label: "Unidades sin asignar", value: String(remnants.units) },
+      { label: "Valor c/IVA", value: formatCents(remnants.valueCents) },
+    ];
   } else if (active === "servicios") {
     const services = await serviceRows(supabase, id);
     panel = <ServicesPanel rows={services} org={org} />;
-    heading = <SectionBar bare label="Servicios del proceso" meta="Cargados con las facturas; no entran al inventario" />;
     barFigures = [
       { label: services.length === 1 ? "Servicio" : "Servicios", value: String(services.length) },
       { label: "Total c/IVA", value: formatCents(services.reduce((a, s) => a + s.totalCents, 0)) },
       { label: "Sin asignar", value: String(services.filter((s) => s.available > 0).length), ...(services.some((s) => s.available > 0) ? { tone: "warn" as const } : {}) },
     ];
-    note = undefined;
-  } else if (active === "gastos") {
+  } else {
     const expenses = await listExpenses(supabase, id);
     panel = <ExpensesPanel rows={expenses} base={base} />;
     barFigures = [
       { label: "Gastos", value: String(nav.expenses ?? expenses.length) },
       { label: "Total", value: formatCents(sum.expenses) },
     ];
-    note = "Utilidad del proceso = suma de las utilidades de los items − gastos.";
-  } else {
-    const purchases = await listPurchases(supabase, id);
-    panel = <InvoicesPanel rows={purchases.rows} base={base} />;
-    barFigures = [
-      { label: "Facturas", value: String(nav.purchases ?? purchases.rows.length) },
-      { label: "Total s/IVA", value: formatCents(purchases.subtotal) },
-      { label: "Total c/IVA", value: formatCents(purchases.total) },
-      { label: "Por pagar", value: formatCents(purchases.owed), ...(purchases.owed > 0 ? { tone: "warn" as const } : {}) },
-    ];
-    note = "Facturas de compra del proceso. El costo de cada item sale de lo asignado en Abastecimiento; los pagos no cambian la utilidad.";
   }
 
   return (
@@ -229,11 +223,9 @@ async function Profit({ params, searchParams }: { params: IdParams; searchParams
       // Una entrega abierta desde la Lista de entregas deja marcada esa pestaña.
       activeKey={delivery ? "consolidado" : active}
       figures={barFigures}
-      note={note}
-      heading={heading}
       // Con una entrega abierta se oculta el resumen del proceso: solo quedan las cifras de esa entrega, para no confundirlas.
       top={
-        delivery || active === "consolidado" || active === "servicios" ? undefined : (
+        delivery || active === "consolidado" || active === "servicios" || active === "remanentes" ? undefined : (
         <PageSection className="p-0">
           <dl className={cn(STATS, "sm:grid-cols-2 lg:grid-cols-5")}>
             {figures.map((f) => (
@@ -275,6 +267,66 @@ async function deliveryLines(supabase: Supabase, deliveryId: string, page: numbe
       assets: assets.get(r.id) ?? [],
     })),
   };
+}
+
+type RemnantRow = { id: string; purchase_id: string; seq: number; number: string | null; purchased_on: string; supplier: string; item_name: string; sku: string | null; quantity: number; assigned: number; received_qty: number; remaining: number; value_cents: number };
+
+// Una página de remanentes: líneas de las facturas del proceso con unidades que no se asignaron a ninguna línea en Abastecimiento.
+async function remnantRows(supabase: Supabase, contractId: string, page: number) {
+  const { data } = ok("revisión: remanentes", await supabase.rpc("contract_remnants", { p_contract_id: contractId, p_offset: (page - 1) * LINES_PAGE, p_limit: LINES_PAGE }));
+  const view = (data ?? { total: 0, units: 0, value_cents: 0, rows: [] }) as { total: number; units: number; value_cents: number; rows: RemnantRow[] };
+  return {
+    total: Number(view.total), units: Number(view.units), valueCents: Number(view.value_cents),
+    rows: view.rows.map((r) => ({ ...r, seq: Number(r.seq), quantity: Number(r.quantity), assigned: Number(r.assigned), received_qty: Number(r.received_qty), remaining: Number(r.remaining), value_cents: Number(r.value_cents) })),
+  };
+}
+
+function RemnantsPanel({ view, base, page }: { view: Awaited<ReturnType<typeof remnantRows>>; base: string; org: string; contractId: string; page: number }) {
+  return (
+    <PageSection className="p-0">
+      {view.rows.length === 0 ? (
+        <p className="p-6 text-sm text-muted-foreground">No hay remanentes: todo lo comprado en las facturas del proceso está asignado a una línea.</p>
+      ) : (
+        <Table>
+          <TableHeader>
+            <TableRow>
+              <TableHead>Factura</TableHead>
+              <TableHead>Proveedor</TableHead>
+              <TableHead>Producto</TableHead>
+              <TableHead className="text-right">Comprado</TableHead>
+              <TableHead className="text-right">Asignado</TableHead>
+              <TableHead className="text-right">Remanente</TableHead>
+              <TableHead className="text-right">Valor c/IVA</TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {view.rows.map((r) => (
+              <TableRow key={r.id} className="hover:bg-accent/40">
+                <TableCell className="whitespace-nowrap">
+                  {/* Solo el código es enlace: así el resto de la fila se puede seleccionar y copiar. */}
+                  <Link href={`${base}/compras/${r.purchase_id}`} className="underline-offset-4 hover:underline" title="Abrir la factura">
+                    <span className="num font-mono">{purchaseCode(r.seq)}</span>
+                    {r.number && <span className="ml-2 text-muted-foreground">{r.number}</span>}
+                  </Link>
+                  <p className="num text-xs text-muted-foreground">{formatIso(r.purchased_on)}</p>
+                </TableCell>
+                <TableCell>{r.supplier || "—"}</TableCell>
+                <TableCell className="min-w-48">
+                  {r.item_name}
+                  {r.sku && <p className="font-mono text-xs text-muted-foreground">{r.sku}</p>}
+                </TableCell>
+                <TableCell className="num text-right">{r.quantity}</TableCell>
+                <TableCell className="num text-right">{r.assigned}</TableCell>
+                <TableCell className="num text-right font-medium">{r.remaining}</TableCell>
+                <TableCell className="num whitespace-nowrap text-right">{formatCents(r.value_cents)}</TableCell>
+              </TableRow>
+            ))}
+          </TableBody>
+        </Table>
+      )}
+      <Pager basePath={`${base}/revision`} page={page} total={view.total} size={LINES_PAGE} params={{ pestana: "remanentes" }} />
+    </PageSection>
+  );
 }
 
 type ItemRow = { id: string; deliveryId: string; deliveryNumber: number; date: string; description: string; assets: string[]; costCents: number; hasCost: boolean };
@@ -409,38 +461,6 @@ function ConsolidatedPanel({ rows, base }: { rows: ConsolidatedRow[]; base: stri
   );
 }
 
-async function listPurchases(supabase: Supabase, contractId: string) {
-  const [p, t] = await Promise.all([
-    fetchAllRes<Record<string, unknown>>("facturas", (from, to) => supabase.from("purchases").select("id, number, supplier_id, purchased_on, status").eq("contract_id", contractId).order("purchased_on", { ascending: false }).order("id").range(from, to)),
-    fetchAllRes<Record<string, unknown>>("totales de facturas", (from, to) => supabase.from("purchase_totals").select("purchase_id, subtotal_cents, vat_cents, payable_cents").eq("contract_id", contractId).order("purchase_id").range(from, to)),
-  ]);
-  const purchases = (p.data ?? []) as { id: string; number: string | null; supplier_id: string | null; purchased_on: string; status: string }[];
-  const totals = new Map(((t.data ?? []) as { purchase_id: string; subtotal_cents: number; vat_cents: number; payable_cents: number }[]).map((x) => [x.purchase_id, x]));
-  const supplier = await supplierNames(supabase, purchases.map((x) => x.supplier_id));
-  // Pagos, créditos y anticipos de cada factura, para su estado de pago.
-  const { data: payRows } = purchases.length
-    ? await supabase.from("purchase_payments").select("purchase_id, kind, amount_cents, due_on").in("purchase_id", purchases.map((x) => x.id)).limit(5000)
-    : { data: [] };
-  const moves = new Map<string, { kind: MovementKind; amount_cents: number; due_on: string | null }[]>();
-  for (const r of (payRows ?? []) as { purchase_id: string; kind: MovementKind; amount_cents: number; due_on: string | null }[]) {
-    moves.set(r.purchase_id, [...(moves.get(r.purchase_id) ?? []), { kind: r.kind, amount_cents: Number(r.amount_cents), due_on: r.due_on }]);
-  }
-  const today = todayEcuador();
-  const rows = purchases.map((x) => {
-    const subtotal = totals.has(x.id) ? Number(totals.get(x.id)!.subtotal_cents) : null;
-    const vat = totals.has(x.id) ? Number(totals.get(x.id)!.vat_cents) : null;
-    const total = subtotal === null || vat === null ? null : Number(totals.get(x.id)!.payable_cents);
-    const pay: PaymentState | null = x.status === "draft" || total === null ? null : paymentState(total, moves.get(x.id) ?? [], today);
-    return { ...x, supplier: x.supplier_id ? (supplier.get(x.supplier_id) ?? "—") : "—", subtotal, vat, total, pay };
-  });
-  return {
-    rows,
-    subtotal: rows.reduce((a, x) => a + (x.subtotal ?? 0), 0),
-    total: rows.reduce((a, x) => a + (x.total ?? 0), 0),
-    owed: rows.reduce((a, x) => a + (x.pay?.owedCents ?? 0), 0),
-  };
-}
-
 async function listExpenses(supabase: Supabase, contractId: string) {
   const data = await fetchAll<Record<string, unknown>>("revisión: gastos", (from, to) => supabase
     .from("contract_expenses")
@@ -450,69 +470,6 @@ async function listExpenses(supabase: Supabase, contractId: string) {
     .order("id")
     .range(from, to));
   return (data ?? []) as { id: string; spent_on: string; concept: string; payee: string; amount_cents: number }[];
-}
-
-function InvoicesPanel({
-  rows,
-  base,
-}: {
-  rows: { id: string; number: string | null; status: string; supplier: string; purchased_on: string; subtotal: number | null; vat: number | null; total: number | null; pay: PaymentState | null }[];
-  base: string;
-}) {
-  return (
-    <PageSection className="p-0">
-      {rows.length === 0 ? (
-        <p className="p-6 text-sm text-muted-foreground">Aún no hay facturas de compra.</p>
-      ) : (
-        <Table>
-          <TableHeader>
-            <TableRow>
-              <TableHead>Factura</TableHead>
-              <TableHead>Proveedor</TableHead>
-              <TableHead>Fecha</TableHead>
-              <TableHead className="text-right">Subtotal</TableHead>
-              <TableHead className="text-right">IVA</TableHead>
-              <TableHead className="text-right">Total</TableHead>
-              <TableHead>Pago</TableHead>
-              <TableHead className="text-right">Por pagar</TableHead>
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            {rows.map((p) => (
-              <TableRow key={p.id} className="relative hover:bg-accent/40">
-                <TableCell>
-                  <Link
-                    href={`${base}/compras/${p.id}${p.status === "draft" ? "/editar" : ""}`}
-                    className="font-mono underline-offset-4 after:absolute after:inset-0 hover:underline"
-                    title="Ajustar en Compras"
-                  >
-                    {p.number ?? "Sin número"}
-                  </Link>
-                  {p.status === "draft" && <span className="ml-2 text-xs text-muted-foreground">Borrador</span>}
-                </TableCell>
-                <TableCell>{p.supplier}</TableCell>
-                <TableCell className="whitespace-nowrap">{formatIso(p.purchased_on)}</TableCell>
-                <TableCell className="num text-right">{p.subtotal === null ? "—" : formatCents(p.subtotal)}</TableCell>
-                <TableCell className="num text-right">{p.vat === null ? "—" : formatCents(p.vat)}</TableCell>
-                <TableCell className="num text-right font-medium">{p.total === null ? "—" : formatCents(p.total)}</TableCell>
-                <TableCell className="whitespace-nowrap">
-                  {p.pay ? (
-                    <>
-                      <Badge variant={p.pay.variant}>{p.pay.label}</Badge>
-                      {p.pay.dueOn && <span className="block text-xs text-muted-foreground">vence {formatIso(p.pay.dueOn)}</span>}
-                    </>
-                  ) : (
-                    "—"
-                  )}
-                </TableCell>
-                <TableCell className={cn("num text-right", p.pay && p.pay.owedCents > 0 && "font-medium")}>{p.pay ? formatCents(p.pay.owedCents) : "—"}</TableCell>
-              </TableRow>
-            ))}
-          </TableBody>
-        </Table>
-      )}
-    </PageSection>
-  );
 }
 
 function ExpensesPanel({ rows, base }: { rows: { id: string; spent_on: string; concept: string; payee: string; amount_cents: number }[]; base: string }) {

@@ -10,6 +10,8 @@ import { EmptyState, NO_RESULTS_IMAGE } from "@/components/empty-state";
 import { HeaderAction } from "@/components/header-action";
 import { PageLoading } from "@/components/page-loading";
 import { PageSection } from "@/components/page-section";
+import { NavPending, PendingSwap } from "@/components/filter-pending";
+import { TableSkeleton } from "@/components/table-skeleton";
 import { Pager } from "@/components/pager";
 import { buttonVariants } from "@/components/ui/button";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
@@ -76,9 +78,11 @@ async function List({ params, searchParams }: { params: Params; searchParams: Se
 
   return (
     <>
+      <NavPending>
       <SearchBar>
         <UrlSearch q={q} label="Buscar cuentas" placeholder="Buscar por banco o número de cuenta" />
       </SearchBar>
+      <PendingSwap fallback={<PageSection className="p-0"><TableSkeleton rows={8} cols={8} /></PageSection>}>
       <PageSection className="p-0">
         <HeaderAction icon={Add01Icon} label="Nueva cuenta" href={newHref} />
         {rows.length === 0 ? (
@@ -130,6 +134,8 @@ async function List({ params, searchParams }: { params: Params; searchParams: Se
         )}
         <Pager basePath={`/${org}/bancos`} page={page} total={total} params={q ? { q } : {}} />
       </PageSection>
+      </PendingSwap>
+      </NavPending>
     </>
   );
 }

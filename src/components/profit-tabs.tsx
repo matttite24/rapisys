@@ -1,60 +1,70 @@
 "use client";
 
-import { useTransition } from "react";
+import { useState } from "react";
 import { usePathname, useRouter } from "next/navigation";
-import { DeliveryTruck01Icon, Invoice01Icon, Layers01Icon, Wallet01Icon, Wrench01Icon } from "@hugeicons/core-free-icons";
 import { FolderTabs } from "@/components/folder-tabs";
+import { NavPending, PendingSwap, useNavRun } from "@/components/filter-pending";
+import { FiguresSkeleton, TableSkeleton } from "@/components/table-skeleton";
 import { PageFigures, type PageFigure } from "@/components/page-shortcuts";
-import { cn } from "@/lib/utils";
 
-const ICONS = { facturas: Invoice01Icon, gastos: Wallet01Icon, consolidado: DeliveryTruck01Icon, items: Layers01Icon, servicios: Wrench01Icon } as const;
-
-export type ProfitTab = { key: string; label: string; count: number };
+// `count` va solo cuando es barato de calcular: la pestaña de remanentes lo muestra únicamente al abrirla.
+export type ProfitTab = { key: string; label: string; count?: number };
 
 // Pestañas de la revisión, con forma de carpeta. La pestaña viaja en la dirección (?pestana=) y el servidor entrega solo
 // el contenido de la activa: cambiarla pide únicamente esa pestaña. Cada entrega se abre desde la Lista de entregas.
-export function ProfitTabs({
+export function ProfitTabs(props: Parameters<typeof ProfitTabsInner>[0]) {
+  // El cambio de pestaña pide solo esa pestaña al servidor: mientras llega, se ve el esqueleto en lugar del contenido anterior.
+  return (
+    <NavPending>
+      <ProfitTabsInner {...props} />
+    </NavPending>
+  );
+}
+
+function ProfitTabsInner({
   tabs,
   activeKey,
-  heading,
   top,
   figures,
-  note,
   children,
 }: {
   tabs: ProfitTab[];
   activeKey: string;
-  // Rótulo de la pestaña (su título y una aclaración): va justo bajo las pestañas, antes de las tarjetas de resumen.
-  heading?: React.ReactNode;
   top?: React.ReactNode;
   figures: PageFigure[];
-  note?: React.ReactNode;
   children: React.ReactNode;
 }) {
   const router = useRouter();
   const pathname = usePathname();
-  const [pending, startTransition] = useTransition();
-  function select(key: string) {
-    startTransition(() => router.replace(`${pathname}?pestana=${encodeURIComponent(key)}`, { scroll: false }));
+  const run = useNavRun();
+  // La pestaña tocada se marca de inmediato, sin esperar al servidor; se suelta cuando llega la nueva.
+  const [target, setTarget] = useState<string | null>(null);
+  const [seen, setSeen] = useState(activeKey);
+  if (seen !== activeKey) {
+    setSeen(activeKey);
+    setTarget(null);
   }
-  const current = tabs.find((t) => t.key === activeKey) ?? tabs[0];
+  function select(key: string) {
+    if (key === (target ?? activeKey)) return;
+    setTarget(key);
+    run(() => router.replace(`${pathname}?pestana=${encodeURIComponent(key)}`, { scroll: false }));
+  }
+  const current = tabs.find((t) => t.key === (target ?? activeKey)) ?? tabs[0];
 
   return (
     <>
       <FolderTabs
-        label="Revisión por facturas, gastos y entregas"
-        tabs={tabs.map((t) => ({ key: t.key, label: t.label, count: t.count, icon: ICONS[t.key as keyof typeof ICONS] }))}
+        label="Revisión por gastos y entregas"
+        tabs={tabs.map((t) => ({ key: t.key, label: t.label, count: t.count }))}
         activeKey={current?.key}
         onSelect={select}
       />
-      {/* Debajo de las pestañas, en este orden: la nota de la pestaña y el resumen. Así las pestañas no cambian de lugar. */}
-      {note && <p className="px-4 pt-3 text-xs text-muted-foreground">{note}</p>}
-      {heading}
-      {top}
+      {/* Las cifras del pie no se desmontan mientras carga: así el pie no parpadea. */}
       <PageFigures figures={figures} />
-      <div aria-busy={pending} className={cn("transition-opacity", pending && "opacity-60")}>
-        {children}
-      </div>
+      <PendingSwap fallback={<><FiguresSkeleton count={Math.min(4, Math.max(2, figures.length))} /><TableSkeleton rows={8} cols={6} /></>}>
+        {top}
+        <div>{children}</div>
+      </PendingSwap>
     </>
   );
 }

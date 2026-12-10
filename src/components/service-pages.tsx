@@ -6,6 +6,8 @@ import { EmptyState, NO_RESULTS_IMAGE } from "@/components/empty-state";
 import { PageFigures } from "@/components/page-shortcuts";
 import { PageLoading } from "@/components/page-loading";
 import { PageSection } from "@/components/page-section";
+import { NavPending, PendingSwap } from "@/components/filter-pending";
+import { TableSkeleton } from "@/components/table-skeleton";
 import { Pager } from "@/components/pager";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { SearchBar, UrlSearch } from "@/components/url-search";
@@ -62,9 +64,11 @@ async function List({ params, searchParams }: { params: Params; searchParams: Se
   return (
     <>
       <PageFigures figures={[{ label: total === 1 ? "Servicio" : "Servicios", value: String(total), ...(q ? { note: "Resultados de búsqueda" } : {}) }]} />
+      <NavPending>
       <SearchBar>
         <UrlSearch q={q} label="Buscar servicios" placeholder="Buscar por nombre del servicio" />
       </SearchBar>
+      <PendingSwap fallback={<PageSection className="p-0"><TableSkeleton rows={8} cols={8} /></PageSection>}>
       <PageSection className="p-0">
         {rows.length === 0 ? (
           <EmptyState fill image={q ? NO_RESULTS_IMAGE : "File Cabinet "}>
@@ -129,6 +133,8 @@ async function List({ params, searchParams }: { params: Params; searchParams: Se
         )}
         <Pager basePath={`/${org}/bodega/servicios`} page={page} total={total} params={q ? { q } : {}} />
       </PageSection>
+      </PendingSwap>
+      </NavPending>
     </>
   );
 }

@@ -15,6 +15,7 @@ import { HugeiconsIcon, type IconSvgElement } from "@hugeicons/react";
 import { toast } from "sonner";
 import { ConfirmTap } from "@/components/confirm-tap";
 import { TAB, TABS_ROW, TabCount } from "@/components/count-tabs";
+import { TableSkeleton } from "@/components/table-skeleton";
 import { EmptyState, NO_RESULTS_IMAGE } from "@/components/empty-state";
 import { FilesUploadDialog } from "@/components/files-upload-dialog";
 import { HeaderAction } from "@/components/header-action";
@@ -26,7 +27,6 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { deleteFile, getFileUrl } from "@/lib/file-actions";
 import { fileKind, formatBytes, SOURCE_LABEL, type FileKind, type FileSource } from "@/lib/files";
 import { formatIso } from "@/lib/dates";
-import { cn } from "@/lib/utils";
 
 export type FileRow = { id: string; name: string; source: FileSource; sourceLabel?: string; mime: string; size: number; createdAt: string; thumbUrl?: string };
 
@@ -69,8 +69,17 @@ export function FilesBoard({
   const [busyId, setBusyId] = useState<string | null>(null);
 
   // El origen viaja en la dirección: cambiarlo pide al servidor solo esa página de archivos.
-  const tab = TABS.find((t) => t.origin === origin)?.key ?? "all";
+  // La pestaña tocada se marca ya, sin esperar al servidor; se suelta cuando llega la página nueva.
+  const [target, setTarget] = useState<string | null>(null);
+  const [seen, setSeen] = useState(origin);
+  if (seen !== origin) {
+    setSeen(origin);
+    setTarget(null);
+  }
+  const tab = TABS.find((t) => t.origin === (target ?? origin))?.key ?? "all";
   function select(next: string) {
+    if (next === (target ?? origin)) return;
+    setTarget(next);
     startTransition(() => router.replace(next ? `${pathname}?origen=${next}` : pathname, { scroll: false }));
   }
   const shown = files;
@@ -99,7 +108,7 @@ export function FilesBoard({
   }
 
   return (
-    <PageSection className={cn("p-0 transition-opacity", pending && "opacity-60")}>
+    <PageSection className="p-0">
       <h1 className="sr-only">Archivos del proceso</h1>
       <HeaderAction icon={Upload01Icon} label="Cargar" onClick={() => setUploadOpen(true)} />
       <PageFigures figures={[{ label: counts.all === 1 ? "Archivo" : "Archivos", value: String(counts.all), note: formatBytes(bytes) }]} />
@@ -113,7 +122,9 @@ export function FilesBoard({
         ))}
       </nav>
 
-      {shown.length === 0 ? (
+      {pending ? (
+        <TableSkeleton rows={Math.min(8, Math.max(3, counts[tab]))} cols={5} />
+      ) : shown.length === 0 ? (
         <EmptyState
           fill
           image={counts.all === 0 ? "file" : NO_RESULTS_IMAGE}
