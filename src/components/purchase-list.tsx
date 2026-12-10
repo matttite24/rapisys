@@ -18,12 +18,15 @@ type BadgeVariant = "solid-pending" | "solid-arriving" | "solid-partial" | "soli
 export type PurchaseListRow = {
   id: string;
   href: string;
+  // Código secuencial de la organización (FC-0001).
+  code: string;
   number: string;
   draft: boolean;
   receptionLabel: string;
   receptionVariant: BadgeVariant;
   purchasedOn: string;
   supplier: string;
+  supplierRuc: string;
   lines: number;
   units: number;
   received: number;
@@ -75,7 +78,7 @@ export function PurchaseList({ rows }: { rows: PurchaseListRow[] }) {
       if (to && r.purchasedOn > to) return false;
       if (!term) return true;
       const hay = norm(
-        [r.number, r.supplier, r.purchasedOn, formatIso(r.purchasedOn), r.receptionLabel, r.payLabel ?? "", r.totalCents === null ? "" : formatCents(r.totalCents)].join(" "),
+        [r.code, r.number, r.supplier, r.supplierRuc, r.purchasedOn, formatIso(r.purchasedOn), r.receptionLabel, r.payLabel ?? "", r.totalCents === null ? "" : formatCents(r.totalCents)].join(" "),
       );
       return hay.includes(term);
     });
@@ -96,7 +99,7 @@ export function PurchaseList({ rows }: { rows: PurchaseListRow[] }) {
       <PageFigures figures={figures} />
       {/* Búsqueda (un botón que se abre en la fila) y filtros por estado de pago, con su recuento. */}
       <div className="flex shrink-0 items-center gap-2 border-b px-4 py-2">
-        <InlineSearch q={q} onSearch={setQ} label="Buscar en las facturas" placeholder="Buscar factura, proveedor, fecha o valor…" />
+        <InlineSearch q={q} onSearch={setQ} label="Buscar en las facturas" placeholder="Buscar código, factura, proveedor, RUC, fecha o valor…" />
         <div role="group" aria-label="Filtrar por estado de pago" className="flex min-w-0 flex-1 items-center gap-2 overflow-x-auto [scrollbar-width:none]">
           <button type="button" aria-pressed={estado === ""} onClick={() => setEstado("")} className={CHIP(estado === "")}>
             Todas
@@ -137,6 +140,7 @@ export function PurchaseList({ rows }: { rows: PurchaseListRow[] }) {
         <Table containerClassName="xl:overflow-x-clip">
           <TableHeader className="sticky top-0 z-10 shadow-[0_1px_0_0_var(--border)]">
             <TableRow>
+              <TableHead>Código</TableHead>
               <TableHead>Factura</TableHead>
               <TableHead>Estado</TableHead>
               <TableHead>Fecha</TableHead>
@@ -153,6 +157,7 @@ export function PurchaseList({ rows }: { rows: PurchaseListRow[] }) {
           <TableBody>
             {shown.map((r) => (
               <TableRow key={r.id} className="border-b last:border-b-0 hover:bg-accent/60">
+                <TableCell className="num whitespace-nowrap text-muted-foreground">{r.code}</TableCell>
                 <TableCell className="p-0">
                   <Link href={r.href} className="block px-4 py-3 font-mono font-medium underline-offset-4 hover:underline">
                     {r.number}
@@ -162,7 +167,10 @@ export function PurchaseList({ rows }: { rows: PurchaseListRow[] }) {
                   <Badge variant={r.receptionVariant}>{r.receptionLabel}</Badge>
                 </TableCell>
                 <TableCell className="num whitespace-nowrap">{formatIso(r.purchasedOn)}</TableCell>
-                <TableCell>{r.supplier || "—"}</TableCell>
+                <TableCell>
+                  {r.supplier || "—"}
+                  {r.supplierRuc && <p className="num font-mono text-xs text-muted-foreground">{r.supplierRuc}</p>}
+                </TableCell>
                 <TableCell className="num text-right">{r.lines}</TableCell>
                 <TableCell className="num text-right">{r.units}</TableCell>
                 <TableCell className={cn("num text-right", r.received >= r.units && r.units > 0 && "font-medium")}>{r.received}</TableCell>

@@ -7,7 +7,7 @@ import { Suspense } from "react";
 import { connection } from "next/server";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
-import { PageSection, STATS } from "@/components/page-section";
+import { PageSection } from "@/components/page-section";
 import { PageFigures } from "@/components/page-shortcuts";
 import { AttachFiles } from "@/components/attach-files";
 import { ItemEditButton } from "@/components/item-edit-drawer";
@@ -20,6 +20,7 @@ import { XmlInfoList } from "@/components/xml-info";
 import { ReceiveAll, ReceiveLine, ReceiveShortcuts } from "@/components/receive-controls";
 import { CreateListFromPurchase } from "@/components/purchase-create-list";
 import { PurchasePayments } from "@/components/purchase-payments";
+import { purchaseCode } from "@/lib/purchase-code";
 import { PurchaseList, type PurchaseListRow } from "@/components/purchase-list";
 import { PurchaseTabs } from "@/components/purchase-tabs";
 import { paymentState, type AdvanceOption, type BankOption, type CreditNoteOption, type Movement } from "@/lib/payments";
@@ -30,7 +31,7 @@ import { HeaderAction } from "@/components/header-action";
 import { getContract } from "@/lib/contract-data";
 import { formatIso, todayEcuador } from "@/lib/dates";
 import { centsToInput, formatCents, lineAmounts, vatOf } from "@/lib/money";
-import { supplierNames } from "@/lib/supplier-names";
+import { supplierDetails } from "@/lib/supplier-names";
 import { createClient } from "@/lib/supabase/server";
 import { cn } from "@/lib/utils";
 
@@ -53,7 +54,7 @@ async function List({ params }: { params: IdParams }) {
     fetchAllRes<Record<string, unknown>>("facturas", (from, to) =>
       supabase
         .from("purchases")
-        .select("id, number, supplier_id, purchased_on, status")
+        .select("id, seq, number, supplier_id, purchased_on, status")
         .eq("contract_id", id)
         .order("purchased_on", { ascending: false })
         .order("created_at", { ascending: false })
@@ -71,6 +72,7 @@ async function List({ params }: { params: IdParams }) {
   ok("facturas", pRes);
   const purchases = (pRes.data ?? []) as {
     id: string;
+    seq: number;
     number: string | null;
     supplier_id: string | null;
     purchased_on: string;
@@ -89,7 +91,7 @@ async function List({ params }: { params: IdParams }) {
       received: number;
     }[]).map((t) => [t.purchase_id, t]),
   );
-  const supplier = await supplierNames(supabase, purchases.map((p) => p.supplier_id));
+  const supplier = await supplierDetails(supabase, purchases.map((p) => p.supplier_id));
   const canAct = found.c.status === "in_progress";
 
   // Pagos, créditos y anticipos de cada factura, para mostrar su estado de pago.
@@ -111,12 +113,14 @@ async function List({ params }: { params: IdParams }) {
     return {
       id: p.id,
       href: `/${org}/contratos/${id}/compras/${p.id}${draft ? "/editar" : ""}`,
+      code: purchaseCode(p.seq),
       number: p.number ?? "Sin número",
       draft,
       receptionLabel: reception.label,
       receptionVariant: reception.variant,
       purchasedOn: p.purchased_on,
-      supplier: (p.supplier_id && supplier.get(p.supplier_id)) || "",
+      supplier: (p.supplier_id && supplier.get(p.supplier_id)?.name) || "",
+      supplierRuc: (p.supplier_id && supplier.get(p.supplier_id)?.ruc) || "",
       lines: t ? Number(t.lines) : 0,
       units: t ? Number(t.units) : 0,
       received: t ? Number(t.received) : 0,
@@ -202,12 +206,12 @@ async function Detail({ params }: { params: PurchaseParams }) {
 
   const { data: purchase } = ok("factura", await supabase
     .from("purchases")
-    .select("id, number, supplier_id, purchased_on, notes, status, xml_info, list_id, freight_cents, freight_vat_rate")
+    .select("id, seq, number, supplier_id, purchased_on, notes, status, xml_info, list_id, freight_cents, freight_vat_rate")
     .eq("id", purchaseId)
     .eq("contract_id", id)
     .maybeSingle());
   if (!purchase) notFound();
-  const p = purchase as { freight_cents: number; freight_vat_rate: number; list_id: string | null; id: string; number: string; supplier_id: string; purchased_on: string; notes: string | null; status: string; xml_info: Record<string, unknown> | null };
+  const p = purchase as { freight_cents: number; freight_vat_rate: number; list_id: string | null; id: string; seq: number; number: string; supplier_id: string; purchased_on: string; notes: string | null; status: string; xml_info: Record<string, unknown> | null };
   if (p.status === "draft") redirect(`/${org}/contratos/${id}/compras/${purchaseId}/editar`);
 
   const [linesRes, supRes, filesRes] = await Promise.all([
@@ -217,7 +221,7 @@ async function Detail({ params }: { params: PurchaseParams }) {
       .eq("purchase_id", purchaseId)
       .order("position")
       .order("id"),
-    supabase.from("suppliers").select("name").eq("id", p.supplier_id).maybeSingle(),
+    supabase.from("suppliers").select("name, ruc").eq("id", p.supplier_id).maybeSingle(),
     supabase.from("contract_files").select("id", { count: "exact", head: true }).eq("contract_id", id).eq("source", "purchase").eq("source_id", purchaseId),
   ]);
   ok("líneas de la factura", linesRes);
@@ -361,7 +365,6 @@ async function Detail({ params }: { params: PurchaseParams }) {
   const pay = paymentState(payable, movements.map((m) => ({ kind: m.kind, amount_cents: m.amount_cents, due_on: m.due_on })), todayEcuador());
   const totalUnits = productLines.reduce((s, l) => s + Number(l.quantity), 0);
   const receivedUnits = productLines.reduce((s, l) => s + Number(l.received_qty), 0);
-  const receptionDone = totalUnits > 0 && receivedUnits >= totalUnits;
   const grid = freightTotal > 0 ? DETAIL_GRID_REAL : DETAIL_GRID;
   // Acción de la recepción, junto a la tabla: recibir lo pendiente o, en un proceso a crédito con todo recibido, crear la lista y abastecer.
   const tableAction =
@@ -389,7 +392,16 @@ async function Detail({ params }: { params: PurchaseParams }) {
       )}
       {/* Fila de la factura: título y número. Debajo, las pestañas Detalle y Pagos. */}
       <PageSection
-        label={`Factura ${p.number}`}
+        label={
+          <>
+            <span>Factura {p.number}</span>
+            {/* El estado de pago va junto al número: un clic lleva a la pestaña Pagos. */}
+            <Link href={`/${org}/contratos/${id}/compras/${purchaseId}?vista=pagos`} className="inline-flex shrink-0 items-center gap-2 font-normal" title="Ver los pagos de la factura">
+              <Badge variant={pay.variant}>{pay.label}</Badge>
+              {pay.dueOn && <span className="text-xs text-muted-foreground">vence {formatIso(pay.dueOn)}</span>}
+            </Link>
+          </>
+        }
         meta={<AttachFiles org={org} contractId={id} source="purchase" sourceId={purchaseId} label={`Factura ${p.number}`} count={filesRes.count ?? 0} variant="ghost" />}
       />
 
@@ -413,37 +425,23 @@ async function Detail({ params }: { params: PurchaseParams }) {
                 )
               }
             />
-            <Info label="Proveedor" value={supRes.data?.name ?? "—"} />
+            <Info
+              label="Proveedor"
+              value={
+                supRes.data ? (
+                  <>
+                    {supRes.data.name}
+                    {supRes.data.ruc && <span className="num ml-2 text-muted-foreground">{supRes.data.ruc}</span>}
+                  </>
+                ) : (
+                  "—"
+                )
+              }
+            />
             <Info label="Fecha" value={<span className="num">{formatIso(p.purchased_on)}</span>} />
+            <Info label="Código" value={<span className="num font-mono" title="Código de la factura en la organización">{purchaseCode(p.seq)}</span>} />
           </div>
         </div>
-        {/* El estado de la factura de un vistazo: pago, lo que falta, recepción y total. */}
-        <dl className={cn(STATS, "grid-cols-2 sm:grid-cols-4")}>
-          <div className="flex min-w-0 flex-col gap-1">
-            <dt className="caps text-muted-foreground">Pago</dt>
-            <dd className="flex flex-wrap items-center gap-x-2 gap-y-1">
-              <Link href={`/${org}/contratos/${id}/compras/${purchaseId}?vista=pagos`} className="inline-flex">
-                <Badge variant={pay.variant}>{pay.label}</Badge>
-              </Link>
-              {pay.dueOn && <span className="text-xs text-muted-foreground">vence {formatIso(pay.dueOn)}</span>}
-            </dd>
-          </div>
-          <div className="flex min-w-0 flex-col gap-1">
-            <dt className="caps text-muted-foreground">Por pagar</dt>
-            <dd className={cn("num font-mono text-base", pay.owedCents > 0 && "font-semibold")}>{formatCents(pay.owedCents)}</dd>
-          </div>
-          <div className="flex min-w-0 flex-col gap-1">
-            <dt className="caps text-muted-foreground">Recepción</dt>
-            <dd className="flex items-center gap-2">
-              <span className="num font-mono text-base">{receivedUnits} de {totalUnits}</span>
-              <span className="text-xs text-muted-foreground">{receptionDone ? "✓ completa" : "unidades"}</span>
-            </dd>
-          </div>
-          <div className="flex min-w-0 flex-col gap-1">
-            <dt className="caps text-muted-foreground">{freightExtra > 0 ? "Total a pagar" : "Total con IVA"}</dt>
-            <dd className="num font-mono text-base font-semibold">{formatCents(payable)}</dd>
-          </div>
-        </dl>
         <PurchaseFreight
           key={`${p.freight_cents}:${p.freight_vat_rate}`}
           org={org}

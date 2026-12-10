@@ -7,7 +7,7 @@ export function SectionBar({
   index,
   bare,
 }: {
-  label?: string;
+  label?: React.ReactNode;
   meta?: React.ReactNode;
   index?: string;
   // Sin línea inferior (cuando debajo van tarjetas y no una tabla).
@@ -34,7 +34,7 @@ export function PageSection({
   className,
   children,
 }: {
-  label?: string;
+  label?: React.ReactNode;
   meta?: React.ReactNode;
   index?: string;
   className?: string;

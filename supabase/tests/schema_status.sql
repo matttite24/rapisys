@@ -57,4 +57,6 @@ select
     and to_regproc('public.bank_entries_free') is not null                   as "bank_entry_links",
   pg_get_functiondef(to_regproc('public.bank_entries_free')) like '%p_from%' as "bank_entries_free_dates",
   pg_get_functiondef(to_regproc('public.bank_entries_free')) like '%p_org%'  as "bank_entries_free_org",
-  to_regproc('public.bank_link_processes') is not null                      as "bank_link_by_process";
+  to_regproc('public.bank_link_processes') is not null                      as "bank_link_by_process",
+  exists (select 1 from information_schema.columns
+          where table_schema = 'public' and table_name = 'purchases' and column_name = 'seq') as "purchase_seq";
