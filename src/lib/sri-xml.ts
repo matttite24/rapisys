@@ -42,16 +42,16 @@ const DOC_TYPES: Record<string, string> = {
   "03": "una liquidación de compra",
 };
 
-const clip = (s: string, max = 300) => s.replace(/\s+/g, " ").trim().slice(0, max);
-const toCents = (s: string) => Math.round(Number(s) * 100);
+export const clip = (s: string, max = 300) => s.replace(/\s+/g, " ").trim().slice(0, max);
+export const toCents = (s: string) => Math.round(Number(s) * 100);
 
-function parseXml(text: string): Document | null {
+export function parseXml(text: string): Document | null {
   const doc = new DOMParser().parseFromString(text, "application/xml");
   return doc.getElementsByTagName("parsererror").length ? null : doc;
 }
 
 // Texto del primer descendiente con ese nombre dentro de `scope` ("" si no existe).
-function first(scope: Element | Document, tag: string): string {
+export function first(scope: Element | Document, tag: string): string {
   return scope.getElementsByTagName(tag)[0]?.textContent?.trim() ?? "";
 }
 

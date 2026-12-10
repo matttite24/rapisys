@@ -1,4 +1,5 @@
 import { DeliveryList } from "@/components/delivery-list";
+import { queryDate } from "@/lib/date-params";
 import { fetchAll, ok, fetchAllRes } from "@/lib/db-error";
 import { PageLoading } from "@/components/page-loading";
 import { Suspense } from "react";
@@ -39,19 +40,25 @@ type DeliveryRow = {
 };
 
 // Lista de entregas del proceso.
-async function List({ params }: { params: IdParams }) {
+async function List({ params, searchParams }: { params: IdParams; searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   await connection();
-  const [{ org, id }, supabase] = await Promise.all([params, createClient()]);
+  const [{ org, id }, sp, supabase] = await Promise.all([params, searchParams, createClient()]);
+  // Filtro de fechas de la lista (`?desde=&hasta=`); sin él se ven todas las entregas.
+  const from = queryDate(sp.desde);
+  const to = queryDate(sp.hasta);
 
   const [found, delRes, listRes] = await Promise.all([
     getContract(org, id),
-    fetchAllRes<Record<string, unknown>>("entregas", (from, to) =>
-      supabase
-        .from("deliveries")
-        .select("id, list_id, number, delivered_on, received_by, notes, voided_at, void_reason, voided_lines")
-        .eq("contract_id", id)
-        .order("number", { ascending: false })
-        .range(from, to)),
+    fetchAllRes<Record<string, unknown>>("entregas", (rangeFrom, rangeTo) =>
+      {
+        let query = supabase
+          .from("deliveries")
+          .select("id, list_id, number, delivered_on, received_by, notes, voided_at, void_reason, voided_lines")
+          .eq("contract_id", id);
+        if (from) query = query.gte("delivered_on", from);
+        if (to) query = query.lte("delivered_on", to);
+        return query.order("number", { ascending: false }).range(rangeFrom, rangeTo);
+      }),
     supabase.from("contract_lists").select("id, name").eq("contract_id", id),
   ]);
   if (!found) notFound();
@@ -82,7 +89,7 @@ async function List({ params }: { params: IdParams }) {
     totals.set(l.delivery_id, t);
   }
 
-  return <DeliveryList org={org} contractId={id} rows={deliveries.map((delivery) => ({
+  return <DeliveryList org={org} contractId={id} from={from} to={to} rows={deliveries.map((delivery) => ({
     id: delivery.id, number: delivery.number, delivered_on: delivery.delivered_on, received_by: delivery.received_by,
     listName: listName.get(delivery.list_id) ?? "—",
     voided: delivery.voided_at !== null,
@@ -92,10 +99,10 @@ async function List({ params }: { params: IdParams }) {
   }))} />;
 }
 
-export function DeliveryListPage({ params }: { params: IdParams }) {
+export function DeliveryListPage({ params, searchParams }: { params: IdParams; searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   return (
     <Suspense fallback={<PageLoading />}>
-      <List params={params} />
+      <List params={params} searchParams={searchParams} />
     </Suspense>
   );
 }

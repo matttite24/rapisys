@@ -2,6 +2,7 @@ import type { NextRequest } from "next/server";
 import { parseBillingColumns } from "@/lib/billing-columns";
 import { buildConsolidatedWorkbook, type BillingExcelLine, type ConsolidatedDelivery } from "@/lib/billing-excel";
 import { getContract } from "@/lib/contract-data";
+import { queryDate } from "@/lib/date-params";
 import { formatIso } from "@/lib/dates";
 import { assetsForLines } from "@/lib/line-assets";
 import { createClient } from "@/lib/supabase/server";
@@ -24,8 +25,17 @@ export async function GET(req: NextRequest, ctx: RouteContext<"/[org]/contratos/
   if (!found) return new Response("No encontramos el proceso", { status: 404 });
   const { c } = found;
 
+  // Con `?desde=&hasta=` (el filtro de fechas de Entregas) solo entran las entregas de ese rango.
+  const from = queryDate(req.nextUrl.searchParams.get("desde") ?? undefined);
+  const to = queryDate(req.nextUrl.searchParams.get("hasta") ?? undefined);
+  let deliveriesQuery = supabase.from("deliveries").select("id, number, delivered_on, received_by, list_id").eq("contract_id", id).is("voided_at", null);
+  if (from) deliveriesQuery = deliveriesQuery.gte("delivered_on", from);
+  if (to) deliveriesQuery = deliveriesQuery.lte("delivered_on", to);
+  // `?entregas=id,id`: solo las entregas elegidas en la lista.
+  const picked = (req.nextUrl.searchParams.get("entregas") ?? "").split(",").filter((v) => /^[0-9a-f-]{36}$/i.test(v)).slice(0, 200);
+  if (picked.length) deliveriesQuery = deliveriesQuery.in("id", picked);
   const [{ data: ds, error }, client, lists] = await Promise.all([
-    supabase.from("deliveries").select("id, number, delivered_on, received_by, list_id").eq("contract_id", id).is("voided_at", null).order("number").limit(500),
+    deliveriesQuery.order("number").limit(500),
     supabase.from("clients").select("name").eq("id", c.client_id).maybeSingle(),
     supabase.from("contract_lists").select("id, name").eq("contract_id", id),
   ]);

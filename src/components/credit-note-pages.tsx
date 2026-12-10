@@ -1,19 +1,17 @@
-import Link from "next/link";
 import { Suspense } from "react";
 import { connection } from "next/server";
 import { notFound } from "next/navigation";
+import { CreditNoteList } from "@/components/credit-note-list";
 import { CreditNoteAction } from "@/components/credit-note-wizard";
 import { EmptyState, NO_RESULTS_IMAGE } from "@/components/empty-state";
 import { PageFigures } from "@/components/page-shortcuts";
 import { PageLoading } from "@/components/page-loading";
 import { PageSection } from "@/components/page-section";
+import { NavPending, PendingSwap } from "@/components/filter-pending";
+import { TableSkeleton } from "@/components/table-skeleton";
 import { Pager } from "@/components/pager";
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { SearchBar, UrlSearch } from "@/components/url-search";
-import { creditNoteRemaining } from "@/lib/credit-notes";
-import { formatIso } from "@/lib/dates";
 import { SCHEMA_MESSAGE, isSchemaError, logDbError } from "@/lib/db-error";
-import { formatCents } from "@/lib/money";
 import { getMyRole, getOrgId } from "@/lib/orgs";
 import { pageRange, readPage } from "@/lib/pagination";
 import { cleanSearch } from "@/lib/search";
@@ -60,52 +58,30 @@ async function List({ params, searchParams }: { params: Params; searchParams: Se
     <>
       {canManage && <CreditNoteAction org={org} primary />}
       <PageFigures figures={[{ label: total === 1 ? "Nota de crédito" : "Notas de crédito", value: String(total), ...(q ? { note: "Resultados de búsqueda" } : {}) }]} />
+      <NavPending>
       <SearchBar>
         <UrlSearch q={q} label="Buscar notas de crédito" placeholder="Buscar por número de nota" />
       </SearchBar>
+      <PendingSwap fallback={<PageSection className="p-0"><TableSkeleton rows={8} cols={6} /></PageSection>}>
       <PageSection className="p-0">
         {rows.length === 0 ? (
           <EmptyState fill image={q ? NO_RESULTS_IMAGE : "File Cabinet "}>
             {q ? "Ninguna nota de crédito coincide con la búsqueda." : "Todavía no hay notas de crédito. Registra la primera con el botón de arriba."}
           </EmptyState>
         ) : (
-          <div className="overflow-x-auto">
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  <TableHead>N.º</TableHead>
-                  <TableHead>Proveedor</TableHead>
-                  <TableHead>Fecha</TableHead>
-                  <TableHead>Factura de origen</TableHead>
-                  <TableHead className="text-right">Monto</TableHead>
-                  <TableHead className="text-right">Usado</TableHead>
-                  <TableHead className="text-right">Saldo</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {rows.map((r) => {
-                  const u = used.get(r.id) ?? 0;
-                  const left = creditNoteRemaining(Number(r.amount_cents), u);
-                  return (
-                    <TableRow key={r.id} className="border-b last:border-b-0 hover:bg-accent/60">
-                      <TableCell className="num font-medium">{r.number}</TableCell>
-                      <TableCell className="p-0">
-                        <Link href={`/${org}/proveedores/${r.supplier_id}`} className="block px-4 py-3 underline-offset-4 hover:underline">{first(r.suppliers)?.name ?? "—"}</Link>
-                      </TableCell>
-                      <TableCell className="num">{formatIso(r.issued_on)}</TableCell>
-                      <TableCell className="num">{first(r.purchases)?.number ?? "—"}</TableCell>
-                      <TableCell className="num text-right">{formatCents(Number(r.amount_cents))}</TableCell>
-                      <TableCell className="num text-right">{formatCents(u)}</TableCell>
-                      <TableCell className="num text-right font-medium">{left === 0 ? "Usada" : formatCents(left)}</TableCell>
-                    </TableRow>
-                  );
-                })}
-              </TableBody>
-            </Table>
-          </div>
+          <CreditNoteList
+            org={org}
+            canManage={canManage}
+            notes={rows.map((r) => ({
+              id: r.id, supplierId: r.supplier_id, supplierName: first(r.suppliers)?.name ?? "—", number: r.number, issuedOn: r.issued_on,
+              amountCents: Number(r.amount_cents), usedCents: used.get(r.id) ?? 0, purchaseNumber: first(r.purchases)?.number ?? null, notes: r.notes,
+            }))}
+          />
         )}
         <Pager basePath={`/${org}/proveedores/notas-de-credito`} page={page} total={total} params={q ? { q } : {}} />
       </PageSection>
+      </PendingSwap>
+      </NavPending>
     </>
   );
 }

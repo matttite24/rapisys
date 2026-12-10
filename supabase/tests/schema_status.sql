@@ -52,6 +52,8 @@ select
   pg_get_functiondef('public.bank_statement_import(uuid, jsonb, jsonb)'::regprocedure) like '%array_agg%' as "bank_lean",
   to_regclass('public.contract_item_assets') is not null
     and to_regproc('public.contract_line_assets_set') is not null           as "line_assets",
+  exists (select 1 from information_schema.columns
+          where table_schema = 'public' and table_name = 'supplier_credit_notes' and column_name = 'xml_info') as "credit_note_xml",
   to_regclass('public.bank_entry_links') is not null
     and to_regproc('public.bank_link_add') is not null
     and to_regproc('public.bank_entries_free') is not null                   as "bank_entry_links",

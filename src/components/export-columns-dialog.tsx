@@ -22,21 +22,23 @@ function savedColumns(storage: string, all: BillingColumnKey[]): Set<BillingColu
 
 // Modal para elegir qué columnas lleva el reporte de cobro en Excel. Recuerda la última elección en este navegador.
 export function ExportColumnsDialog({
-  open, onOpenChange, href, consolidated = false,
+  open, onOpenChange, href, consolidated = false, scope,
 }: {
   open: boolean; onOpenChange: (open: boolean) => void; href: string;
+  // Qué entregas entran (cuando la lista está filtrada por fechas), para decirlo en el modal.
+  scope?: string;
   // Reporte consolidado de todas las entregas: suma la columna «Entrega» y recuerda su propia elección.
   consolidated?: boolean;
 }) {
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-md">{open && <ColumnsForm href={href} consolidated={consolidated} onClose={() => onOpenChange(false)} />}</DialogContent>
+      <DialogContent className="sm:max-w-md">{open && <ColumnsForm href={href} consolidated={consolidated} scope={scope} onClose={() => onOpenChange(false)} />}</DialogContent>
     </Dialog>
   );
 }
 
 // El formulario se monta al abrir el modal, así la elección guardada se lee en ese momento.
-function ColumnsForm({ href, consolidated, onClose }: { href: string; consolidated: boolean; onClose: () => void }) {
+function ColumnsForm({ href, consolidated, scope, onClose }: { href: string; consolidated: boolean; scope?: string; onClose: () => void }) {
   const columns = columnsFor(consolidated);
   const all = columns.map((c) => c.key);
   const storage = `rapisys:export-columns:${consolidated ? "billing-all" : "billing"}`;
@@ -58,7 +60,7 @@ function ColumnsForm({ href, consolidated, onClose }: { href: string; consolidat
       /* no se pudo recordar: no pasa nada */
     }
     // Descarga directa: el servidor responde con el archivo y la pantalla no cambia.
-    const a = Object.assign(document.createElement("a"), { href: `${href}?cols=${cols.join(",")}`, download: "" });
+    const a = Object.assign(document.createElement("a"), { href: `${href}${href.includes("?") ? "&" : "?"}cols=${cols.join(",")}`, download: "" });
     document.body.appendChild(a);
     a.click();
     a.remove();
@@ -72,7 +74,7 @@ function ColumnsForm({ href, consolidated, onClose }: { href: string; consolidat
         <DialogTitle>{consolidated ? "Exportar consolidado a Excel" : "Exportar a Excel"}</DialogTitle>
         <DialogDescription>
           {consolidated
-            ? "Elige las columnas de la hoja «Detalle». La hoja «Resumen» (una fila por entrega) va siempre completa."
+            ? `${scope ? `${scope} ` : ""}Elige las columnas de la hoja «Detalle». La hoja «Resumen» (una fila por entrega) va siempre completa.`
             : "Elige las columnas del reporte de cobro. Se exportan todas las líneas incluidas de la entrega."}
         </DialogDescription>
       </DialogHeader>
