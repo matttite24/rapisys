@@ -262,7 +262,12 @@ export function ReconcilePanel({
       ) : rc.source === "facturas" ? (
         <InvoiceMode rc={rc} target={(target ?? addTarget)!} partNumber={focus?.partNumber ?? ""} listId={addToListId} />
       ) : (
-        <StockMode rc={rc} target={(target ?? addTarget)!} partNumber={focus?.partNumber ?? ""} />
+        <StockMode
+          rc={rc}
+          target={(target ?? addTarget)!}
+          partNumber={focus?.partNumber ?? ""}
+          line={focus ? { id: focus.id, description: focus.description, reference: focus.reference, partNumber: focus.partNumber, internalCode: focus.internalCode, unit: focus.unit } : undefined}
+        />
       )}
 
       </div>

@@ -1,7 +1,7 @@
 "use client";
 
 import { startTransition, useEffect, useRef, useState } from "react";
-import { Add01Icon, Tick02Icon } from "@hugeicons/core-free-icons";
+import { Add01Icon, AiMagicIcon, Tick02Icon } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
 import { FormField } from "@/components/form-field";
 import { NumericInput } from "@/components/numeric-input";
@@ -9,10 +9,12 @@ import { Button } from "@/components/ui/button";
 import { Field, FieldError, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { NativeSelect } from "@/components/ui/native-select";
+import { suggestTdrName } from "@/lib/ai-actions";
 import { addLine, updateLine, type LineState } from "@/lib/contract-actions";
 import { centsToInput, parseCents, parseDecimal } from "@/lib/money";
 import { UNITS, isUnit } from "@/lib/units";
 import { cn } from "@/lib/utils";
+import { toast } from "sonner";
 import { LineView, TEMP_PREFIX } from "@/components/contract-lines-model";
 
 export const MESSAGES = {
@@ -52,6 +54,7 @@ export function LineForm({
   const formRef = useRef<HTMLFormElement>(null);
   const [state, setState] = useState<LineState>();
   const [saving, setSaving] = useState(false);
+  const [generating, setGenerating] = useState(false);
 
   // Al pasar a editar una línea, el formulario se ve y toma el foco.
   useEffect(() => {
@@ -60,6 +63,26 @@ export function LineForm({
     formRef.current?.querySelector<HTMLElement>('[name="description"]')?.focus();
   }, [editing]);
   const errors = state?.fields ?? {};
+
+  // Pide a la IA un nombre normalizado (sin lo técnico) y lo pone en Descripción; no guarda hasta que el usuario confirme el formulario.
+  async function generateName() {
+    const form = formRef.current;
+    if (!form || generating) return;
+    const value = (name: string) => form.querySelector<HTMLInputElement>(`[name="${name}"]`)?.value ?? "";
+    setGenerating(true);
+    const res = await suggestTdrName({ description: value("description"), reference: value("reference"), partNumber: value("part_number") });
+    setGenerating(false);
+    if (res.error || !res.name) {
+      toast.error(res.error ?? "No se pudo generar el nombre.");
+      return;
+    }
+    const input = form.querySelector<HTMLInputElement>('[name="description"]');
+    if (input) {
+      input.value = res.name;
+      input.focus();
+    }
+    setState((s) => (s?.fields?.description ? { ...s, fields: { ...s.fields, description: "" } } : s));
+  }
 
   function onSubmit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -159,7 +182,25 @@ export function LineForm({
         name="description"
         label={affectsTdr ? <>Descripción <span className="font-normal text-muted-foreground">· Afecta Nombre TDR</span></> : "Descripción"}
         error={errors.description} className={cn(compact && "col-span-2")}>
-        {(a11y) => <Input {...a11y} autoComplete="off" maxLength={500} placeholder="Descripción del ítem" defaultValue={editing?.description} />}
+        {(a11y) => (
+          <div className="flex gap-2">
+            <Input {...a11y} autoComplete="off" maxLength={500} placeholder="Descripción del ítem" defaultValue={editing?.description} />
+            {affectsTdr && (
+              <Button
+                type="button"
+                variant="outline"
+                size="icon"
+                className="shrink-0"
+                disabled={generating}
+                aria-label="Generar nombre sin lo técnico con IA"
+                title="Generar nombre sin lo técnico con IA"
+                onClick={generateName}
+              >
+                <HugeiconsIcon icon={AiMagicIcon} className={cn("size-4", generating && "animate-pulse")} />
+              </Button>
+            )}
+          </div>
+        )}
       </FormField>
       <FormField name="reference" label="Referencia" error={errors.reference} className={cn(compact && "col-span-2")}>
         {(a11y) => <Input {...a11y} autoComplete="off" maxLength={200} placeholder="Medida, tipo…" defaultValue={editing?.reference} />}

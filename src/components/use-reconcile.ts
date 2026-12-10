@@ -14,6 +14,7 @@ import {
   type Proposal,
 } from "@/lib/reconcile-actions";
 import { removeLine } from "@/lib/contract-actions";
+import { suggestStockForLine, type StockSuggestion } from "@/lib/ai-supply-actions";
 import { addLineForProduct, getStockSummary, renameLine, reserveStock, searchStock, type StockResult } from "@/lib/supply-actions";
 import { useDebouncedSearch } from "@/lib/use-debounced-search";
 
@@ -68,6 +69,9 @@ export function useReconcile(org: string, contractId: string, hooks?: ReconcileH
   const [stockSummaryError, setStockSummaryError] = useState("");
   const summaryRequest = useRef<Promise<void> | null>(null);
   const stock = useDebouncedSearch((text: string) => searchStock(org, text));
+  // Productos que la IA sugiere para una línea (solo sugiere: se asignan con el mismo flujo de siempre).
+  const [ai, setAi] = useState<{ lineId: string; loading: boolean; rows?: StockSuggestion[]; note?: string; error?: string } | null>(null);
+  const aiRequest = useRef(0);
   // Revisión de «cubrir las que coinciden»: propuestas por número de parte; se pueden desmarcar antes de confirmar.
   const [review, setReview] = useState<{ proposals: Proposal[]; unmatched: number; skipped: Set<string> } | null>(null);
   const [proposing, setProposing] = useState(false);
@@ -78,7 +82,7 @@ export function useReconcile(org: string, contractId: string, hooks?: ReconcileH
 
   const picked = lines?.find((l) => l.id === pickedId) ?? null;
   const stockRows = stock.loading || stock.error ? null : (stock.results?.rows ?? null);
-  const stockPicked = stockRows?.find((r) => r.id === stockPickedId) ?? null;
+  const stockPicked = stockRows?.find((r) => r.id === stockPickedId) ?? ai?.rows?.find((r) => r.id === stockPickedId) ?? null;
 
   const current: Current | null =
     source === "facturas"
@@ -144,6 +148,15 @@ export function useReconcile(org: string, contractId: string, hooks?: ReconcileH
     setQty("");
   }
 
+  // Pide a la IA productos de la bodega que sirvan para la línea. Una respuesta atrasada no pisa a una más nueva.
+  async function suggestWithAi(line: { id: string; description: string; reference: string; partNumber: string; internalCode: string; unit: string }) {
+    const request = ++aiRequest.current;
+    setStockPickedId(null);
+    setAi({ lineId: line.id, loading: true });
+    const res = await suggestStockForLine(org, line).catch(() => ({ error: "No se pudo sugerir productos. Inténtalo de nuevo." }) as { rows?: StockSuggestion[]; note?: string; error?: string });
+    if (request === aiRequest.current) setAi({ lineId: line.id, loading: false, ...res });
+  }
+
   function searchStockText(value: string) {
     setStockQ(value);
     setStockPickedId(null);
@@ -202,6 +215,9 @@ export function useReconcile(org: string, contractId: string, hooks?: ReconcileH
   // Refresca recursos independientes en paralelo; una respuesta vieja no reemplaza la factura actual.
   async function refresh() {
     setVersion((v) => v + 1);
+    // Las existencias de lo sugerido cambiaron: se vuelve a pedir si hace falta.
+    aiRequest.current++;
+    setAi(null);
     router.refresh();
     if (stockQ.trim()) stock.run(stockQ, 0);
     await Promise.all([
@@ -527,6 +543,8 @@ export function useReconcile(org: string, contractId: string, hooks?: ReconcileH
     stockSummary,
     stockPicked,
     pickStock,
+    ai,
+    suggestWithAi,
     current,
     unpick,
     qty,

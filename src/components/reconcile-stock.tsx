@@ -3,12 +3,13 @@
 import { SelectableRow } from "@/components/selectable-row";
 import { useState } from "react";
 import { PanelLoading } from "@/components/panel-loading";
-import { Archive02Icon } from "@hugeicons/core-free-icons";
+import { AiMagicIcon, Archive02Icon } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
 import type { Reconcile } from "@/components/use-reconcile";
 import { STATE } from "@/components/supply-progress";
 import { formatCents } from "@/lib/money";
 import { type StockResult } from "@/lib/supply-actions";
+import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { Target, codesOf, normCode } from "@/components/reconcile-shared";
 import { PanelError, SearchRow } from "@/components/reconcile-parts";
@@ -16,15 +17,21 @@ import { useEnterToAssign } from "@/components/use-enter-to-assign";
 import { GroupBar } from "@/components/reconcile-group-bar";
 import { AssignTo } from "@/components/reconcile-assign";
 
-export function StockMode({ rc, target, partNumber }: { rc: Reconcile; target: Target; partNumber: string }) {
+// Datos de la línea abierta que la IA necesita para sugerir productos.
+export type AiLine = { id: string; description: string; reference: string; partNumber: string; internalCode: string; unit: string };
+
+export function StockMode({ rc, target, partNumber, line }: { rc: Reconcile; target: Target; partNumber: string; line?: AiLine }) {
   useEnterToAssign(rc, target);
-  const rows = rc.stockRows;
+  // Sugeridos por la IA para esta línea: van arriba y no se repiten en los resultados de la búsqueda.
+  const ai = rc.ai && rc.ai.lineId === target.id ? rc.ai : null;
+  const aiIds = new Set((ai?.rows ?? []).map((r) => r.id));
+  const rows = rc.stockRows?.filter((r) => !aiIds.has(r.id)) ?? null;
   // Igual que en la lista de la factura: arriba lo que coincide con el número de parte de la línea abierta, y luego el resto.
   const sameCode = (r: StockResult) => !!partNumber && [r.sku, ...r.partNumbers].some((c) => c && normCode(c) === normCode(partNumber));
   const stocked = (rows ?? []).filter((r) => r.onHand > 0);
   const suggested = stocked.filter(sameCode);
   const others = stocked.filter((r) => !sameCode(r));
-  const withStock = [...suggested, ...others];
+  const withStock = [...(ai?.rows ?? []), ...suggested, ...others];
   // Productos que coinciden pero no tienen existencias: se pueden ver u ocultar (no se pueden asignar).
   const [showEmpty, setShowEmpty] = useState(true);
   const empty = (rows ?? []).filter((r) => r.onHand <= 0);
@@ -66,6 +73,16 @@ export function StockMode({ rc, target, partNumber }: { rc: Reconcile; target: T
         </div>
       </div>
       {rc.stockSummaryError && <PanelError message={rc.stockSummaryError} onRetry={() => void rc.loadStockSummary(true)} />}
+      {line && (
+        <div className="flex shrink-0 items-center justify-between gap-3 border-b px-4 py-2">
+          <span className="text-xs text-muted-foreground">¿No sabes cómo se llama en la bodega?</span>
+          <Button type="button" variant="outline" size="sm" className="h-8 gap-1.5" disabled={ai?.loading} onClick={() => void rc.suggestWithAi(line)}>
+            <HugeiconsIcon icon={AiMagicIcon} className={cn("size-4", ai?.loading && "animate-pulse")} />
+            {ai?.loading ? "Buscando…" : ai ? "Sugerir de nuevo" : "Sugerir con IA"}
+          </Button>
+        </div>
+      )}
+      {ai?.error && <PanelError message={ai.error} onRetry={() => line && void rc.suggestWithAi(line)} />}
       <SearchRow label="Buscar en la bodega" placeholder="Número de parte, SKU o nombre" value={rc.stockQ} onChange={rc.searchStockText} autoFocus />
       {empty.length > 0 && rc.stockQ.trim() && (
         <label className="flex shrink-0 cursor-pointer items-center justify-between gap-3 border-b px-4 py-2 text-xs text-muted-foreground">
@@ -88,8 +105,19 @@ export function StockMode({ rc, target, partNumber }: { rc: Reconcile; target: T
         </label>
       )}
       <div aria-busy={rc.stockLoading} className="min-h-0 flex-1 overflow-y-auto">
+        {ai && !ai.loading && !ai.error && (ai.rows?.length ?? 0) > 0 && (
+          <>
+            <GroupBar label="Sugeridos por IA" count={ai.rows?.length ?? 0} accent />
+            <ul className="divide-y">
+              {ai.rows?.map((r) => (
+                <StockRow key={r.id} rc={rc} row={r} target={target} reason={r.reason} />
+              ))}
+            </ul>
+          </>
+        )}
+        {ai && !ai.loading && !ai.error && !ai.rows?.length && ai.note && <p className="border-b px-4 py-3 text-xs text-muted-foreground">{ai.note}</p>}
         {!rc.stockQ.trim() ? (
-          <p className="px-4 py-4 text-sm text-muted-foreground">Escribe un número de parte, SKU o nombre.</p>
+          ai?.rows?.length ? null : <p className="px-4 py-4 text-sm text-muted-foreground">Escribe un número de parte, SKU o nombre.</p>
         ) : rc.stockError ? (
           <PanelError message={rc.stockError} onRetry={() => rc.searchStockText(rc.stockQ)} />
         ) : rc.stockLoading || rows === null ? (
@@ -142,7 +170,7 @@ export function StockMode({ rc, target, partNumber }: { rc: Reconcile; target: T
 
 // Producto de la bodega con el mismo formato que una línea de factura: el código manda, con sus existencias a la derecha
 // (punto verde), y el nombre debajo, atenuado.
-export function StockRow({ rc, row: r, target }: { rc: Reconcile; row: StockResult; target: Target }) {
+export function StockRow({ rc, row: r, target, reason }: { rc: Reconcile; row: StockResult; target: Target; reason?: string }) {
   const selected = rc.stockPicked?.id === r.id;
   return (
     <li className={cn(selected && "bg-accent/60")}>
@@ -174,6 +202,7 @@ export function StockRow({ rc, row: r, target }: { rc: Reconcile; row: StockResu
             })()}
           </span>
         </span>
+        {reason && <span className="text-xs text-primary">{reason}</span>}
       </SelectableRow>
       {selected && <AssignTo rc={rc} target={target} />}
     </li>
