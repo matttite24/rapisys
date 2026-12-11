@@ -1,6 +1,7 @@
 // PDF de un reporte, armado en el servidor con pdfmake a partir del mismo documento (ReportDoc) que alimentan el Excel y la página de
 // impresión: lo que dice el PDF es lo que dice el Excel. Sin navegador ni Chromium: pdfmake dibuja el archivo directamente.
 import "server-only";
+import { readFile } from "node:fs/promises";
 import path from "node:path";
 import * as pdfmakeNs from "pdfmake";
 import type { Content, TableCell, TDocumentDefinitions } from "pdfmake/interfaces";
@@ -12,19 +13,40 @@ import type { Cell, TableCol, TableSheet } from "@/lib/table-excel";
 const pdfmake = ((pdfmakeNs as unknown as { default?: typeof pdfmakeNs }).default ?? pdfmakeNs) as typeof pdfmakeNs;
 
 // Roboto viene con pdfmake (licencia Apache): cubre acentos, ñ y signos, y se incrusta solo con las letras usadas. Se lee de
-// node_modules en tiempo de ejecución; next.config la incluye en el paquete de la ruta.
-const FONT_DIR = path.join(process.cwd(), "node_modules/pdfmake/fonts/Roboto");
-pdfmake.setFonts({
-  Roboto: {
-    normal: path.join(FONT_DIR, "Roboto-Regular.ttf"),
-    bold: path.join(FONT_DIR, "Roboto-Medium.ttf"),
-    italics: path.join(FONT_DIR, "Roboto-Italic.ttf"),
-    bolditalics: path.join(FONT_DIR, "Roboto-MediumItalic.ttf"),
-  },
-});
-// El documento solo lleva texto nuestro: nada de imágenes ni archivos externos.
-pdfmake.setUrlAccessPolicy(() => false);
-pdfmake.setLocalAccessPolicy((p) => p.startsWith(FONT_DIR));
+// node_modules al generar el primer PDF (no al cargar el módulo: si falta, el error queda en la ruta y no tumba el servidor) y se
+// entrega a pdfmake como bytes, así no depende de rutas reales (pnpm enlaza node_modules) ni de la política de archivos locales.
+const FONT_FILES = {
+  normal: "Roboto-Regular.ttf",
+  bold: "Roboto-Medium.ttf",
+  italics: "Roboto-Italic.ttf",
+  bolditalics: "Roboto-MediumItalic.ttf",
+} as const;
+
+let ready: Promise<void> | null = null;
+
+async function loadFonts(): Promise<void> {
+  try {
+    const entries = await Promise.all(
+      Object.entries(FONT_FILES).map(
+        async ([style, file]) => [style, await readFile(path.join(process.cwd(), "node_modules/pdfmake/fonts/Roboto", file))] as const,
+      ),
+    );
+    pdfmake.setFonts({ Roboto: Object.fromEntries(entries) as unknown as Record<keyof typeof FONT_FILES, string> });
+  } catch (e) {
+    throw new Error(`No se encontraron las fuentes del PDF: ${String(e)}`);
+  }
+  // El documento solo lleva texto nuestro: nada de imágenes ni archivos externos.
+  pdfmake.setUrlAccessPolicy(() => false);
+  pdfmake.setLocalAccessPolicy(() => false);
+}
+
+function ensureFonts(): Promise<void> {
+  ready ??= loadFonts().catch((e) => {
+    ready = null; // que el siguiente intento vuelva a buscarlas
+    throw e;
+  });
+  return ready;
+}
 
 const INK = "#111111";
 const MUTED = "#777777";
@@ -130,5 +152,6 @@ export function reportDefinition(doc: ReportDoc, orgName: string, generatedOn: s
 }
 
 export async function buildReportPdf(doc: ReportDoc, orgName: string, generatedOn: string): Promise<Buffer> {
+  await ensureFonts();
   return pdfmake.createPdf(reportDefinition(doc, orgName, generatedOn)).getBuffer();
 }

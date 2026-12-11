@@ -31,7 +31,7 @@ export async function saveBillingAdjustments(org: string, contractId: string, de
     .eq("delivery_id", deliveryId)
     .eq("deliveries.contract_id", contractId)
     .in("contract_item_id", changes.map((c) => c.lineId));
-  if (ownError) { logDbError("reporte de cobro", ownError); return { error: isSchemaError(ownError) ? SCHEMA_MESSAGE : "No se pudo guardar. Inténtalo de nuevo." }; }
+  if (ownError) { logDbError("reporte de entrega", ownError); return { error: isSchemaError(ownError) ? SCHEMA_MESSAGE : "No se pudo guardar. Inténtalo de nuevo." }; }
   const valid = new Set((own ?? []).map((r) => r.contract_item_id as string));
   if (changes.some((c) => !valid.has(c.lineId))) return { error: "Alguna línea no es de esta entrega. Actualiza la pantalla." };
 
@@ -42,11 +42,11 @@ export async function saveBillingAdjustments(org: string, contractId: string, de
       keep.map((c) => ({ organization_id: orgId, delivery_id: deliveryId, contract_item_id: c.lineId, margin_percent: c.margin, excluded: c.excluded, updated_at: new Date().toISOString() })),
       { onConflict: "delivery_id,contract_item_id" },
     );
-    if (error) { logDbError("reporte de cobro: guardar", error); return { error: error.code === "42501" ? "No tienes permiso para ajustar el reporte de cobro." : isSchemaError(error) ? SCHEMA_MESSAGE : "No se pudo guardar. Inténtalo de nuevo." }; }
+    if (error) { logDbError("reporte de entrega: guardar", error); return { error: error.code === "42501" ? "No tienes permiso para ajustar el reporte de entrega." : isSchemaError(error) ? SCHEMA_MESSAGE : "No se pudo guardar. Inténtalo de nuevo." }; }
   }
   if (drop.length) {
     const { error } = await supabase.from("billing_adjustments").delete().eq("delivery_id", deliveryId).in("contract_item_id", drop);
-    if (error) { logDbError("reporte de cobro: restablecer", error); return { error: "No se pudo guardar. Inténtalo de nuevo." }; }
+    if (error) { logDbError("reporte de entrega: restablecer", error); return { error: "No se pudo guardar. Inténtalo de nuevo." }; }
   }
   revalidatePath(`/${org}/contratos/${contractId}/revision`);
   return { ok: true };

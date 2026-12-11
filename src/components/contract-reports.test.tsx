@@ -22,29 +22,29 @@ const openReport = (title: RegExp) => {
 describe("reportes del proceso", () => {
   it("lista cada reporte con su explicación", () => {
     render(<ContractReports base={base} deliveries={deliveries} />);
-    for (const t of ["Cobro de todas las entregas", "Cobro de una entrega", "Hoja de una entrega", "Facturas y pagos", "Cuentas por pagar", "Compras por producto", "Gastos y anticipos", "Utilidad del proceso", "Costo por activo", "Estado de abastecimiento", "Ítems entregados"]) {
+    for (const t of ["Reporte de todas las entregas", "Reporte de una entrega", "Hoja de una entrega", "Facturas y pagos", "Cuentas por pagar", "Compras por producto", "Gastos y anticipos", "Utilidad del proceso", "Costo por activo", "Estado de abastecimiento", "Ítems entregados"]) {
       expect(screen.getByRole("button", { name: new RegExp(t) })).toBeTruthy();
     }
   });
 
   it("el reporte de una entrega pide elegirla antes de generar", async () => {
-    const dialog = openReport(/Cobro de una entrega/);
+    const dialog = openReport(/Reporte de una entrega/);
     const generate = within(dialog).getByRole("button", { name: "Excel" }) as HTMLButtonElement;
     expect(generate.disabled).toBe(true);
     fireEvent.change(within(dialog).getByRole("combobox"), { target: { value: "d1" } });
     expect(generate.disabled).toBe(false);
     fireEvent.click(generate);
-    await waitFor(() => expect(downloadFile).toHaveBeenCalledWith(`${base}/revision/entrega/d1/excel`, "cobro-de-entrega.xlsx"));
+    await waitFor(() => expect(downloadFile).toHaveBeenCalledWith(`${base}/revision/entrega/d1/excel`, "reporte-de-entrega.xlsx"));
   });
 
   it("el consolidado manda solo las entregas y columnas elegidas", async () => {
-    const dialog = openReport(/Cobro de todas las entregas/);
+    const dialog = openReport(/Reporte de todas las entregas/);
     fireEvent.click(within(dialog).getByRole("checkbox", { name: /ENT-001/ }));
     fireEvent.click(within(dialog).getByRole("button", { name: "Ninguna" }));
     expect((within(dialog).getByRole("button", { name: "Excel" }) as HTMLButtonElement).disabled).toBe(true);
     fireEvent.click(within(dialog).getByRole("checkbox", { name: "Descripción" }));
     fireEvent.click(within(dialog).getByRole("button", { name: "Excel" }));
-    await waitFor(() => expect(downloadFile).toHaveBeenCalledWith(`${base}/revision/consolidado/excel?entregas=d1&cols=desc`, "cobro-de-entregas.xlsx"));
+    await waitFor(() => expect(downloadFile).toHaveBeenCalledWith(`${base}/revision/consolidado/excel?entregas=d1&cols=desc`, "reporte-de-entregas.xlsx"));
   });
 
   it("facturas y pagos filtra por estado de pago", async () => {
@@ -78,12 +78,12 @@ describe("reportes del proceso", () => {
   });
 
   it("PDF descarga el archivo con lo elegido en el panel", async () => {
-    const dialog = openReport(/Cobro de una entrega/);
+    const dialog = openReport(/Reporte de una entrega/);
     fireEvent.change(within(dialog).getByRole("combobox"), { target: { value: "d1" } });
     fireEvent.click(within(dialog).getByRole("button", { name: "Ninguna" }));
     fireEvent.click(within(dialog).getByRole("checkbox", { name: "Descripción" }));
     fireEvent.click(within(dialog).getByRole("button", { name: "PDF" }));
-    await waitFor(() => expect(downloadFile).toHaveBeenCalledWith(`${base}/reportes/cobro-entrega/pdf?entrega=d1&cols=desc`, "cobro-de-entrega.pdf"));
+    await waitFor(() => expect(downloadFile).toHaveBeenCalledWith(`${base}/reportes/cobro-entrega/pdf?entrega=d1&cols=desc`, "reporte-de-entrega.pdf"));
   });
 
   it("un reporte sin parámetros se genera directo", async () => {

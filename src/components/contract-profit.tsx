@@ -116,7 +116,7 @@ async function Profit({ params, searchParams }: { params: IdParams; searchParams
     toolbar = {
       title: `Entrega ${delivery.number}`,
       description: "Las líneas de esta entrega con su costo, margen aplicado y valor final. Ajusta los márgenes u omite líneas antes de cobrar.",
-      actions: <ExportBarButton columns="delivery" href={`${base}/revision/entrega/${delivery.id}/excel`} pdfHref={`${base}/reportes/cobro-entrega/pdf?entrega=${delivery.id}`} filename="cobro-de-entrega.xlsx" title="Exportar el reporte de cobro de esta entrega a Excel" />,
+      actions: <ExportBarButton columns="delivery" href={`${base}/revision/entrega/${delivery.id}/excel`} pdfHref={`${base}/reportes/cobro-entrega/pdf?entrega=${delivery.id}`} filename="reporte-de-entrega.xlsx" title="Exportar el reporte de cobro de esta entrega a Excel" />,
     };
     panel = (
       <BillingTable
@@ -152,7 +152,7 @@ async function Profit({ params, searchParams }: { params: IdParams; searchParams
     toolbar = {
       title: "Lista de entregas",
       description: "Una fila por entrega vigente con su costo, valor final y utilidad ya revisados. Abre una entrega para ajustar sus márgenes.",
-      actions: <ExportBarButton columns="consolidated" href={`${base}/revision/consolidado/excel`} pdfHref={`${base}/reportes/cobro-entregas/pdf`} filename="cobro-de-entregas.xlsx" title="Exportar el consolidado de todas las entregas a Excel" />,
+      actions: <ExportBarButton columns="consolidated" href={`${base}/revision/consolidado/excel`} pdfHref={`${base}/reportes/cobro-entregas/pdf`} filename="reporte-de-entregas.xlsx" title="Exportar el consolidado de todas las entregas a Excel" />,
     };
     const counted = rows.reduce((a, r) => a + r.counted, 0);
     const final = rows.reduce((a, r) => a + r.final_cents, 0);

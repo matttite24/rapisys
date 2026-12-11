@@ -1,4 +1,4 @@
-// Reporte de cobro: cálculo por línea con el margen ajustado. Todo en centavos, sin IVA aparte (el costo ya lleva IVA).
+// Reporte de entrega: cálculo por línea con el margen ajustado. Todo en centavos, sin IVA aparte (el costo ya lleva IVA).
 import { salePriceCents } from "@/lib/money";
 
 export type BillingInput = {

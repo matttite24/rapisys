@@ -15,5 +15,5 @@ export async function GET(req: NextRequest, ctx: RouteContext<"/[org]/contratos/
   const input = await loadDeliveryBilling(supabase, contractRef(id, found.c), deliveryId, req.nextUrl.searchParams);
   if (input === "not-found") return new Response("No encontramos la entrega", { status: 404 });
   if (!input) return new Response("No se pudo preparar el reporte", { status: 500 });
-  return xlsxResponse(await buildBillingWorkbook(input), `reporte-de-cobro-${input.delivery.code}-${input.contract.code}`);
+  return xlsxResponse(await buildBillingWorkbook(input), `reporte-de-entrega-${input.delivery.code}-${input.contract.code}`);
 }

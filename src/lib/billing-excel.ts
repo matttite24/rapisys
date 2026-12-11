@@ -234,13 +234,13 @@ function newWorkbook() {
   return wb;
 }
 
-// Reporte de cobro de UNA entrega ya revisada.
+// Reporte de entrega de UNA entrega ya revisada.
 export async function buildBillingWorkbook({ contract, delivery, lines, columns = ALL_BILLING_COLUMNS }: BillingExcelInput): Promise<Buffer> {
   const wb = newWorkbook();
   addDetailSheet(
     wb,
-    "Reporte de cobro",
-    "Reporte de cobro — utilidad de la entrega",
+    "Reporte de entrega",
+    "Reporte de entrega — utilidad de la entrega",
     [
       ["Contrato", `${contract.name} (${contract.code})`],
       ["Cliente", contract.client],
@@ -268,7 +268,7 @@ export async function buildConsolidatedWorkbook({ contract, deliveries, columns 
     { width: 12 }, { width: 16 }, { width: 34 }, { width: 14 }, { width: 14 }, { width: 14 }, { width: 18 }, { width: 14 }, { width: 18 }, { width: 18 },
   ];
   ws.mergeCells("A1:J1");
-  ws.getCell("A1").value = "Reporte de cobro consolidado — todas las entregas";
+  ws.getCell("A1").value = "Reporte de entregas consolidado — todas las entregas";
   ws.getCell("A1").font = { bold: true, size: 14 };
   ws.getCell("A2").value = "Contrato";
   ws.getCell("A2").font = { bold: true };
@@ -336,7 +336,7 @@ export async function buildConsolidatedWorkbook({ contract, deliveries, columns 
   addDetailSheet(
     wb,
     "Detalle",
-    "Reporte de cobro consolidado — detalle de líneas",
+    "Reporte de entregas consolidado — detalle de líneas",
     [
       ["Contrato", `${contract.name} (${contract.code})`],
       ["Cliente", contract.client],

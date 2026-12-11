@@ -92,7 +92,7 @@ function ColumnsForm({ href, pdfHref, consolidated, scope, onClose }: { href: st
         <DialogDescription>
           {consolidated
             ? `${scope ? `${scope} ` : ""}Elige las columnas de la hoja «Detalle». La hoja «Resumen» (una fila por entrega) va siempre completa.`
-            : "Elige las columnas del reporte de cobro. Se exportan todas las líneas incluidas de la entrega."}
+            : "Elige las columnas del reporte de entrega. Se exportan todas las líneas incluidas de la entrega."}
         </DialogDescription>
       </DialogHeader>
       <div className="flex items-center justify-between text-sm">

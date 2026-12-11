@@ -15,7 +15,7 @@ describe("reporte de cobro en Excel", () => {
     });
     const wb = new ExcelJS.Workbook();
     await wb.xlsx.load(buf as unknown as ArrayBuffer);
-    const ws = wb.getWorksheet("Reporte de cobro")!;
+    const ws = wb.getWorksheet("Reporte de entrega")!;
     // Cada fila lleva la fecha de entrega, como fecha real de Excel.
     expect(ws.getCell("B9").value).toBe("Fecha de entrega");
     expect((ws.getCell("B10").value as Date).toISOString().slice(0, 10)).toBe("2026-11-09");
@@ -39,7 +39,7 @@ describe("reporte de cobro en Excel", () => {
     });
     const wb = new ExcelJS.Workbook();
     await wb.xlsx.load(buf as unknown as ArrayBuffer);
-    const ws = wb.getWorksheet("Reporte de cobro")!;
+    const ws = wb.getWorksheet("Reporte de entrega")!;
     expect([1, 2, 3, 4].map((c) => ws.getCell(9, c).value)).toEqual(["Descripción", "Costo total (c/IVA)", "Valor final", "Utilidad generada"]);
     expect(ws.getCell("A10").value).toBe("Filtro");
     expect((ws.getCell("D10").value as { formula: string }).formula).toBe("C10-B10");
@@ -55,7 +55,7 @@ describe("reporte de cobro en Excel", () => {
     });
     const wb = new ExcelJS.Workbook();
     await wb.xlsx.load(buf as unknown as ArrayBuffer);
-    const ws = wb.getWorksheet("Reporte de cobro")!;
+    const ws = wb.getWorksheet("Reporte de entrega")!;
     expect(ws.getCell("B10").value).toBe(85);
     expect(ws.getCell("B11").value).toBe(85);
   });

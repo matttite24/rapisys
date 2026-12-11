@@ -100,10 +100,10 @@ export function billingDetailSheet(name: string, title: string, rows: DetailRow[
 export function billingDoc(input: BillingExcelInput): ReportDoc {
   const d = input.delivery;
   return {
-    title: `Reporte de cobro · ${d.code}`,
+    title: `Reporte de entrega · ${d.code}`,
     warning: d.voided ? "Esta entrega está ANULADA." : undefined,
     info: [...contractRows(input.contract), ["Entrega", d.code], ["Fecha de entrega", d.date], ["Lista", d.list], ["Recibe", d.receivedBy ?? "—"]],
-    sheets: [billingDetailSheet("Reporte de cobro", "Utilidad de la entrega", input.lines.map((line) => ({ delivery: d.code, dateIso: d.dateIso, line })), input.columns ?? BILLING_COLUMNS.filter((c) => !("consolidatedOnly" in c)).map((c) => c.key))],
+    sheets: [billingDetailSheet("Reporte de entrega", "Utilidad de la entrega", input.lines.map((line) => ({ delivery: d.code, dateIso: d.dateIso, line })), input.columns ?? BILLING_COLUMNS.filter((c) => !("consolidatedOnly" in c)).map((c) => c.key))],
   };
 }
 
@@ -114,7 +114,7 @@ export function consolidatedDoc(input: ConsolidatedInput): ReportDoc {
   const final = sum(summary.map((s) => s.final));
   const margin = (c: number, f: number) => (c > 0 ? round1(((f - c) / c) * 100) : 0);
   return {
-    title: "Reporte de cobro consolidado",
+    title: "Reporte de entregas consolidado",
     info: [...contractRows(input.contract), ["Entregas", String(input.deliveries.length)]],
     sheets: [
       {

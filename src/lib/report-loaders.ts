@@ -10,6 +10,7 @@ import { parseDeliveryColumns, parseRowNumbers } from "@/lib/delivery-columns";
 import { splitLineByAssets, type DeliveryExcelInput, type DeliveryExcelLine } from "@/lib/delivery-excel";
 import { assetsForLines, ownAssetsForLines } from "@/lib/line-assets";
 import { loadLineProducts } from "@/lib/line-products";
+import { logDbError } from "@/lib/db-error";
 import { unitLabel } from "@/lib/units";
 
 // Proceso ya validado (getContract): su código, nombre y cliente.
@@ -44,7 +45,10 @@ async function billingLinesOf(supabase: SupabaseClient, deliveryId: string): Pro
   const all: Raw[] = [];
   for (let offset = 0; ; offset += PAGE) {
     const { data, error } = await supabase.rpc("contract_billing_lines", { p_delivery_id: deliveryId, p_offset: offset, p_limit: PAGE });
-    if (error || !data) return null;
+    if (error || !data) {
+      if (error) logDbError("reporte · líneas de cobro", error);
+      return null;
+    }
     const page = (data as { lines: Raw[] }).lines;
     all.push(...page);
     if (page.length < PAGE) return all;
@@ -65,7 +69,10 @@ export async function loadConsolidated(supabase: SupabaseClient, c: ContractRef,
     contractInfo(supabase, c),
     supabase.from("contract_lists").select("id, name").eq("contract_id", c.id),
   ]);
-  if (error) return null;
+  if (error) {
+    logDbError("reporte · entregas", error);
+    return null;
+  }
   const listName = new Map(((lists.data ?? []) as { id: string; name: string }[]).map((l) => [l.id, l.name]));
   const rows = (ds ?? []) as { id: string; number: number; delivered_on: string; received_by: string | null; list_id: string }[];
 

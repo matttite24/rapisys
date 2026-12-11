@@ -17,7 +17,7 @@ export function xlsxResponse(file: Buffer, base: string): Response {
   });
 }
 
-// Nombre legible para el PDF: el título del documento sin acentos ni signos («Reporte de cobro · ENT-002» → reporte-de-cobro-ent-002).
+// Nombre legible para el PDF: el título del documento sin acentos ni signos («Reporte de entrega · ENT-002» → reporte-de-entrega-ent-002).
 export const fileSlug = (s: string) =>
   s.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "") || "reporte";
 

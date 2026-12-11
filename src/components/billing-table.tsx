@@ -35,7 +35,7 @@ export type BillingServerTotals = { cost_cents: number; final_cents: number; inc
 
 const pct = (n: number | null) => (n === null ? "—" : `${n.toFixed(1).replace(".", ",")}%`);
 
-// Reporte de cobro de una entrega: se eligen filas con el check para cambiar su margen o omitirlas del cálculo. Los ajustes se
+// Reporte de entrega de una entrega: se eligen filas con el check para cambiar su margen o omitirlas del cálculo. Los ajustes se
 // guardan aparte (no cambian precios, márgenes de productos ni las demás pestañas) y alimentan el reporte de cobro.
 export function BillingTable({
   org, contractId, deliveryId, listId, base, lines, total, totals, page, tab, canEdit, title, subtitle, warnings,
@@ -212,7 +212,7 @@ export function BillingTable({
       )}
       {lines.length > 0 && (
         <p className="border-t px-4 py-2 text-xs text-muted-foreground">
-          Esta página: costo {formatCents(pageTotals.cost)} · valor final {formatCents(pageTotals.final)} · utilidad {formatCents(pageTotals.profit)}. Los ajustes solo afectan al reporte de cobro.
+          Esta página: costo {formatCents(pageTotals.cost)} · valor final {formatCents(pageTotals.final)} · utilidad {formatCents(pageTotals.profit)}. Los ajustes solo afectan al reporte de entrega.
         </p>
       )}
       <Pager basePath={`${base}/revision`} page={page} total={total} size={50} params={{ pestana: tab }} />

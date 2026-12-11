@@ -46,7 +46,7 @@ function query(pairs: Record<string, string | undefined>) {
 export const REPORTS: readonly ReportDef[] = [
   {
     id: "cobro-entregas",
-    title: "Cobro de todas las entregas",
+    title: "Reporte de todas las entregas",
     description: "El consolidado para cobrar: una fila por entrega y el detalle de cada línea con su costo, margen, valor final y utilidad.",
     includes: [
       "Hoja «Resumen»: una fila por entrega con su costo, valor final y utilidad.",
@@ -54,7 +54,7 @@ export const REPORTS: readonly ReportDef[] = [
       "Solo entregas vigentes; las anuladas no entran.",
     ],
     fields: { dates: true, deliveries: "many", columns: "billing-all" },
-    filename: "cobro-de-entregas.xlsx",
+    filename: "reporte-de-entregas.xlsx",
     url: (base, v) => `${base}/revision/consolidado/excel${query({
       desde: v.from, hasta: v.to,
       entregas: v.deliveries?.length ? v.deliveries.join(",") : undefined,
@@ -63,15 +63,15 @@ export const REPORTS: readonly ReportDef[] = [
   },
   {
     id: "cobro-entrega",
-    title: "Cobro de una entrega",
-    description: "El reporte de cobro de una sola entrega: sus líneas con costo, margen aplicado, valor final y utilidad.",
+    title: "Reporte de una entrega",
+    description: "El reporte de una sola entrega: sus líneas con costo, margen aplicado, valor final y utilidad.",
     includes: [
       "Las líneas incluidas en Utilidad de la entrega elegida.",
       "Totales de costo, valor final y utilidad.",
       "Las columnas que elijas.",
     ],
     fields: { deliveries: "one", columns: "billing" },
-    filename: "cobro-de-entrega.xlsx",
+    filename: "reporte-de-entrega.xlsx",
     url: (base, v) => `${base}/revision/entrega/${v.deliveries?.[0]}/excel${query({ cols: v.cols?.join(",") })}`,
   },
   {

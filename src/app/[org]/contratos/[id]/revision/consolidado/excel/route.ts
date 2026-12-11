@@ -15,5 +15,5 @@ export async function GET(req: NextRequest, ctx: RouteContext<"/[org]/contratos/
   if (!found) return new Response("No encontramos el proceso", { status: 404 });
   const input = await loadConsolidated(supabase, contractRef(id, found.c), req.nextUrl.searchParams);
   if (!input) return new Response("No se pudo preparar el reporte", { status: 500 });
-  return xlsxResponse(await buildConsolidatedWorkbook(input), `reporte-de-cobro-consolidado-${input.contract.code}`);
+  return xlsxResponse(await buildConsolidatedWorkbook(input), `reporte-de-entregas-consolidado-${input.contract.code}`);
 }

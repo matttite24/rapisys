@@ -13,22 +13,26 @@ export async function GET(req: NextRequest, ctx: RouteContext<"/[org]/contratos/
   const build = Object.hasOwn(REPORT_DOCS, report) ? REPORT_DOCS[report] : undefined;
   if (!build) return new Response("No existe ese reporte", { status: 404 });
 
-  const supabase = await createClient();
-  const [{ data: auth }, found] = await Promise.all([supabase.auth.getClaims(), getContract(org, id)]);
-  if (!auth?.claims) return new Response("No autorizado", { status: 401 });
-  if (!found) return new Response("No encontramos el proceso", { status: 404 });
-
-  const [doc, orgRes] = await Promise.all([
-    build({ supabase, c: contractRef(id, found.c), orgId: found.orgId, params: req.nextUrl.searchParams }),
-    supabase.from("organizations").select("name").eq("id", found.orgId).maybeSingle(),
-  ]);
-  if (doc === "not-found") return new Response("No encontramos lo que pide el reporte", { status: 404 });
-  if (!doc) return new Response("No se pudo preparar el reporte", { status: 500 });
-
   try {
+    const supabase = await createClient();
+    const [{ data: auth }, found] = await Promise.all([supabase.auth.getClaims(), getContract(org, id)]);
+    if (!auth?.claims) return new Response("No autorizado", { status: 401 });
+    if (!found) return new Response("No encontramos el proceso", { status: 404 });
+
+    const [doc, orgRes] = await Promise.all([
+      build({ supabase, c: contractRef(id, found.c), orgId: found.orgId, params: req.nextUrl.searchParams }),
+      supabase.from("organizations").select("name").eq("id", found.orgId).maybeSingle(),
+    ]);
+    if (doc === "not-found") return new Response("No encontramos lo que pide el reporte", { status: 404 });
+    if (!doc) {
+      console.error(`reporte pdf ${report}: el cargador no devolvió datos`);
+      return new Response("No se pudieron leer los datos del reporte", { status: 500 });
+    }
+
     const file = await buildReportPdf(doc, (orgRes.data?.name as string | undefined) ?? "", formatIso(todayEcuador()));
     return pdfResponse(file, `${doc.title}-${found.c.code ?? ""}`);
   } catch (e) {
+    // Cualquier fallo (datos, fuentes o pdfmake) queda en el registro del servidor y el usuario ve un motivo corto.
     console.error(`reporte pdf ${report}:`, e);
     return new Response("No se pudo generar el PDF", { status: 500 });
   }
