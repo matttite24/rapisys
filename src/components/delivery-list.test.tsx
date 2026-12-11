@@ -33,3 +33,18 @@ it("distingue búsqueda sin resultados de lista sin entregas", () => {
   expect(screen.getByRole("status").textContent).toBe("Ninguna entrega coincide con la búsqueda.");
   expect(screen.queryByRole("link", { name: "Ir a Abastecimiento" })).toBeNull();
 });
+it("filtra por estado: todas, entregadas y anuladas, con su conteo", () => {
+  const mixed: DeliveryListRow[] = [...rows, { id: "c", number: 3, delivered_on: "2026-09-01", received_by: null, listName: "Grúa", lines: 1, units: 1, voided: true }];
+  render(<DeliveryList org="org" contractId="contract" rows={mixed} />);
+  expect(screen.getByRole("button", { name: /Todas/ }).textContent).toContain("3");
+  expect(screen.getByRole("button", { name: /Entregadas/ }).textContent).toContain("2");
+  expect(screen.getByRole("button", { name: /Anuladas/ }).textContent).toContain("1");
+  fireEvent.click(screen.getByRole("button", { name: /Anuladas/ }));
+  expect(screen.getByRole("link", { name: "ENT-003" })).toBeTruthy();
+  expect(screen.queryByRole("link", { name: "ENT-001" })).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: /Entregadas/ }));
+  expect(screen.getByRole("link", { name: "ENT-001" })).toBeTruthy();
+  expect(screen.queryByRole("link", { name: "ENT-003" })).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: /Todas/ }));
+  expect(screen.getByRole("link", { name: "ENT-003" })).toBeTruthy();
+});

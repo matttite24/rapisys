@@ -25,7 +25,7 @@ export type ServiceRow = {
 
 // Servicios cargados con las facturas del proceso (torno, reparaciones, tapizado…): el proveedor, lo que costó y en qué líneas se usó.
 export async function serviceRows(supabase: Supabase, contractId: string): Promise<ServiceRow[]> {
-  type L = { id: string; item_id: string; quantity: number; unit_cost_cents: number; line_total_cents: number | null; vat_rate: number; purchases: One<{ number: string | null; suppliers: One<{ name: string }> }> };
+  type L = { id: string; item_id: string | null; quantity: number; unit_cost_cents: number; line_total_cents: number | null; vat_rate: number; purchases: One<{ number: string | null; suppliers: One<{ name: string }> }> };
   const lines = await fetchAll<L>("revisión: servicios", (from, to) =>
     supabase
       .from("purchase_lines")
@@ -38,7 +38,7 @@ export async function serviceRows(supabase: Supabase, contractId: string): Promi
   if (!lines.length) return [];
   const ids = lines.map((l) => l.id);
   const [{ data: itemRows }, { data: lotRows }] = await Promise.all([
-    fetchIn<Record<string, unknown>>("servicios", [...new Set(lines.map((l) => l.item_id))], (g) => supabase.from("items").select("id, name").in("id", g)),
+    fetchIn<Record<string, unknown>>("servicios", [...new Set(lines.map((l) => l.item_id).filter((v): v is string => !!v))], (g) => supabase.from("items").select("id, name").in("id", g)),
     fetchIn<Record<string, unknown>>("servicios: lotes", ids, (g) => supabase.from("stock_lots").select("id, purchase_line_id, remaining_qty").in("purchase_line_id", g).limit(5000)),
   ]);
   const names = new Map(((itemRows ?? []) as { id: string; name: string }[]).map((i) => [i.id, i.name]));
@@ -55,7 +55,7 @@ export async function serviceRows(supabase: Supabase, contractId: string): Promi
     const purchase = first(l.purchases);
     return {
       id: l.id,
-      name: names.get(l.item_id) ?? "—",
+      name: (l.item_id && names.get(l.item_id)) || "—",
       supplier: first(purchase?.suppliers ?? null)?.name ?? "—",
       invoice: purchase?.number ?? "—",
       quantity: Number(l.quantity),

@@ -46,6 +46,31 @@ describe("revisión de productos antes de generar entrega", () => {
     await waitFor(() => expect(createDelivery).toHaveBeenCalledWith("org", "contract", "list", { date: "2026-11-08", receivedBy: "", notes: "", lineIds: ["line"] }));
     await waitFor(() => expect(router.push).toHaveBeenCalledWith("/org/contratos/contract/entregas/delivery"));
   });
+  it("busca ítems por producto, n.º de parte o proveedor y entrega solo las elegidas", async () => {
+    const two: Deliverable[] = [
+      ...rows,
+      { id: "line2", n: 2, partNumber: "REQUEST-2", description: "Filtro de aceite", unit: "unit", quantity: 1, assets: [],
+        products: [{ id: "source-c", name: "Filtro Donaldson", sku: "SKU-C", partNumbers: ["PART-C"], description: null, line: null, supplier: "Distribuidora Sur", quantity: 1 }] },
+    ];
+    vi.mocked(getDeliverable).mockResolvedValue(two);
+    vi.mocked(createDelivery).mockResolvedValue({ id: "delivery" });
+    openDelivery();
+    await screen.findByText("Producto real A");
+    const search = screen.getByRole("searchbox", { name: "Buscar ítems de la entrega" });
+    fireEvent.change(search, { target: { value: "donaldson" } });
+    expect(screen.queryByText("Producto real A")).toBeNull();
+    expect(screen.getByText("Filtro Donaldson")).toBeTruthy();
+    fireEvent.change(search, { target: { value: "distribuidora sur" } });
+    expect(screen.getByText("Filtro Donaldson")).toBeTruthy();
+    fireEvent.change(search, { target: { value: "inexistente" } });
+    expect(screen.getByText("Ninguna línea coincide con la búsqueda.")).toBeTruthy();
+    // Lo elegido fuera del filtro se conserva: ambas líneas siguen elegidas por defecto.
+    fireEvent.change(search, { target: { value: "" } });
+    fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Generar entrega y reporte" }));
+    await waitFor(() => expect(createDelivery).toHaveBeenCalled());
+    expect(vi.mocked(createDelivery).mock.calls[0]?.[3].lineIds).toEqual(["line", "line2"]);
+  });
+
   it("permite recuperar una carga fallida", async () => {
     vi.mocked(getDeliverable).mockRejectedValueOnce(new Error()).mockResolvedValueOnce(rows);
     openDelivery();

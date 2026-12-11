@@ -3,11 +3,9 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useState, useTransition } from "react";
-import { Cancel01Icon, Download01Icon } from "@hugeicons/core-free-icons";
+import { Cancel01Icon } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
 import { toast } from "sonner";
-import { ExportColumnsDialog } from "@/components/export-columns-dialog";
-import { HeaderAction } from "@/components/header-action";
 import { PageSection, STATS } from "@/components/page-section";
 import { Pager } from "@/components/pager";
 import { Button } from "@/components/ui/button";
@@ -52,7 +50,6 @@ export function BillingTable({
   const [local, setLocal] = useState<Record<string, { margin: number | null; excluded: boolean }>>({});
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [bulkMargin, setBulkMargin] = useState("");
-  const [exportOpen, setExportOpen] = useState(false);
 
   const view = lines.map((l) => {
     const adj = local[l.id] ?? { margin: l.marginOverride, excluded: l.excluded };
@@ -103,9 +100,6 @@ export function BillingTable({
       meta={subtitle}
       className="p-0"
     >
-      {/* Descarga el reporte de cobro de la entrega ya revisada (todas sus líneas, con los ajustes), en Excel. */}
-      <HeaderAction icon={Download01Icon} label="Exportar" title="Exportar el reporte de cobro de esta entrega a Excel" secondary onClick={() => setExportOpen(true)} />
-      <ExportColumnsDialog open={exportOpen} onOpenChange={setExportOpen} href={`${base}/revision/entrega/${deliveryId}/excel`} />
       {/* Totales de TODAS las líneas incluidas de la entrega (no solo de esta página). */}
       <dl className={cn(STATS, "grid-cols-2 sm:grid-cols-5")}>
         <div className={strip}><dt className="caps text-muted-foreground" title="Lo realmente pagado por lo asignado, con IVA">Costo total</dt><dd className="num font-mono text-lg">{formatCents(totals.cost_cents)}</dd></div>

@@ -1,5 +1,6 @@
 "use server";
 
+import { signedUrls } from "@/lib/signed-urls";
 import { revalidatePath } from "next/cache";
 import { requireUser } from "@/lib/auth";
 import { SCHEMA_MESSAGE, isSchemaError, logDbError } from "@/lib/db-error";
@@ -101,15 +102,20 @@ export async function finishUpload(org: string, contractId: string, meta: Meta &
   return { id: data.id };
 }
 
-// URL firmada de 60 s para ver o descargar un archivo.
+// URL firmada para ver o descargar un archivo. Para ver, la misma URL se reutiliza un rato (signedUrls): al abrir de nuevo una
+// foto, el navegador la toma de su caché en vez de descargarla otra vez. Para descargar, una de 60 s.
 export async function getFileUrl(org: string, contractId: string, fileId: string, mode: "view" | "download"): Promise<{ error?: string; url?: string }> {
   await requireUser();
   const supabase = await createClient();
   const { data: file } = await supabase.from("contract_files").select("path, name").eq("id", fileId).eq("contract_id", contractId).maybeSingle();
   if (!file) return { error: "No encontramos el archivo." };
-  const { data, error } = await supabase.storage.from(FILES_BUCKET).createSignedUrl(file.path, 60, mode === "download" ? { download: file.name } : undefined);
-  if (error || !data) return { error: "No se pudo abrir el archivo. Inténtalo de nuevo." };
   void org;
+  if (mode === "view") {
+    const url = (await signedUrls(supabase, [file.path], 3600)).get(file.path);
+    return url ? { url } : { error: "No se pudo abrir el archivo. Inténtalo de nuevo." };
+  }
+  const { data, error } = await supabase.storage.from(FILES_BUCKET).createSignedUrl(file.path, 60, { download: file.name });
+  if (error || !data) return { error: "No se pudo abrir el archivo. Inténtalo de nuevo." };
   return { url: data.signedUrl };
 }
 

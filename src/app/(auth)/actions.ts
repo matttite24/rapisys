@@ -82,8 +82,10 @@ export async function updatePassword(_: AuthState, formData: FormData): Promise<
   redirect(safeNext(formData.get("next")));
 }
 
-export async function logout() {
+// Cierra la sesión. Con `next` (p. ej. desde una invitación para otro correo), al volver a entrar se sigue ahí.
+export async function logout(formData?: FormData) {
   const supabase = await createClient();
   await supabase.auth.signOut();
-  redirect("/login");
+  const next = formData instanceof FormData ? safeNext(formData.get("next"), "") : "";
+  redirect(next ? `/login?next=${encodeURIComponent(next)}` : "/login");
 }

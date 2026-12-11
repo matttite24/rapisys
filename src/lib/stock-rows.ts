@@ -1,6 +1,8 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { SCHEMA_MESSAGE, isSchemaError, logDbError, type DbError } from "@/lib/db-error";
+import { finalUnitCost } from "@/lib/vat-cost";
 
+// costCents: costo final por unidad (con IVA, transporte y descuento al pagar).
 export type LotOption = { id: string; supplier: string; costCents: number | null; remaining: number };
 export type StockResult = {
   id: string;
@@ -13,7 +15,10 @@ export type StockResult = {
 };
 
 type FoundItem = { id: string; sku: string | null; name: string; part_numbers: string[] };
-type StockLot = { id: string; item_id: string; supplier_id: string | null; unit_cost_cents: number | null; remaining_qty: number };
+type StockLot = {
+  id: string; item_id: string; supplier_id: string | null; unit_cost_cents: number | null; unit_freight_cents: number | null; remaining_qty: number;
+  purchase_lines?: { vat_rate: number | null } | { vat_rate: number | null }[] | null;
+};
 
 function fail(error: DbError): never {
   logDbError("existencias de la bodega", error);
@@ -32,8 +37,8 @@ export async function loadStockRows(supabase: SupabaseClient, orgId: string, row
     for (let offset = 0; ; offset += batchSize) {
       let lotsQuery = supabase.from("stock_lots")
         .select(invoiceId
-          ? "id, item_id, supplier_id, unit_cost_cents, remaining_qty, purchase_lines!inner(purchase_id)"
-          : "id, item_id, supplier_id, unit_cost_cents, remaining_qty")
+          ? "id, item_id, supplier_id, unit_cost_cents, unit_freight_cents, remaining_qty, purchase_lines!inner(purchase_id, vat_rate)"
+          : "id, item_id, supplier_id, unit_cost_cents, unit_freight_cents, remaining_qty, purchase_lines(vat_rate)")
         .eq("organization_id", orgId)
         .in("item_id", ids)
         .gt("remaining_qty", 0)
@@ -67,7 +72,9 @@ export async function loadStockRows(supabase: SupabaseClient, orgId: string, row
         .map((l) => ({
           id: l.id,
           supplier: l.supplier_id ? (supplierById.get(l.supplier_id) ?? "") : "",
-          costCents: l.unit_cost_cents === null ? null : Number(l.unit_cost_cents),
+          // El IVA es el de la línea de factura del lote (15 % si el lote se cargó a mano).
+          costCents: l.unit_cost_cents === null ? null
+            : finalUnitCost(Number(l.unit_cost_cents), (Array.isArray(l.purchase_lines) ? l.purchase_lines[0] : l.purchase_lines)?.vat_rate, l.unit_freight_cents),
           remaining: Number(l.remaining_qty),
         }))
         // Más barato primero; sin costo conocido, al final.

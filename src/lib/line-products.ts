@@ -1,6 +1,6 @@
 import type { createClient } from "@/lib/supabase/server";
 import type { DbError } from "@/lib/db-error";
-import { withVat } from "@/lib/vat-cost";
+import { finalUnitCost } from "@/lib/vat-cost";
 
 // Producto real de la bodega que cubre una línea del proceso (lo asignado en Abastecimiento).
 export type DeliveryProduct = {
@@ -12,7 +12,7 @@ export type DeliveryProduct = {
   line: string | null;
   supplier: string;
   quantity: number;
-  // Costo final por unidad, con IVA y con el descuento al pagar si lo hubo (null si no se conoce).
+  // Costo final por unidad: con IVA, con el transporte que le tocó y con el descuento al pagar si lo hubo (null si no se conoce).
   unitCostCents?: number | null;
 };
 
@@ -24,12 +24,12 @@ export async function loadLineProducts(db: Db, lineIds: string[], fail: (error: 
   const out = new Map<string, DeliveryProduct[]>();
   if (!lineIds.length) return out;
   const batches = (ids: string[]) => Array.from({ length: Math.ceil(ids.length / 100) }, (_, i) => ids.slice(i * 100, (i + 1) * 100));
-  type Source = { id: string; contract_item_id: string; item_id: string; supplier_id: string | null; quantity: number; unit_cost_cents: number | null; purchase_line_id: string | null; lot_id: string | null };
+  type Source = { id: string; contract_item_id: string; item_id: string; supplier_id: string | null; quantity: number; unit_cost_cents: number | null; unit_freight_cents: number | null; purchase_line_id: string | null; lot_id: string | null };
   const sourceBatches = await Promise.all(batches(lineIds).map(async (ids) => {
     const rows: Source[] = [];
     for (let offset = 0; ; offset += 1000) {
       const result = await db.from("supply_sources")
-        .select("id, contract_item_id, item_id, supplier_id, quantity, unit_cost_cents, purchase_line_id, lot_id")
+        .select("id, contract_item_id, item_id, supplier_id, quantity, unit_cost_cents, unit_freight_cents, purchase_line_id, lot_id")
         .in("contract_item_id", ids).eq("kind", "bodega")
         .order("created_at").order("id").range(offset, offset + 999);
       if (result.error) throw fail(result.error);
@@ -68,7 +68,7 @@ export async function loadLineProducts(db: Db, lineIds: string[], fail: (error: 
       partNumbers: item?.part_numbers ?? [], description: item?.description ?? null, line: item?.line ?? null,
       supplier: source.supplier_id ? (supplierById.get(source.supplier_id) ?? "") : "",
       quantity: Number(source.quantity),
-      ...(source.unit_cost_cents == null ? {} : { unitCostCents: withVat(Number(source.unit_cost_cents), vatByLine.get(lineOf(source) ?? "")) }),
+      ...(source.unit_cost_cents == null ? {} : { unitCostCents: finalUnitCost(Number(source.unit_cost_cents), vatByLine.get(lineOf(source) ?? ""), source.unit_freight_cents) }),
     });
     out.set(source.contract_item_id, products);
   }

@@ -22,7 +22,7 @@ import { cn } from "@/lib/utils";
 // la misma medida que el buscador, los filtros y el formulario de añadir línea.
 
 // Anchos de columna, en rem. N.º y Producto siempre están; el resto son las que eligió la persona.
-const WIDTH = { expand: 1.75, n: 2.5, product: 16, asset: 11, quantity: 6.5, reference: 7, cost: 7, margin: 6.5, state: 16 };
+const WIDTH = { expand: 1.75, n: 2.5, product: 16, asset: 11, quantity: 6.5, reference: 7, cost: 7, margin: 6.5, state: 8.5 };
 const GAP = 0.75; // entre columnas (gap-x-3)
 // Relleno de la cabecera (px-6 = 1.5 rem a cada lado).
 const HEAD_PAD = 3;
@@ -166,13 +166,15 @@ export function SupplyList({
           const open = expanded.has(l.id);
           const selected = selectedId === l.id;
           const unit = unitLabel(l.unit);
+          // Entregada: fila comprimida y en tono suave para distinguirla de un vistazo de lo que aún está en trabajo.
+          const done = l.state === "delivered";
           return (
             <div
               key={l.id}
               role="rowgroup"
               // Tocar la línea la selecciona y abre el panel. Los productos se despliegan con su propio botón.
               onClick={() => onSelect(l)}
-              className="group/line cursor-pointer overflow-hidden rounded-xl bg-foreground/[0.035]"
+              className={cn("group/line cursor-pointer overflow-hidden rounded-xl", done ? "bg-foreground/[0.015] text-muted-foreground" : "bg-foreground/[0.035]")}
             >
               <div
                 role="row"
@@ -188,7 +190,8 @@ export function SupplyList({
                 style={tpl}
                 className={cn(
                   ROW,
-                  "py-3 outline-none transition-colors group-hover/line:bg-foreground/[0.04] focus-visible:bg-foreground/[0.06]",
+                  done ? "py-1.5" : "py-3",
+                  "outline-none transition-colors group-hover/line:bg-foreground/[0.04] focus-visible:bg-foreground/[0.06]",
                   selected && "bg-foreground/[0.06]",
                   flash[l.id] ? (flash[l.id] % 2 ? "row-flash-a" : "row-flash-b") : undefined,
                 )}
@@ -223,8 +226,9 @@ export function SupplyList({
                     internalCode={l.internalCode}
                     reference={l.reference}
                     bold={selected}
+                    compact={done}
                     extra={
-                      children ? (
+                      children && !done ? (
                         // Un chip por tipo de lo asignado (productos y servicios): se ven sin desplegar y, al tocar cualquiera,
                         // se despliega o se pliega la línea. Una línea puede llevar los dos.
                         <span className="inline-flex flex-wrap items-center gap-1.5">
@@ -268,7 +272,7 @@ export function SupplyList({
                 )}
                 {cols.has("quantity") && (
                   <div role="cell" className={NUM}>
-                    <span className="font-medium">{l.quantity}</span> <span className="font-sans text-xs text-muted-foreground">{unit}</span>
+                    <span className={done ? undefined : "font-medium"}>{l.quantity}</span> <span className="font-sans text-xs text-muted-foreground">{unit}</span>
                   </div>
                 )}
                 {cols.has("reference") && (
@@ -282,7 +286,7 @@ export function SupplyList({
                 )}
                 {cols.has("cost") && (
                   <div role="cell" className={NUM}>
-                    {hasCost ? <span className="font-medium">{formatCents(lineTotal)}</span> : <span className="text-muted-foreground/40">—</span>}
+                    {hasCost ? <span className={done ? undefined : "font-medium"}>{formatCents(lineTotal)}</span> : <span className="text-muted-foreground/40">—</span>}
                   </div>
                 )}
                 {/* Margen contra el precio referencial: en rojo si lo asignado cuesta más de lo que paga el proceso. */}
@@ -298,9 +302,22 @@ export function SupplyList({
                   </div>
                 )}
                 {cols.has("state") && (
-                  <div role="cell" className="flex min-w-0 items-center gap-3">
-                    <StateLabel tone={STATE[l.state].tone} className={cn("w-28 shrink-0 whitespace-nowrap", l.state === "pending" ? "font-normal text-muted-foreground" : "font-medium")}>{STATE[l.state].label}</StateLabel>
-                    <MiniProgress stock={l.reserved} purchased={l.purchased} delivered={l.delivered} total={l.quantity} className="min-w-0 flex-1" />
+                  <div role="cell" className="flex min-w-0 flex-col justify-center gap-1">
+                    {/* Una sola lectura del estado: la etiqueta; solo si la línea está cubierta a medias se añade «cubierto/pedido»
+                        y una barra corta. Pendiente, cotizando, completa o entregada no necesitan ni número ni barra. */}
+                    {(() => {
+                      const covered = l.reserved + l.purchased;
+                      const half = !done && covered > 0 && covered < l.quantity;
+                      return (
+                        <>
+                          <StateLabel tone={STATE[l.state].tone} className={cn("whitespace-nowrap", l.state === "pending" || done ? "font-normal text-muted-foreground" : "font-medium")}>
+                            {STATE[l.state].label}
+                            {half && <span className="num font-normal text-muted-foreground">{covered}/{l.quantity}</span>}
+                          </StateLabel>
+                          {half && <MiniProgress stock={l.reserved} purchased={l.purchased} delivered={l.delivered} total={l.quantity} hideCount className="w-full" />}
+                        </>
+                      );
+                    })()}
                   </div>
                 )}
               </div>

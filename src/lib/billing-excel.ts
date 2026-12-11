@@ -1,5 +1,6 @@
 // Libros de Excel del reporte de cobro: el de una entrega revisada, y el consolidado de todas las entregas (hojas Resumen y
 // Detalle). Cada fila lleva fecha de entrega, activo relacionado, costo, margen, valor final y utilidad.
+import { applyExcelFont } from "@/lib/excel-font";
 import ExcelJS from "exceljs";
 import { billingRow } from "@/lib/billing";
 import { ALL_BILLING_COLUMNS, ALL_CONSOLIDATED_COLUMNS, BILLING_COLUMNS, type BillingColumnKey } from "@/lib/billing-columns";
@@ -40,8 +41,17 @@ type Key = BillingColumnKey;
 
 type DetailRow = { delivery: string; dateIso: string; line: BillingExcelLine };
 
-const calcOf = (l: BillingExcelLine) =>
+export const calcOf = (l: BillingExcelLine) =>
   billingRow({ costCents: l.costCents, referenceCents: l.referenceCents, sources: l.sources, marginOverride: l.marginOverride, excluded: l.excluded });
+
+// Por qué no entran las líneas que no cuentan: omitidas en Revisión, sin nada asignado (sin costo) o sin precio referencial.
+export function omittedWhy(lines: BillingExcelLine[]): string {
+  const parts = [
+    [lines.filter((l) => l.excluded).length, "omitidas en Revisión"],
+    [lines.filter((l) => !l.excluded && l.sources === 0).length, "sin costo (nada asignado)"],
+  ].filter(([n]) => (n as number) > 0).map(([n, t]) => `${n} ${t}`);
+  return parts.length ? `: ${parts.join(", ")}` : "";
+}
 
 // Tabla de líneas con totales (una hoja). `info` son los datos de arriba; la tabla empieza en la fila 9.
 function addDetailSheet(
@@ -54,7 +64,13 @@ function addDetailSheet(
   extraNotes: string[],
   filter = false,
 ) {
-  const COLS = BILLING_COLUMNS.filter((c) => columns.includes(c.key));
+  // Líneas con costo pero sin valor final: se listan en gris y la observación va en una última columna (solo si hay alguna).
+  const calcs = rows.map((r) => ({ r, calc: calcOf(r.line) }));
+  const counted = calcs.filter((x) => x.calc.counts);
+  const pending = calcs.filter((x) => !x.calc.counts && !x.r.line.excluded && x.r.line.sources > 0);
+  const base = BILLING_COLUMNS.filter((c) => columns.includes(c.key));
+  const OBS = { key: "obs", title: "Observación", width: 30, right: false } as const;
+  const COLS: readonly { key: string; title: string; width: number; right: boolean }[] = pending.length > 0 && base.length > 0 ? [...base, OBS] : base;
   const has = (k: Key) => COLS.some((c) => c.key === k);
   const idx = (k: Key) => COLS.findIndex((c) => c.key === k) + 1;
   const headRow = 2 + info.length + 1;
@@ -94,13 +110,17 @@ function addDetailSheet(
     c.border = { bottom: { style: "thin" } };
   });
 
-  // Solo las líneas que cuentan: incluidas, con costo conocido y valor final.
-  const counted = rows.map((r) => ({ r, calc: calcOf(r.line) })).filter((x) => x.calc.counts);
-  const omitted = rows.length - counted.length;
+  // Se listan las líneas que cuentan (incluidas, con costo conocido y valor final) y, en gris, las que ya tienen costo pero todavía
+  // no valor final (sin precio referencial ni margen ajustado). Estas últimas NO suman en los totales: se ven para que el detalle no
+  // salga vacío cuando falta el precio. Las omitidas en Revisión y las que no tienen nada asignado no se incluyen.
+  const listed = calcs.filter((x) => x.calc.counts || pending.includes(x));
+  // No se incluyen: las omitidas en Revisión y las que no tienen nada asignado.
+  const omitted = rows.length - listed.length;
 
   const first = headRow + 1;
-  counted.forEach(({ r: { line: l, delivery, dateIso }, calc }, i) => {
+  listed.forEach(({ r: { line: l, delivery, dateIso }, calc }, i) => {
     const rowNo = first + i;
+    const waiting = !calc.counts;
     const row = ws.getRow(rowNo);
     const set = (k: Key, v: ExcelJS.CellValue) => { if (has(k)) row.getCell(idx(k)).value = v; };
     set("n", i + 1);
@@ -112,25 +132,36 @@ function addDetailSheet(
     set("asset", l.assets && l.assets.length > 0 ? l.assets.join("; ") : "—");
     set("qty", l.quantity);
     set("unit", l.unit);
-    set("cost", dollars(l.costCents));
+    // Sin valor final todavía, el costo se muestra como texto («$ 115.00»): así la suma de la columna no lo incluye.
+    set("cost", waiting ? `$ ${dollars(l.costCents).toFixed(2)}` : dollars(l.costCents));
     // Margen: el ajustado o, si no se tocó, el real (utilidad ÷ costo).
-    set("margin", calc.marginPct === null ? null : calc.marginPct / 100);
-    set("final", dollars(calc.finalCents ?? 0));
+    set("margin", waiting || calc.marginPct === null ? (waiting ? "—" : null) : calc.marginPct / 100);
+    set("final", waiting ? "—" : dollars(calc.finalCents ?? 0));
     // Con costo y valor final en la hoja, la utilidad es una fórmula; si falta alguno, queda el valor.
-    set("profit", has("cost") && has("final")
+    set("profit", waiting ? "—" : has("cost") && has("final")
       ? { formula: `${L("final")}${rowNo}-${L("cost")}${rowNo}`, result: dollars(calc.profitCents ?? 0) }
       : dollars(calc.profitCents ?? 0));
+    if (waiting) {
+      if (COLS.some((c) => c.key === "obs")) {
+        const o = row.getCell(COLS.length);
+        o.value = "Sin precio referencial: no suma";
+        o.alignment = { wrapText: true, vertical: "top", horizontal: "left" };
+      }
+      row.font = { italic: true, color: { argb: "FF888888" } };
+    }
     if (has("date")) row.getCell(idx("date")).numFmt = "dd/mm/yyyy";
     for (const k of ["date", "desc", "asset"] as Key[]) if (has(k)) row.getCell(idx(k)).alignment = { wrapText: true, vertical: "top", horizontal: "left" };
     for (const [k, fmt] of [["cost", USD], ["margin", "0.0%"], ["final", USD], ["profit", USD]] as [Key, string][]) if (has(k)) row.getCell(idx(k)).numFmt = fmt;
   });
 
-  const last = first + counted.length - 1;
+  const last = first + listed.length - 1;
   const t = last + 1;
   const total = ws.getRow(t);
   const sumCost = counted.reduce((s, x) => s + x.r.line.costCents, 0);
   const sumFinal = counted.reduce((s, x) => s + (x.calc.finalCents ?? 0), 0);
-  const label = `Total · ${counted.length} ${counted.length === 1 ? "línea" : "líneas"}`;
+  const label = pending.length > 0
+    ? `Total · ${counted.length} de ${listed.length} líneas`
+    : `Total · ${counted.length} ${counted.length === 1 ? "línea" : "líneas"}`;
   if (has("desc")) total.getCell(idx("desc")).value = label;
   else if (["n", "delivery", "date", "part", "asset"].includes(COLS[0].key)) total.getCell(1).value = label;
   if (has("cost")) total.getCell(idx("cost")).value = counted.length ? { formula: `SUM(${L("cost")}${first}:${L("cost")}${last})`, result: dollars(sumCost) } : 0;
@@ -154,12 +185,15 @@ function addDetailSheet(
   for (const k of ["cost", "final", "profit"] as Key[]) if (has(k)) total.getCell(idx(k)).numFmt = USD;
   if (has("margin")) total.getCell(idx("margin")).numFmt = "0.0%";
   // Filtros de Excel sobre el encabezado (útil en el consolidado, con muchas líneas).
-  if (filter && counted.length > 0) ws.autoFilter = { from: { row: headRow, column: 1 }, to: { row: last, column: COLS.length } };
+  if (filter && listed.length > 0) ws.autoFilter = { from: { row: headRow, column: 1 }, to: { row: last, column: COLS.length } };
 
   const notes = [
     "Costo total = lo realmente pagado por lo asignado a la línea, con IVA. Margen aplicado = utilidad ÷ costo total. Utilidad generada = valor final − costo total.",
     "Activo = vehículo o maquinaria con el que se relaciona el producto de la línea (se define en el item de la bodega).",
-    omitted > 0 ? `${omitted} ${omitted === 1 ? "línea omitida o sin calcular no se incluye" : "líneas omitidas o sin calcular no se incluyen"} en este reporte.` : "",
+    omitted > 0 ? `${omitted} ${omitted === 1 ? "línea no se incluye" : "líneas no se incluyen"} en este reporte${omittedWhy(rows.map((r) => r.line))}.` : "",
+    pending.length > 0 ? `${pending.length} ${pending.length === 1 ? "línea en gris tiene" : "líneas en gris tienen"} costo pero todavía no valor final (sin precio referencial ni margen ajustado): se listan pero no suman en los totales.` : "",
+    // Sin ninguna línea que cuente, la tabla queda vacía: se dice por qué para no parecer un error del archivo.
+    counted.length === 0 && rows.length > 0 ? "Ninguna línea tiene costo y valor final calculados todavía. Revisa las líneas en Revisión: asigna lo que falta y el precio referencial." : "",
     ...extraNotes,
   ].filter(Boolean);
   notes.forEach((text, i) => {
@@ -198,6 +232,7 @@ export async function buildBillingWorkbook({ contract, delivery, lines, columns 
     columns,
     delivery.voided ? ["Esta entrega está ANULADA."] : [],
   );
+  applyExcelFont(wb);
   return Buffer.from(await wb.xlsx.writeBuffer());
 }
 
@@ -289,6 +324,7 @@ export async function buildConsolidatedWorkbook({ contract, deliveries, columns 
     [],
     true,
   );
+  applyExcelFont(wb);
   return Buffer.from(await wb.xlsx.writeBuffer());
 }
 
@@ -339,5 +375,6 @@ export async function buildItemsWorkbook({ contract, rows }: { contract: { code:
   end.getCell(5).value = dollars(total);
   end.getCell(5).numFmt = USD;
   end.eachCell((c) => { c.font = { bold: true }; c.border = { top: { style: "thin" } }; });
+  applyExcelFont(wb);
   return Buffer.from(await wb.xlsx.writeBuffer());
 }

@@ -3,62 +3,56 @@
 import { revalidatePath } from "next/cache";
 import { requireUser } from "@/lib/auth";
 import { SCHEMA_MESSAGE, isSchemaError, logDbError } from "@/lib/db-error";
-import { MAX_IMPORT_ROWS, type ImportRow } from "@/lib/item-csv";
-import { upperText } from "@/lib/upper";
+import { MAX_IMPORT_ROWS, type Existing, type ImportPayload } from "@/lib/item-import";
 import { getOrgId } from "@/lib/orgs";
 import { createClient } from "@/lib/supabase/server";
 
-export type ImportResult = { error?: string; count?: number; rowErrors?: Record<number, string> } | undefined;
+const CHUNK = 500;
 
-// Importa items de bodega desde las filas ya leídas del CSV. Todo o nada: si una fila choca (SKU que ya
-// existe, por ejemplo), no se guarda ninguna y se devuelve el motivo por fila (posición en el archivo).
-export async function importItems(org: string, rows: ImportRow[]): Promise<ImportResult> {
+// Claves de una fila para buscarla en la bodega.
+export type MatchKey = { i: number; sku: string; internal_code: string; barcode: string; parts: string[]; name: string };
+
+// Qué filas del archivo ya están en la bodega (por SKU, código interno, código de barras, n.º de parte o nombre). Solo lee.
+export async function matchItems(org: string, keys: MatchKey[]): Promise<{ matches?: Record<number, Existing>; error?: string }> {
   await requireUser();
-  if (!Array.isArray(rows) || rows.length === 0) return { error: "No hay items para importar." };
-  if (rows.length > MAX_IMPORT_ROWS) return { error: `Máximo ${MAX_IMPORT_ROWS} items por importación.` };
+  if (!Array.isArray(keys) || keys.length > MAX_IMPORT_ROWS) return { error: `Máximo ${MAX_IMPORT_ROWS} filas por importación.` };
   const orgId = await getOrgId(org);
   if (!orgId) return { error: "No encontramos la organización." };
-
-  const rowErrors: Record<number, string> = {};
-  const clean = rows.map((r, i) => {
-    const name = upperText(String(r.name ?? "").trim());
-    if (!name) rowErrors[i] = "Falta el nombre.";
-    const opt = (v: unknown, max: number) => upperText(String(v ?? "").trim()).slice(0, max) || null;
-    // Número de parte 1 = código interno del CSV; 2 = referencia del fabricante (sin repetir).
-    const parts = [...new Set([opt(r.internalCode, 60), opt(r.partRef, 60)].filter((p): p is string => Boolean(p)))];
-    return {
-      name,
-      tdr_name: opt(r.tdrName, 300),
-      sku: opt(r.sku, 60),
-      barcode: opt(r.barcode, 60),
-      unit: opt(r.unit, 30),
-      description: opt(r.description, 2000),
-      part_numbers: parts,
-    };
-  });
-  if (Object.keys(rowErrors).length) return { rowErrors };
-
   const supabase = await createClient();
-
-  // SKU que ya existen en la bodega.
-  const skus = clean.map((c) => c.sku).filter((s): s is string => Boolean(s));
-  if (skus.length) {
-    const { data, error } = await supabase.from("items").select("sku").eq("organization_id", orgId).in("sku", skus);
-    if (error) { logDbError("importItems: SKU", error); return { error: isSchemaError(error) ? SCHEMA_MESSAGE : "No se pudo revisar los SKU. Inténtalo de nuevo." }; }
-    const taken = new Set((data ?? []).map((d) => String(d.sku).toLowerCase()));
-    clean.forEach((c, i) => { if (c.sku && taken.has(c.sku.toLowerCase())) rowErrors[i] = "Ya existe un item con ese SKU."; });
-    if (Object.keys(rowErrors).length) return { rowErrors };
+  const matches: Record<number, Existing> = {};
+  for (let k = 0; k < keys.length; k += CHUNK) {
+    const { data, error } = await supabase.rpc("items_import_match", { p_org: orgId, p_rows: keys.slice(k, k + CHUNK) });
+    if (error) {
+      logDbError("matchItems", error);
+      return { error: isSchemaError(error) ? SCHEMA_MESSAGE : "No se pudo revisar qué items ya existen. Inténtalo de nuevo." };
+    }
+    for (const m of (data ?? []) as (Existing & { i: number })[]) matches[m.i] = { id: m.id, name: m.name, sku: m.sku, by: m.by };
   }
+  return { matches };
+}
 
-  const { error } = await supabase.from("items").insert(
-    clean.map((c) => ({ ...c, organization_id: orgId })),
-  );
-  if (error) {
-    if (error.code === "23505") return { error: "Hay un SKU repetido. Revisa el archivo." };
-    if (error.code === "42501") return { error: "No tienes permiso para importar items." };
-    logDbError("importItems", error);
-    return { error: isSchemaError(error) ? SCHEMA_MESSAGE : "No se pudo importar. Revisa el archivo e inténtalo de nuevo." };
+export type ImportOutcome = { i: number; status: "created" | "updated" | "error"; id?: string; error?: string };
+
+// Guarda las filas elegidas en tandas de 500. Cada fila va por su cuenta: una con problema no frena a las demás, y vuelve con su
+// motivo. Si una tanda entera falla (sin conexión, sin permiso), se detiene y se informa lo que alcanzó a guardarse.
+export async function importItems(org: string, rows: ImportPayload[]): Promise<{ outcomes: ImportOutcome[]; error?: string }> {
+  await requireUser();
+  if (!Array.isArray(rows) || rows.length === 0) return { outcomes: [], error: "No hay items para importar." };
+  if (rows.length > MAX_IMPORT_ROWS) return { outcomes: [], error: `Máximo ${MAX_IMPORT_ROWS} items por importación.` };
+  const orgId = await getOrgId(org);
+  if (!orgId) return { outcomes: [], error: "No encontramos la organización." };
+  const supabase = await createClient();
+  const outcomes: ImportOutcome[] = [];
+  let error: string | undefined;
+  for (let k = 0; k < rows.length; k += CHUNK) {
+    const { data, error: e } = await supabase.rpc("import_items", { p_org: orgId, p_rows: rows.slice(k, k + CHUNK) });
+    if (e) {
+      logDbError("importItems", e);
+      error = e.code === "42501" ? "No tienes permiso para importar items." : isSchemaError(e) ? SCHEMA_MESSAGE : "Se cortó la importación. Lo guardado hasta aquí quedó en la bodega; vuelve a importar el resto.";
+      break;
+    }
+    outcomes.push(...((data ?? []) as ImportOutcome[]));
   }
-  revalidatePath(`/${org}/bodega`);
-  return { count: clean.length };
+  if (outcomes.some((o) => o.status !== "error")) revalidatePath(`/${org}/bodega`);
+  return { outcomes, error };
 }

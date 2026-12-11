@@ -1,6 +1,6 @@
 "use server";
 
-import { withVat } from "@/lib/vat-cost";
+import { finalUnitCost, withVat } from "@/lib/vat-cost";
 import { revalidatePath } from "next/cache";
 import { getOrgId } from "@/lib/orgs";
 import { logDbError } from "@/lib/db-error";
@@ -16,9 +16,9 @@ export type InvoiceLine = {
   partNumbers: string[];
   // Código tal como vino en la factura; si no hay, el del producto.
   code: string;
-  // Costo final por unidad, con IVA: el de la factura menos el descuento al pagar, si lo hubo.
+  // Costo final por unidad: el de la factura con IVA, más el transporte repartido, menos el descuento al pagar, si lo hubo.
   unitCostCents: number;
-  // Costo de la factura (sin descuento), solo si difiere del final.
+  // Precio de la factura con IVA (sin transporte ni descuento), solo si difiere del final.
   invoiceUnitCostCents?: number;
   quantity: number;
   received: number;
@@ -35,6 +35,13 @@ export type InvoiceLine = {
   isService?: boolean;
 };
 
+// Costo final de una línea de factura y, si difiere en al menos un centavo, el precio con IVA que dice la factura.
+function finalCost(l: { unit_cost_cents: number; net_unit_cost_cents: number | null; unit_freight_cents: number | null; vat_rate: number | null }) {
+  const invoice = withVat(Number(l.unit_cost_cents), l.vat_rate);
+  const final = finalUnitCost(l.net_unit_cost_cents !== null ? Number(l.net_unit_cost_cents) : Number(l.unit_cost_cents), l.vat_rate, l.unit_freight_cents);
+  return { unitCostCents: final, ...(Math.round(final) !== Math.round(invoice) ? { invoiceUnitCostCents: invoice } : {}) };
+}
+
 // Líneas de una factura completa del proceso, en el orden de la factura, con lo que ya se asignó de cada una.
 export async function getInvoiceLines(org: string, contractId: string, invoiceId: string): Promise<InvoiceLine[]> {
   await requireUser();
@@ -47,7 +54,7 @@ export async function getInvoiceLines(org: string, contractId: string, invoiceId
   const batchSize = 500;
   for (let offset = 0; ; offset += batchSize) {
     const { data, error } = await supabase.from("purchase_lines")
-      .select("id, item_id, quantity, unit_cost_cents, net_unit_cost_cents, vat_rate, received_qty, xml_code, new_part_number, is_service, purchases!inner(contract_id, status)")
+      .select("id, item_id, quantity, unit_cost_cents, net_unit_cost_cents, unit_freight_cents, vat_rate, received_qty, xml_code, new_part_number, is_service, purchases!inner(contract_id, status)")
       .eq("organization_id", orgId).eq("purchase_id", invoiceId).eq("is_freight", false)
       .eq("purchases.contract_id", contractId).eq("purchases.status", "complete")
       .order("position").order("id").range(offset, offset + batchSize - 1);
@@ -56,7 +63,7 @@ export async function getInvoiceLines(org: string, contractId: string, invoiceId
     if ((data?.length ?? 0) < batchSize) break;
   }
   const lines = pls as {
-    id: string; item_id: string; quantity: number; unit_cost_cents: number; net_unit_cost_cents: number | null; vat_rate: number | null;
+    id: string; item_id: string; quantity: number; unit_cost_cents: number; net_unit_cost_cents: number | null; unit_freight_cents: number | null; vat_rate: number | null;
     received_qty: number; xml_code: string | null; new_part_number: string | null; is_service: boolean;
   }[];
   if (!lines.length) return [];
@@ -120,8 +127,7 @@ export async function getInvoiceLines(org: string, contractId: string, invoiceId
       sku: item?.sku ?? null,
       partNumbers: item?.part_numbers ?? [],
       code: l.new_part_number || l.xml_code || item?.part_numbers?.[0] || item?.sku || "",
-      unitCostCents: withVat(l.net_unit_cost_cents !== null ? Number(l.net_unit_cost_cents) : Number(l.unit_cost_cents), l.vat_rate),
-      ...(l.net_unit_cost_cents !== null && Number(l.net_unit_cost_cents) !== Number(l.unit_cost_cents) ? { invoiceUnitCostCents: withVat(Number(l.unit_cost_cents), l.vat_rate) } : {}),
+      ...finalCost(l),
       quantity,
       received,
       assigned: assigned.get(l.id) ?? 0,

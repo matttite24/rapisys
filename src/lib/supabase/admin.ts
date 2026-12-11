@@ -1,3 +1,4 @@
+import "server-only";
 import { createClient } from "@supabase/supabase-js";
 
 // Cliente con la clave de servicio (SUPABASE_SERVICE_ROLE_KEY): se salta RLS y puede crear usuarios. Solo para código de servidor

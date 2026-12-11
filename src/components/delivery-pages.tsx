@@ -13,7 +13,7 @@ import { DeliveryBoard } from "@/components/delivery-board";
 import { DeliveryExport } from "@/components/delivery-export";
 import { ArrowLeft01Icon, File01Icon } from "@hugeicons/core-free-icons";
 import type { DeliveryPhoto } from "@/components/delivery-photos";
-import { FILES_BUCKET } from "@/lib/files";
+import { signedUrls } from "@/lib/signed-urls";
 import { getContract } from "@/lib/contract-data";
 import { formatIso } from "@/lib/dates";
 import { ASSET_KIND_LABEL, type AssetKind } from "@/lib/items";
@@ -47,7 +47,7 @@ async function List({ params, searchParams }: { params: IdParams; searchParams: 
   const from = queryDate(sp.desde);
   const to = queryDate(sp.hasta);
 
-  const [found, delRes, listRes] = await Promise.all([
+  const [found, delRes, listRes, costRes] = await Promise.all([
     getContract(org, id),
     fetchAllRes<Record<string, unknown>>("entregas", (rangeFrom, rangeTo) =>
       {
@@ -60,9 +60,12 @@ async function List({ params, searchParams }: { params: IdParams; searchParams: 
         return query.order("number", { ascending: false }).range(rangeFrom, rangeTo);
       }),
     supabase.from("contract_lists").select("id, name").eq("contract_id", id),
+    // Costo total de cada entrega (con IVA, transporte y descuento); si falla, la columna queda en «—» y la lista sigue.
+    supabase.rpc("contract_delivery_costs", { p_contract_id: id }),
   ]);
   if (!found) notFound();
   ok("entregas", delRes);
+  const costs = new Map(((costRes.data ?? []) as { id: string; cost_cents: number; unknown: number }[]).map((c) => [c.id, c]));
   const deliveries = (delRes.data ?? []) as DeliveryRow[];
   ok("listas", listRes);
   const listName = new Map(((listRes.data ?? []) as { id: string; name: string }[]).map((l) => [l.id, l.name]));
@@ -93,6 +96,8 @@ async function List({ params, searchParams }: { params: IdParams; searchParams: 
     id: delivery.id, number: delivery.number, delivered_on: delivery.delivered_on, received_by: delivery.received_by,
     listName: listName.get(delivery.list_id) ?? "—",
     voided: delivery.voided_at !== null,
+    costCents: costs.has(delivery.id) ? Number(costs.get(delivery.id)?.cost_cents) : null,
+    costUnknown: Number(costs.get(delivery.id)?.unknown ?? 0),
     // Una anulada ya no tiene líneas entregadas: se muestran las que llevaba.
     lines: delivery.voided_at ? (delivery.voided_lines?.length ?? 0) : (totals.get(delivery.id)?.lines ?? 0),
     units: delivery.voided_at ? (delivery.voided_lines ?? []).reduce((s, l) => s + Number(l.quantity), 0) : (totals.get(delivery.id)?.units ?? 0),
@@ -363,8 +368,7 @@ async function loadPhotos(contractId: string, deliveryId: string): Promise<Deliv
     .eq("contract_id", contractId).eq("source", "delivery").eq("source_id", deliveryId).order("created_at"));
   const rows = (data ?? []) as { id: string; name: string; thumb_path: string | null; created_at: string }[];
   const thumbPaths = rows.map((r) => r.thumb_path).filter((x): x is string => !!x);
-  const signed = thumbPaths.length ? await supabase.storage.from(FILES_BUCKET).createSignedUrls(thumbPaths, 3600) : null;
-  const thumbUrl = new Map((signed?.data ?? []).map((x) => [x.path, x.signedUrl]));
+  const thumbUrl = await signedUrls(supabase, thumbPaths);
   return rows.map((r) => ({ id: r.id, name: r.name, createdAt: r.created_at, thumbUrl: (r.thumb_path && thumbUrl.get(r.thumb_path)) || undefined }));
 }
 
@@ -383,7 +387,7 @@ async function View({ params }: { params: DeliveryParams }) {
       <HeaderCrumb>{code(d.number)}</HeaderCrumb>
       <HeaderAction icon={ArrowLeft01Icon} label="Volver" href={`${base}/entregas`} secondary />
       <HeaderAction icon={File01Icon} label="Ver documento" href={`${base}/entregas/${deliveryId}/documento`} />
-      <DeliveryExport href={`${base}/entregas/${deliveryId}/excel`} lines={items.map((i) => ({ n: i.n, part_number: i.part_number, description: i.description }))} />
+      <DeliveryExport href={`${base}/entregas/${deliveryId}/excel`} pdfHref={`${base}/reportes/hoja-entrega/pdf?entrega=${deliveryId}`} lines={items.map((i) => ({ n: i.n, part_number: i.part_number, description: i.description }))} />
       <PageFigures figures={[
         { label: items.length === 1 ? "Línea" : "Líneas", value: String(items.length) },
         { label: totalUnits === 1 ? "Unidad" : "Unidades", value: String(totalUnits) },

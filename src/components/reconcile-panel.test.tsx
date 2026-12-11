@@ -76,6 +76,6 @@ it("muestra error de carga y permite reintentar sin fingir lista vacía", async 
   render(<ReconcilePanel {...props} />);
   await screen.findByRole("alert", {}, { timeout: 5000 });
   expect(screen.queryByText("Esta línea aún no tiene nada asignado")).toBeNull();
-  fireEvent.click(screen.getByRole("button", { name: "Reintentar" }));
+  fireEvent.click(await screen.findByRole("button", { name: "Reintentar" }, { timeout: 5000 }));
   await screen.findByText("Esta línea aún no tiene nada asignado", {}, { timeout: 5000 });
 });

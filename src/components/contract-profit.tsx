@@ -3,10 +3,8 @@ import Link from "next/link";
 import { connection } from "next/server";
 import { notFound, redirect } from "next/navigation";
 import { PageLoading } from "@/components/page-loading";
-import { ConsolidatedExport } from "@/components/consolidated-export";
+import { ExportBarButton } from "@/components/export-bar-button";
 import { BillingTable, type BillingLine, type BillingServerTotals } from "@/components/billing-table";
-import { Download01Icon } from "@hugeicons/core-free-icons";
-import { HeaderAction } from "@/components/header-action";
 import { PageSection, STATS } from "@/components/page-section";
 import { assetsForLines } from "@/lib/line-assets";
 import { Pager } from "@/components/pager";
@@ -142,10 +140,17 @@ async function Profit({ params, searchParams }: { params: IdParams; searchParams
   ];
 
   let panel: React.ReactNode;
+  let toolbar: { title: string; description: string; actions?: React.ReactNode };
+  const excel = (slug: string, filename: string, title: string) => <ExportBarButton href={`${base}/reportes/${slug}/excel`} pdfHref={`${base}/reportes/${slug}/pdf`} filename={filename} title={title} />;
   let barFigures: PageFigure[];
   if (delivery) {
     const g = summarizeProfit([totalsOf(delivery)], 0);
     const lines = await deliveryLines(supabase, delivery.id, page);
+    toolbar = {
+      title: `Entrega ${delivery.number}`,
+      description: "Las líneas de esta entrega con su costo, margen aplicado y valor final. Ajusta los márgenes u omite líneas antes de cobrar.",
+      actions: <ExportBarButton columns="delivery" href={`${base}/revision/entrega/${delivery.id}/excel`} pdfHref={`${base}/reportes/cobro-entrega/pdf?entrega=${delivery.id}`} filename="cobro-de-entrega.xlsx" title="Exportar el reporte de cobro de esta entrega a Excel" />,
+    };
     panel = (
       <BillingTable
         org={org}
@@ -176,6 +181,11 @@ async function Profit({ params, searchParams }: { params: IdParams; searchParams
   } else if (active === "consolidado") {
     const rows = await consolidatedRows(supabase, id);
     panel = <ConsolidatedPanel rows={rows} base={base} />;
+    toolbar = {
+      title: "Lista de entregas",
+      description: "Una fila por entrega vigente con su costo, valor final y utilidad ya revisados. Abre una entrega para ajustar sus márgenes.",
+      actions: <ExportBarButton columns="consolidated" href={`${base}/revision/consolidado/excel`} pdfHref={`${base}/reportes/cobro-entregas/pdf`} filename="cobro-de-entregas.xlsx" title="Exportar el consolidado de todas las entregas a Excel" />,
+    };
     const counted = rows.reduce((a, r) => a + r.counted, 0);
     const final = rows.reduce((a, r) => a + r.final_cents, 0);
     const cost = rows.reduce((a, r) => a + r.cost_cents, 0);
@@ -187,6 +197,11 @@ async function Profit({ params, searchParams }: { params: IdParams; searchParams
   } else if (active === "items") {
     const items = await itemRows(supabase, id, page);
     panel = <ItemsPanel rows={items.rows} total={items.total} page={page} base={base} />;
+    toolbar = {
+      title: "Consolidado de ítems",
+      description: "Todos los ítems entregados, uno por fila, con su fecha, entrega, activo relacionado y costo total con IVA.",
+      actions: <ExportBarButton href={`${base}/revision/items/excel`} pdfHref={`${base}/reportes/items-entregados/pdf`} filename="consolidado-de-items.xlsx" title="Exportar el consolidado de ítems a Excel" />,
+    };
     barFigures = [
       { label: items.total === 1 ? "Item" : "Items", value: String(items.total) },
       { label: "Entregas", value: String(deliveryCount) },
@@ -195,6 +210,11 @@ async function Profit({ params, searchParams }: { params: IdParams; searchParams
     const remnants = await remnantRows(supabase, id, page);
     panel = <RemnantsPanel view={remnants} base={base} org={org} contractId={id} page={page} />;
     tabs[tabs.length - 1].count = remnants.total;
+    toolbar = {
+      title: "Remanentes",
+      description: "Lo comprado en las facturas que no se asignó a ninguna línea, con su valor con IVA.",
+      actions: excel("revision-remanentes", "remanentes.xlsx", "Exportar los remanentes a Excel"),
+    };
     barFigures = [
       { label: remnants.total === 1 ? "Remanente" : "Remanentes", value: String(remnants.total) },
       { label: "Unidades sin asignar", value: String(remnants.units) },
@@ -203,6 +223,11 @@ async function Profit({ params, searchParams }: { params: IdParams; searchParams
   } else if (active === "servicios") {
     const services = await serviceRows(supabase, id);
     panel = <ServicesPanel rows={services} org={org} />;
+    toolbar = {
+      title: "Servicios",
+      description: "Servicios cargados con las facturas (torno, reparaciones, tapizado…), su proveedor, su costo y las líneas donde se usaron.",
+      actions: excel("revision-servicios", "servicios.xlsx", "Exportar los servicios a Excel"),
+    };
     barFigures = [
       { label: services.length === 1 ? "Servicio" : "Servicios", value: String(services.length) },
       { label: "Total c/IVA", value: formatCents(services.reduce((a, s) => a + s.totalCents, 0)) },
@@ -211,6 +236,11 @@ async function Profit({ params, searchParams }: { params: IdParams; searchParams
   } else {
     const expenses = await listExpenses(supabase, id);
     panel = <ExpensesPanel rows={expenses} base={base} />;
+    toolbar = {
+      title: "Gastos y utilidad del proceso",
+      description: "El resumen de lo que dejan los ítems menos lo gastado, y la lista de gastos registrados en el proceso.",
+      actions: excel("revision-gastos", "gastos-y-utilidad.xlsx", "Exportar el resumen de utilidad y los gastos a Excel"),
+    };
     barFigures = [
       { label: "Gastos", value: String(nav.expenses ?? expenses.length) },
       { label: "Total", value: formatCents(sum.expenses) },
@@ -223,6 +253,7 @@ async function Profit({ params, searchParams }: { params: IdParams; searchParams
       // Una entrega abierta desde la Lista de entregas deja marcada esa pestaña.
       activeKey={delivery ? "consolidado" : active}
       figures={barFigures}
+      toolbar={toolbar}
       // Con una entrega abierta se oculta el resumen del proceso: solo quedan las cifras de esa entrega, para no confundirlas.
       top={
         delivery || active === "consolidado" || active === "servicios" || active === "remanentes" ? undefined : (
@@ -348,7 +379,6 @@ async function itemRows(supabase: Supabase, contractId: string, page: number) {
 function ItemsPanel({ rows, total, page, base }: { rows: ItemRow[]; total: number; page: number; base: string }) {
   return (
     <PageSection className="p-0">
-      {total > 0 && <HeaderAction icon={Download01Icon} label="Exportar" title="Exportar el consolidado de items a Excel" secondary download href={`${base}/revision/items/excel`} />}
       {rows.length === 0 ? (
         <p className="p-6 text-sm text-muted-foreground">Todavía no hay items entregados.</p>
       ) : (
@@ -406,7 +436,6 @@ function ConsolidatedPanel({ rows, base }: { rows: ConsolidatedRow[]; base: stri
   const strip = "flex min-w-0 flex-col gap-1";
   return (
     <PageSection className="p-0">
-      <ConsolidatedExport href={`${base}/revision/consolidado/excel`} />
       {pending > 0 && <p className="px-4 pt-3 text-xs text-muted-foreground">{pending} {pending === 1 ? "línea por revisar" : "líneas por revisar"}: sin compra o sin valor final todavía.</p>}
       <dl className={cn(STATS, "grid-cols-2 sm:grid-cols-4")}>
         <div className={strip}><dt className="caps text-muted-foreground" title="Lo realmente pagado, con IVA">Costo total</dt><dd className="num font-mono text-lg">{formatCents(cost)}</dd></div>

@@ -1,6 +1,7 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useCallback, useRef, useState, useTransition } from "react";
+import { PhotoViewer } from "@/components/photo-viewer";
 import { usePathname, useRouter } from "next/navigation";
 import {
   Delete02Icon,
@@ -67,6 +68,21 @@ export function FilesBoard({
   const [pending, startTransition] = useTransition();
   const [uploadOpen, setUploadOpen] = useState(false);
   const [busyId, setBusyId] = useState<string | null>(null);
+  // Las imágenes se abren en el visor de la app (sin pestaña nueva, con la miniatura al instante).
+  const images = files.filter((f) => fileKind(f.mime) === "image");
+  const [viewing, setViewing] = useState<number | null>(null);
+  const urls = useRef(new Map<string, string>());
+  const resolve = useCallback(async (id: string) => {
+    const known = urls.current.get(id);
+    if (known) return known;
+    const res = await getFileUrl(org, contractId, id, "view");
+    if (!res.url) {
+      toast.error(res.error ?? "No se pudo abrir la imagen.");
+      return null;
+    }
+    urls.current.set(id, res.url);
+    return res.url;
+  }, [org, contractId]);
 
   // El origen viaja en la dirección: cambiarlo pide al servidor solo esa página de archivos.
   // La pestaña tocada se marca ya, sin esperar al servidor; se suelta cuando llega la página nueva.
@@ -86,6 +102,10 @@ export function FilesBoard({
   const labelOf = (f: FileRow) => (f.source === "contract" ? "Contrato" : `${SOURCE_LABEL[f.source]} · ${f.sourceLabel ?? ""}`);
 
   async function open(f: FileRow, mode: "view" | "download") {
+    if (mode === "view" && fileKind(f.mime) === "image") {
+      const i = images.findIndex((x) => x.id === f.id);
+      if (i >= 0) return setViewing(i);
+    }
     setBusyId(f.id);
     // La pestaña se abre en el clic (antes de esperar) para que el navegador no la bloquee.
     const tabRef = mode === "view" ? window.open("", "_blank") : null;
@@ -199,6 +219,13 @@ export function FilesBoard({
         </Table>
       )}
       <Pager basePath={pathname} page={page} total={total} size={pageSize} params={origin ? { origen: origin } : {}} />
+      <PhotoViewer
+        photos={images.map((f) => ({ id: f.id, name: f.name, thumbUrl: f.thumbUrl }))}
+        index={viewing}
+        onIndexChange={setViewing}
+        resolve={resolve}
+        onDownload={(id) => { const f = images.find((x) => x.id === id); if (f) void open(f, "download"); }}
+      />
     </PageSection>
   );
 }

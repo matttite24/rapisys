@@ -8,6 +8,7 @@ import { DeliveryTruck01Icon } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
 import { DatePicker, toIsoDate } from "@/components/date-picker";
 import { FormField } from "@/components/form-field";
+import { SearchInput } from "@/components/search-input";
 import { Button } from "@/components/ui/button";
 import { FieldError } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
@@ -22,6 +23,7 @@ import { cn } from "@/lib/utils";
 // La fila de la línea llena «ítem» y «activo»; cada producto asignado, debajo, llena «producto», n.º de parte, SKU, proveedor y cantidad.
 const COLS = "2.25rem 2.5rem minmax(12rem, 1.4fr) minmax(14rem, 1.8fr) minmax(8rem, 1fr) minmax(8rem, 1fr) minmax(7rem, 1fr) minmax(8rem, 1fr) 6.5rem";
 const ROW = "grid gap-x-3";
+const normalize = (value: string) => value.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
 const same = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
 
 // Generar una entrega: botón discreto (ghost) en el encabezado, y el cajón donde se arma.
@@ -77,7 +79,7 @@ export function DeliveryActions({
       {/* En el encabezado, antes de «Abastecer»; sin encabezado donde colgarlo (o en móvil, que usa la barra de contexto) va en su sitio. */}
       {canAct && (slot ? createPortal(button, slot) : button)}
       <Sheet open={open} onOpenChange={setOpen}>
-        <SheetContent side="bottom" className="data-[side=bottom]:h-[92svh] gap-0">
+        <SheetContent side="bottom" className="data-[side=bottom]:h-svh gap-0 data-[side=bottom]:border-t-0">
           <SheetHeader>
             <SheetTitle>Nueva entrega · {listName}</SheetTitle>
             <SheetDescription className="sr-only">
@@ -113,6 +115,7 @@ function DeliveryBody({
   const [date, setDate] = useState(today);
   const [receivedBy, setReceivedBy] = useState("");
   const [notes, setNotes] = useState("");
+  const [query, setQuery] = useState("");
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string>();
   const [loadError, setLoadError] = useState("");
@@ -133,7 +136,24 @@ function DeliveryBody({
 
   const selected = useMemo(() => (rows ?? []).filter((r) => picked.has(r.id)), [rows, picked]);
   const units = selected.reduce((s, r) => s + r.quantity, 0);
-  const allPicked = rows !== null && rows.length > 0 && selected.length === rows.length;
+  // Buscador: por n.º, ítem de la lista, n.º de parte, activo y por el producto a entregar (nombre, n.º de parte, SKU, proveedor).
+  const words = normalize(query).trim().split(/\s+/).filter(Boolean);
+  const visible = useMemo(() => (rows ?? []).filter((r) => {
+    if (words.length === 0) return true;
+    const text = normalize([
+      r.n, r.description, r.partNumber, ...r.assets,
+      ...r.products.flatMap((p) => [p.name, p.description, p.sku, p.supplier, ...p.partNumbers]),
+    ].join(" "));
+    return words.every((w) => text.includes(w));
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }), [rows, query]);
+  // «Elegir todas» actúa sobre lo que se ve; lo elegido fuera del filtro se conserva.
+  const allPicked = visible.length > 0 && visible.every((r) => picked.has(r.id));
+  const toggleVisible = () => setPicked((p) => {
+    const next = new Set(p);
+    for (const r of visible) { if (allPicked) next.delete(r.id); else next.add(r.id); }
+    return next;
+  });
 
   function toggle(r: Deliverable) {
     setPicked((p) => {
@@ -192,6 +212,15 @@ function DeliveryBody({
             unidades están en stock: reserva existencias de la bodega en Abastecimiento y vuelve aquí.
           </p>
         ) : (
+          <>
+          <div className="sticky left-0 border-b bg-background px-4 py-2.5">
+            <SearchInput variant="field" label="Buscar ítems de la entrega" placeholder="Buscar por ítem, producto, n.º de parte, SKU, proveedor o activo" value={query} onChange={setQuery}>
+              {query.trim() && <span className="num shrink-0 pr-2 text-xs text-muted-foreground">{visible.length} de {rows.length}</span>}
+            </SearchInput>
+          </div>
+          {visible.length === 0 ? (
+            <p role="status" className="p-6 text-sm text-muted-foreground">Ninguna línea coincide con la búsqueda.</p>
+          ) : (
           <div className="overflow-x-auto">
             {/* Misma forma que la lista de Abastecimiento: cabecera gris y, por línea, un bloque redondeado. El ítem de la lista y el
                 producto que lo cubre van en columnas distintas; el nombre no se repite. */}
@@ -204,7 +233,7 @@ function DeliveryBody({
                     aria-label="Elegir todas las líneas"
                     className="size-4 accent-brand"
                     checked={allPicked}
-                    onChange={() => setPicked(allPicked ? new Set() : new Set(rows.map((r) => r.id)))}
+                    onChange={toggleVisible}
                   />
                 </div>
                 <div role="columnheader" className="text-right">N.º</div>
@@ -217,7 +246,7 @@ function DeliveryBody({
                 <div role="columnheader" className="text-right">Cantidad</div>
               </div>
               <div role="rowgroup" className="flex flex-col gap-1.5 px-3 pt-1.5 pb-3">
-                {rows.map((r) => {
+                {visible.map((r) => {
                   const on = picked.has(r.id);
                   const unit = unitLabel(r.unit);
                   return (
@@ -281,6 +310,8 @@ function DeliveryBody({
               </div>
             </div>
           </div>
+          )}
+          </>
         )}
       </div>
 

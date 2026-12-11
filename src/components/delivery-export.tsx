@@ -1,11 +1,13 @@
 "use client";
 
 import { useState } from "react";
-import { Download01Icon } from "@hugeicons/core-free-icons";
+import { Download01Icon, Pdf01Icon } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
 import { HeaderAction } from "@/components/header-action";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { toast } from "sonner";
+import { downloadFile } from "@/lib/download-file";
 import { ALL_DELIVERY_COLUMNS, DELIVERY_COLUMNS, type DeliveryColumnKey } from "@/lib/delivery-columns";
 
 const STORAGE = "rapisys:export-columns:delivery";
@@ -25,32 +27,35 @@ function savedColumns(): Set<DeliveryColumnKey> {
 export type ExportLine = { n: number; part_number: string | null; description: string };
 
 // «Exportar» del detalle de una entrega: abre un modal para elegir las columnas y las líneas del Excel.
-export function DeliveryExport({ href, lines }: { href: string; lines: ExportLine[] }) {
+export function DeliveryExport({ href, pdfHref, lines }: { href: string; pdfHref?: string; lines: ExportLine[] }) {
   const [open, setOpen] = useState(false);
   return (
     <>
       <HeaderAction icon={Download01Icon} label="Exportar" title="Exportar el detalle de la entrega a Excel" secondary onClick={() => setOpen(true)} />
       <Dialog open={open} onOpenChange={setOpen}>
         <DialogContent className="max-h-[90svh] overflow-y-auto sm:max-w-xl">
-          {open && <ExportForm href={href} lines={lines} onClose={() => setOpen(false)} />}
+          {open && <ExportForm href={href} pdfHref={pdfHref} lines={lines} onClose={() => setOpen(false)} />}
         </DialogContent>
       </Dialog>
     </>
   );
 }
 
-function ExportForm({ href, lines, onClose }: { href: string; lines: ExportLine[]; onClose: () => void }) {
+function ExportForm({ href, pdfHref, lines, onClose }: { href: string; pdfHref?: string; lines: ExportLine[]; onClose: () => void }) {
   const [cols, setCols] = useState<Set<DeliveryColumnKey>>(savedColumns);
   const [rows, setRows] = useState<Set<number>>(() => new Set(lines.map((l) => l.n)));
+  const [busy, setBusy] = useState<"" | "excel" | "pdf">("");
+  const [error, setError] = useState("");
   const toggle = <T,>(set: Set<T>, v: T) => {
     const next = new Set(set);
     if (!next.delete(v)) next.add(v);
     return next;
   };
 
-  function download() {
+  // Columnas y líneas elegidas, para el Excel y para el PDF.
+  function chosen(): URLSearchParams | null {
     const picked = ALL_DELIVERY_COLUMNS.filter((k) => cols.has(k));
-    if (!picked.length || rows.size === 0) return;
+    if (!picked.length || rows.size === 0) return null;
     try {
       localStorage.setItem(STORAGE, JSON.stringify(picked));
     } catch {
@@ -59,18 +64,32 @@ function ExportForm({ href, lines, onClose }: { href: string; lines: ExportLine[
     const query = new URLSearchParams({ cols: picked.join(",") });
     // Sin la lista de líneas cuando van todas: la dirección queda corta.
     if (rows.size !== lines.length) query.set("rows", lines.filter((l) => rows.has(l.n)).map((l) => l.n).join(","));
-    const a = Object.assign(document.createElement("a"), { href: `${href}?${query}`, download: "" });
-    document.body.appendChild(a);
-    a.click();
-    a.remove();
-    onClose();
+    return query;
+  }
+
+  async function download(kind: "excel" | "pdf") {
+    if (busy) return;
+    const query = chosen();
+    const base = kind === "pdf" ? pdfHref : href;
+    if (!query || !base) return;
+    setBusy(kind);
+    setError("");
+    try {
+      await downloadFile(`${base}${base.includes("?") ? "&" : "?"}${query}`, kind === "pdf" ? "entrega.pdf" : "entrega.xlsx");
+      toast.success(kind === "pdf" ? "PDF descargado." : "Excel descargado.");
+      onClose();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "No se pudo exportar.");
+    } finally {
+      setBusy("");
+    }
   }
 
   const none = cols.size === 0 || rows.size === 0;
   return (
     <>
       <DialogHeader>
-        <DialogTitle>Exportar a Excel</DialogTitle>
+        <DialogTitle>{pdfHref ? "Exportar entrega" : "Exportar a Excel"}</DialogTitle>
         <DialogDescription>Elige las columnas y las líneas de la entrega que lleva el archivo.</DialogDescription>
       </DialogHeader>
 
@@ -117,11 +136,18 @@ function ExportForm({ href, lines, onClose }: { href: string; lines: ExportLine[
       </section>
 
       {none && <p role="alert" className="text-xs text-destructive">Elige al menos una columna y una línea.</p>}
+      {error && <p role="alert" className="text-xs text-destructive">{error}</p>}
       <DialogFooter>
-        <Button type="button" variant="outline" onClick={onClose}>Cancelar</Button>
-        <Button type="button" variant="brand" disabled={none} onClick={download} className="gap-2">
-          <HugeiconsIcon icon={Download01Icon} className="size-4" />
-          Exportar
+        <Button type="button" variant="ghost" disabled={!!busy} onClick={onClose}>Cancelar</Button>
+        {pdfHref && (
+          <Button type="button" variant="outline" disabled={none || !!busy} onClick={() => void download("pdf")} className="gap-2" title="Descargar en PDF">
+            <HugeiconsIcon icon={Pdf01Icon} className={busy === "pdf" ? "size-4 animate-pulse" : "size-4"} />
+            {busy === "pdf" ? "Generando…" : "PDF"}
+          </Button>
+        )}
+        <Button type="button" variant="brand" disabled={none || !!busy} onClick={() => void download("excel")} className="gap-2">
+          <HugeiconsIcon icon={Download01Icon} className={busy === "excel" ? "size-4 animate-pulse" : "size-4"} />
+          {busy === "excel" ? "Exportando…" : pdfHref ? "Excel" : "Exportar"}
         </Button>
       </DialogFooter>
     </>

@@ -25,12 +25,15 @@ function ProfitTabsInner({
   tabs,
   activeKey,
   top,
+  toolbar,
   figures,
   children,
 }: {
   tabs: ProfitTab[];
   activeKey: string;
   top?: React.ReactNode;
+  // Fila bajo las pestañas: qué información contiene la pestaña activa y sus acciones (por ejemplo «Exportar»), porque cada una tiene las suyas.
+  toolbar?: { title: string; description: string; actions?: React.ReactNode };
   figures: PageFigure[];
   children: React.ReactNode;
 }) {
@@ -62,6 +65,15 @@ function ProfitTabsInner({
       {/* Las cifras del pie no se desmontan mientras carga: así el pie no parpadea. */}
       <PageFigures figures={figures} />
       <PendingSwap fallback={<><FiguresSkeleton count={Math.min(4, Math.max(2, figures.length))} /><TableSkeleton rows={8} cols={6} /></>}>
+        {toolbar && (
+          <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 border-b px-4 py-3">
+            <div className="min-w-0 flex-1 basis-64">
+              <h2 className="text-sm font-semibold">{toolbar.title}</h2>
+              <p className="text-sm text-muted-foreground">{toolbar.description}</p>
+            </div>
+            {toolbar.actions && <div role="toolbar" aria-label="Acciones de la pestaña" className="flex shrink-0 items-center gap-2">{toolbar.actions}</div>}
+          </div>
+        )}
         {top}
         <div>{children}</div>
       </PendingSwap>

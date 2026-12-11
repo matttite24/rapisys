@@ -24,6 +24,8 @@ import { deleteExpense } from "@/lib/expense-actions";
 import { formatIso } from "@/lib/dates";
 import { formatCents } from "@/lib/money";
 
+// Alto del aviso de lista vacía: el que deja la pantalla bajo las pestañas, el buscador y el encabezado de la tabla, con el aviso al centro.
+const EMPTY_FILL = "min-h-[calc(100svh-16rem)] justify-center py-8";
 const HEADINGS = ["Fecha", "Detalle de gastos", "Categorías", "Pago / comprobante", "Total", ""];
 
 export function ExpenseBoard({ org, contractId, rows: serverRows, count: serverCount, totalCents: serverTotal, allCount: serverAllCount, allTotalCents: serverAllTotal, q, category: serverCategory, page: serverPage, fileCounts = {}, banks = [] }: {
@@ -60,19 +62,12 @@ export function ExpenseBoard({ org, contractId, rows: serverRows, count: serverC
     <PageSection className="p-0">
       <RegisterPayment org={org} contractId={contractId} banks={banks} open={registering} onOpenChange={setRegistering} />
       <PageFigures figures={[{ label: allCount === 1 ? "Documento" : "Documentos", value: pending ? "…" : categoryView.error ? "—" : filtered ? `${count} de ${allCount}` : String(allCount) }, { label: "Gastos del proceso", value: formatCents(allTotalCents) }, ...(filtered ? [{ label: "Total de documentos mostrados", value: pending || categoryView.error ? "—" : formatCents(totalCents) }] : [])]} />
-      <SearchBar>
+      {/* El buscador va en su fila, bajo las pestañas Gastos / Anticipos: es de esta lista, no de toda la pantalla. */}
+      <SearchBar inline className="static z-auto">
         <UrlSearch q={q} label="Buscar gastos" placeholder="Buscar por concepto, beneficiario o comprobante" />
       </SearchBar>
       {pending ? <TableSkeleton rows={8} cols={6} /> : categoryView.error ? (
         <div role="alert" className="space-y-3 p-6"><p className="text-sm text-destructive">{categoryView.error}</p><Button variant="outline" onClick={() => void categoryView.retry()}>Reintentar</Button></div>
-      ) : allCount === 0 ? (
-        <EmptyState image="image-Y9XTBPYYZden371yTkDUk5RakCVmX9" fill action={<Button onClick={openNew}>Registrar primer gasto</Button>}>
-          Este proceso aún no tiene gastos registrados.
-        </EmptyState>
-      ) : rows.length === 0 ? (
-        <EmptyState image="image-Y9XTBPYYZden371yTkDUk5RakCVmX9" fill>
-          <span role="status">Ningún gasto coincide con la búsqueda.</span>
-        </EmptyState>
       ) : (
         <Table>
           <TableHeader>
@@ -85,6 +80,22 @@ export function ExpenseBoard({ org, contractId, rows: serverRows, count: serverC
             </TableRow>
           </TableHeader>
           <TableBody>
+            {/* Sin gastos el encabezado de la tabla sigue a la vista y el aviso va centrado debajo. */}
+            {rows.length === 0 && (
+              <TableRow className="hover:bg-transparent">
+                <TableCell colSpan={HEADINGS.length} className="p-0 whitespace-normal">
+                  {allCount === 0 ? (
+                    <EmptyState image="image-Y9XTBPYYZden371yTkDUk5RakCVmX9" className={EMPTY_FILL} action={<Button onClick={openNew}>Registrar primer gasto</Button>}>
+                      Este proceso aún no tiene gastos registrados.
+                    </EmptyState>
+                  ) : (
+                    <EmptyState image="image-Y9XTBPYYZden371yTkDUk5RakCVmX9" className={EMPTY_FILL}>
+                      <span role="status">Ningún gasto coincide con la búsqueda.</span>
+                    </EmptyState>
+                  )}
+                </TableCell>
+              </TableRow>
+            )}
             {rows.map((row) => (
               <TableRow key={row.id} className="hover:bg-accent/40">
                 <TableCell className="whitespace-nowrap">{formatIso(row.spent_on)}</TableCell>

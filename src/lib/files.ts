@@ -1,6 +1,9 @@
 // Archivos del proceso: límites y utilidades compartidas entre el servidor y el navegador (sin dependencias de servidor).
 export const FILES_BUCKET = "contract-files";
 export const MAX_FILE_BYTES = 15 * 1024 * 1024;
+// Caché del navegador para lo subido (segundos). Cada archivo tiene una ruta única que nunca se reescribe, así que puede
+// guardarse un año: al volver a abrir una foto o miniatura, sale de la caché y no se descarga otra vez.
+export const FILE_CACHE = "31536000";
 
 export type FileSource = "contract" | "purchase" | "expense" | "delivery";
 export const SOURCE_LABEL: Record<FileSource, string> = { contract: "Contrato", purchase: "Compra", expense: "Gasto", delivery: "Entrega" };

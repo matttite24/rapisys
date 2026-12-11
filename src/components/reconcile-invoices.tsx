@@ -422,10 +422,10 @@ export function LineRow({ rc, line: l, target }: { rc: Reconcile; line: InvoiceL
             <span className="truncate">{l.name}</span>
             <ItemEditButton org={rc.org} itemId={l.itemId} label={`Editar «${l.name}»`} className="size-6 shrink-0 text-muted-foreground" />
           </span>
-          {/* Costo unitario final (con IVA): el de la factura o, con descuento al pagar, el costo con descuento (la factura va tachada). */}
+          {/* Costo unitario final (con IVA y transporte, menos el descuento al pagar); si difiere del de la factura, este va tachado. */}
           <span
             className="num shrink-0 text-xs text-muted-foreground"
-            title={l.invoiceUnitCostCents !== undefined ? `Costo final con IVA y descuento. En la factura: ${formatCents(l.invoiceUnitCostCents)}` : undefined}
+            title={l.invoiceUnitCostCents !== undefined ? `Costo final con IVA, transporte y descuento. En la factura (con IVA): ${formatCents(l.invoiceUnitCostCents)}` : undefined}
           >
             {l.invoiceUnitCostCents !== undefined && <span className="mr-1 line-through opacity-60">{formatCents(l.invoiceUnitCostCents)}</span>}
             {formatCents(l.unitCostCents)}

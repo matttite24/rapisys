@@ -30,3 +30,10 @@ export async function compressImage(file: File, maxSide = 1920, quality = 0.8): 
     return file;
   }
 }
+
+// Antes de subir cualquier archivo: si es una foto, se achica (2048 px por lado mayor deja legibles facturas y comprobantes
+// fotografiados); si no lo es (PDF, Excel, XML…), se sube tal cual.
+const PHOTO = /^image\/(jpeg|png|webp|heic|heif)$/i;
+export async function shrinkIfPhoto(file: File): Promise<File> {
+  return PHOTO.test(file.type) ? compressImage(file, 2048, 0.82) : file;
+}

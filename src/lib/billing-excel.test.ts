@@ -111,3 +111,29 @@ describe("consolidado de entregas en Excel", () => {
     expect(buf.length).toBeGreaterThan(0);
   });
 });
+
+describe("líneas con costo pero sin precio referencial", () => {
+  it("el detalle del consolidado no sale vacío: las lista en gris y no las suma en los totales", async () => {
+    const buf = await buildConsolidatedWorkbook({
+      contract: { code: "C-1", name: "Contrato", client: "Cliente" },
+      deliveries: [{ code: "ENT-001", date: "09 nov 2026", dateIso: "2026-11-09", list: "Lista", receivedBy: null, lines: [line({ description: "Sin precio", referenceCents: null }), line({ description: "Omitida", excluded: true }), line({ description: "Sin compra", sources: 0, costCents: 0 })] }],
+    });
+    const wb = new ExcelJS.Workbook();
+    await wb.xlsx.load(buf as unknown as ArrayBuffer);
+    const ws = wb.getWorksheet("Detalle")!;
+    const all: string[] = [];
+    ws.eachRow((row) => row.eachCell((c) => all.push(String(typeof c.value === "object" && c.value && "formula" in c.value ? "" : c.value ?? ""))));
+    const joined = all.join("\n");
+    // Se lista la línea con costo y sin precio, marcada como que no suma.
+    expect(joined).toContain("Sin precio");
+    expect(joined).not.toContain("Sin precio (sin precio referencial");
+    expect(joined).toContain("Observación");
+    expect(joined).toContain("Sin precio referencial: no suma");
+    // La omitida en Revisión y la que no tiene nada asignado siguen fuera.
+    expect(joined).not.toContain("Omitida");
+    expect(joined).not.toContain("Sin compra");
+    expect(joined).toContain("Total · 0 de 1 línea");
+    expect(joined).toContain("2 líneas no se incluyen en este reporte: 1 omitidas en Revisión, 1 sin costo (nada asignado)");
+    expect(joined).toContain("línea en gris tiene costo");
+  });
+});

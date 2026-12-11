@@ -14,12 +14,20 @@ import { DateRangeFilter } from "@/components/date-range-filter";
 import { NavPending, PendingSwap } from "@/components/filter-pending";
 import { Skeleton } from "@/components/ui/skeleton";
 import { formatIso } from "@/lib/dates";
+import { formatCents } from "@/lib/money";
+import { CHIP } from "@/components/filter-chip";
+import { cn } from "@/lib/utils";
 
 export type DeliveryListRow = {
   id: string; number: number; delivered_on: string; received_by: string | null;
   listName: string; lines: number; units: number; voided?: boolean;
+  // Costo total con IVA, transporte y descuento (null: anulada o no disponible) y cuántas líneas no tienen costo conocido.
+  costCents?: number | null; costUnknown?: number;
 };
 const deliveryCode = (n: number) => `ENT-${String(n).padStart(3, "0")}`;
+type Status = "all" | "delivered" | "voided";
+const STATUS_LABEL: Record<Status, string> = { all: "Todas", delivered: "Entregadas", voided: "Anuladas" };
+const STATUS_DOT: Partial<Record<Status, string>> = { delivered: "bg-state-delivered", voided: "bg-muted-foreground/50" };
 const normalize = (value: string) => value.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
 
 // Al cambiar de fechas el servidor vuelve a armar la lista: mientras tanto, filas de esqueleto en lugar de la tabla vieja.
@@ -33,10 +41,15 @@ const ROWS_SKELETON = (
 
 export function DeliveryList({ org, contractId: id, rows, from = "", to = "" }: { org: string; contractId: string; rows: DeliveryListRow[]; from?: string; to?: string }) {
   const [query, setQuery] = useState("");
+  // Estado: todas, solo las entregadas (vigentes) o solo las anuladas.
+  const [status, setStatus] = useState<Status>("all");
   // Entregas elegidas para exportar (sin ninguna, se exportan todas las del filtro).
   const [picked, setPicked] = useState<Set<string>>(new Set());
   const words = normalize(query).trim().split(/\s+/).filter(Boolean);
+  const counts: Record<Status, number> = { all: rows.length, delivered: rows.filter((r) => !r.voided).length, voided: rows.filter((r) => r.voided).length };
   const deliveries = rows.filter((row) => {
+    if (status === "delivered" && row.voided) return false;
+    if (status === "voided" && !row.voided) return false;
     const text = normalize([deliveryCode(row.number), row.voided ? "anulada" : "entregada", row.number, row.delivered_on, formatIso(row.delivered_on), row.listName, row.received_by].join(" "));
     return words.every((word) => text.includes(word));
   });
@@ -62,14 +75,33 @@ export function DeliveryList({ org, contractId: id, rows, from = "", to = "" }: 
   return (
     <NavPending>
     <PageSection className="p-0">
-      {rows.length > 0 && <ConsolidatedExport primary href={`/${org}/contratos/${id}/revision/consolidado/excel`} from={from} to={to} ids={chosen} />}
+      {rows.length > 0 && <ConsolidatedExport primary href={`/${org}/contratos/${id}/revision/consolidado/excel`} pdfHref={`/${org}/contratos/${id}/reportes/cobro-entregas/pdf`} from={from} to={to} ids={chosen} />}
       <PageFigures figures={[{ label: rows.length === 1 ? "Entrega" : "Entregas", value: query.trim() ? `${deliveries.length} de ${rows.length}` : String(rows.length) }]} />
       <SearchBar inline>
         <SearchInput label="Buscar entregas" placeholder="Buscar por entrega, estado, fecha, lista o quién recibe" value={query} onChange={setQuery} />
       </SearchBar>
-      {/* Fechas: este mes, mes anterior, año o un rango propio; el Excel exportado respeta el mismo rango. */}
-      <div className="border-b px-4 py-2">
-        <DateRangeFilter from={from} to={to} />
+      {/* Una sola fila de filtros: el estado en chips (como en Abastecimiento) y, a su lado, las fechas (este mes, mes anterior, año
+          o un rango propio; el Excel exportado respeta el mismo rango). */}
+      <div className="flex items-center gap-2 overflow-x-auto border-b px-4 py-2 [scrollbar-width:none]">
+        <div role="group" aria-label="Filtrar por estado" className="flex shrink-0 items-center gap-2">
+          {(Object.keys(STATUS_LABEL) as Status[]).map((s) => (
+            <button
+              key={s}
+              type="button"
+              aria-pressed={status === s}
+              onClick={() => setStatus(s === "all" || status !== s ? s : "all")}
+              className={cn(CHIP(status === s), counts[s] === 0 && status !== s && "opacity-60")}
+            >
+              {STATUS_DOT[s] && <span aria-hidden className={cn("size-2 rounded-full", STATUS_DOT[s])} />}
+              {STATUS_LABEL[s]}
+              <span className="num text-xs opacity-70">{counts[s]}</span>
+            </button>
+          ))}
+        </div>
+        {/* Las fechas, a la derecha; si no cabe todo, la fila se desliza. */}
+        <div className="ml-auto shrink-0">
+          <DateRangeFilter from={from} to={to} />
+        </div>
       </div>
       <PendingSwap fallback={ROWS_SKELETON}>
       {rows.length === 0 && filtered ? (
@@ -84,7 +116,9 @@ export function DeliveryList({ org, contractId: id, rows, from = "", to = "" }: 
           </Link>
         </div>
       ) : deliveries.length === 0 ? (
-        <p role="status" className="p-6 text-sm text-muted-foreground">Ninguna entrega coincide con la búsqueda.</p>
+        <p role="status" className="p-6 text-sm text-muted-foreground">
+          {status === "all" ? "Ninguna entrega coincide con la búsqueda." : query.trim() ? "Ninguna entrega coincide con la búsqueda y el estado elegidos." : status === "voided" ? "No hay entregas anuladas." : "No hay entregas vigentes."}
+        </p>
       ) : (
         <div className="overflow-x-auto">
           <Table>
@@ -99,6 +133,7 @@ export function DeliveryList({ org, contractId: id, rows, from = "", to = "" }: 
                 <TableHead>Lista</TableHead>
                 <TableHead className="text-right">Líneas</TableHead>
                 <TableHead className="text-right">Unidades</TableHead>
+                <TableHead className="text-right">Costo total</TableHead>
                 <TableHead>Recibe</TableHead>
               </TableRow>
             </TableHeader>
@@ -125,6 +160,13 @@ export function DeliveryList({ org, contractId: id, rows, from = "", to = "" }: 
                   <TableCell>{d.listName}</TableCell>
                   <TableCell className="num text-right">{d.lines}</TableCell>
                   <TableCell className="num text-right">{d.units}</TableCell>
+                  <TableCell className="num whitespace-nowrap text-right">
+                    {d.costCents == null ? "—" : (
+                      <span title={d.costUnknown ? `${d.costUnknown} ${d.costUnknown === 1 ? "línea sin costo conocido no suma" : "líneas sin costo conocido no suman"}` : "Con IVA, transporte y descuento"}>
+                        {formatCents(d.costCents)}{d.costUnknown ? <span className="text-destructive"> *</span> : null}
+                      </span>
+                    )}
+                  </TableCell>
                   <TableCell>{d.received_by ?? "—"}</TableCell>
                 </TableRow>
               ))}

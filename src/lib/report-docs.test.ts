@@ -1,0 +1,75 @@
+import { describe, expect, it } from "vitest";
+import type { BillingExcelLine } from "@/lib/billing-excel";
+import { billingDoc, consolidatedDoc, deliveryDoc, itemsDoc, REPORT_DOCS } from "@/lib/report-docs";
+import { REPORT_BUILDERS } from "@/lib/report-builders";
+import { REPORTS, reportPdfUrl } from "@/lib/reports";
+
+const contract = { code: "P-1", name: "Proceso", client: "Cliente" };
+const line = (o: Partial<BillingExcelLine>): BillingExcelLine => ({
+  description: "Filtro", part_number: "F-1", quantity: 1, unit: "unit", referenceCents: 20000, costCents: 11500, sources: 1, unknown: 0, marginOverride: null, excluded: false, assets: ["Camión"], ...o,
+});
+
+describe("documentos de reportes (PDF)", () => {
+  it("hay un documento para cada reporte del catálogo y para cada exportación de tablas", () => {
+    for (const r of REPORTS) expect(Object.hasOwn(REPORT_DOCS, r.id)).toBe(true);
+    for (const k of Object.keys(REPORT_BUILDERS)) expect(Object.hasOwn(REPORT_DOCS, k)).toBe(true);
+  });
+
+  it("el cobro de una entrega lista las líneas que cuentan, en gris las que no tienen valor final, y no suma estas", () => {
+    const doc = billingDoc({
+      contract,
+      delivery: { code: "ENT-001", date: "05 nov 2026", dateIso: "2026-11-05", list: "Lista", receivedBy: null, voided: true },
+      lines: [line({}), line({ description: "Sin precio", referenceCents: null, costCents: 5000 }), line({ description: "Omitida", excluded: true })],
+      columns: ["n", "desc", "cost", "final", "profit"],
+    });
+    expect(doc.warning).toMatch(/ANULADA/);
+    const [s] = doc.sheets;
+    expect(s.cols.map((c) => c.title)).toEqual(["N.º", "Descripción", "Costo total (c/IVA)", "Valor final", "Utilidad generada", "Observación"]);
+    expect(s.rows).toEqual([[1, "Filtro", 11500, 20000, 8500, ""], [2, "Sin precio", 5000, "—", "—", "Sin precio referencial: no suma"]]);
+    expect(s.muted).toEqual([1]);
+    // Totales solo de lo que cuenta: costo 115, valor 200, utilidad 85.
+    expect(s.totals).toEqual([null, "Total · 1 de 2 líneas", 11500, 20000, 8500, null]);
+    expect(s.notes!.join(" ")).toContain("1 línea no se incluye en este reporte: 1 omitidas en Revisión");
+  });
+
+  it("el consolidado resume cada entrega con su margen", () => {
+    const doc = consolidatedDoc({
+      contract,
+      deliveries: [{ code: "ENT-001", date: "05 nov 2026", dateIso: "2026-11-05", list: "Lista", receivedBy: null, lines: [line({}), line({ excluded: true })] }],
+    });
+    expect(doc.sheets.map((s) => s.name)).toEqual(["Resumen", "Detalle"]);
+    // Margen = (200 − 115) / 115 = 73.9 %.
+    expect(doc.sheets[0].rows[0]).toEqual(["ENT-001", "05 nov 2026", "Lista", 1, 1, 11500, 73.9, 20000, 8500]);
+    expect(doc.sheets[1].cols[1].title).toBe("Entrega");
+  });
+
+  it("la hoja de entrega suma cantidades y costos conocidos y avisa de los que faltan", () => {
+    const doc = deliveryDoc({
+      contract,
+      delivery: { code: "ENT-002", date: "06 nov 2026", list: "Lista", receivedBy: "Juan", voided: false },
+      lines: [
+        { n: 1, date: "06 nov 2026", partNumber: "A", description: "Filtro", asset: "", quantity: 2, unit: "Unidad", products: "Filtro X", suppliers: "Prov", costCents: 3000 },
+        { n: 2, date: "06 nov 2026", partNumber: "B", description: "Perno", asset: "Camión", quantity: 1, unit: "Unidad", products: "", suppliers: "", costCents: null },
+      ],
+      columns: ["n", "desc", "asset", "qty", "cost"],
+    });
+    const [s] = doc.sheets;
+    expect(s.rows).toEqual([[1, "Filtro", "—", 2, 3000], [2, "Perno", "Camión", 1, "—"]]);
+    expect(s.totals).toEqual(["2 líneas", null, null, 3, 3000]);
+    expect(s.notes!.join(" ")).toContain("1 línea no tiene costo conocido");
+  });
+
+  it("los ítems sin costo muestran un guion y no suman", () => {
+    const doc = itemsDoc({ contract, rows: [{ dateIso: "2026-11-05", delivery: "ENT-001", description: "Filtro", assets: [], costCents: 1000 }, { dateIso: "2026-11-05", delivery: "ENT-001", description: "Perno", assets: ["A"], costCents: null }] });
+    expect(doc.sheets[0].rows[1]).toEqual(["05 nov 2026", "ENT-001", "Perno", "A", "—"]);
+    expect(doc.sheets[0].totals![4]).toBe(1000);
+  });
+
+  it("la dirección del PDF lleva lo elegido en el panel", () => {
+    const by = (id: string) => REPORTS.find((r) => r.id === id)!;
+    const base = "/o/contratos/c";
+    expect(reportPdfUrl(by("cobro-entregas"), base, { from: "2026-01-01", deliveries: ["a", "b"], cols: ["n"] })).toBe(`${base}/reportes/cobro-entregas/pdf?desde=2026-01-01&entregas=a%2Cb&cols=n`);
+    expect(reportPdfUrl(by("hoja-entrega"), base, { deliveries: ["d1"] })).toBe(`${base}/reportes/hoja-entrega/pdf?entrega=d1`);
+    expect(reportPdfUrl(by("facturas-pagos"), base, { payState: "pending" })).toBe(`${base}/reportes/facturas-pagos/pdf?estado=pending`);
+  });
+});

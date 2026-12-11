@@ -28,38 +28,41 @@ export async function ownAssetsForLines(supabase: Supabase, lineIds: string[]): 
   return out;
 }
 
-// Activos de cada línea del proceso: los que se le asignaron en Abastecimiento y, si no tiene, los relacionados con los
-// productos asignados a ella (sin repetir). Devuelve línea → lista de nombres.
+// Activos de cada línea del proceso, para los reportes (entregas, revisión, consolidado): los que se le asignaron a la línea en
+// Abastecimiento y, si no tiene ninguno, el de su lista. Devuelve línea → lista de nombres; sin ninguno, la línea no aparece.
+//
+// Ya NO se completa con los activos relacionados con los productos asignados (la tabla de compatibilidad item_assets): esa tabla
+// se llena sola cada vez que un producto se usa en una línea con activo y acumula los de TODOS los procesos anteriores, así que los
+// reportes mostraban activos viejos que nada tenían que ver con esta línea.
 export async function assetsForLines(supabase: Supabase, lineIds: string[]): Promise<Map<string, string[]>> {
   const out = new Map<string, string[]>();
   if (!lineIds.length) return out;
 
   const own = await ownAssetsForLines(supabase, lineIds);
+  for (const [lineId, list] of own) out.set(lineId, list.map((a) => a.name));
   const rest = lineIds.filter((id) => !own.has(id));
+  if (!rest.length) return out;
 
-  const sources: { contract_item_id: string; item_id: string }[] = [];
+  // Sin activos propios: el de la lista a la que pertenece la línea.
+  const lineList = new Map<string, string>();
   for (const ids of chunks(rest)) {
-    const { data } = await supabase.from("supply_sources").select("contract_item_id, item_id").in("contract_item_id", ids);
-    sources.push(...((data ?? []) as { contract_item_id: string; item_id: string }[]));
+    const { data } = await supabase.from("contract_items").select("id, list_id").in("id", ids);
+    for (const r of (data ?? []) as { id: string; list_id: string | null }[]) if (r.list_id) lineList.set(r.id, r.list_id);
   }
-  const itemIds = [...new Set(sources.map((s) => s.item_id))];
-  const links: { item_id: string; asset_id: string }[] = [];
-  for (const ids of chunks(itemIds)) {
-    const { data } = await supabase.from("item_assets").select("item_id, asset_id").in("item_id", ids);
-    links.push(...((data ?? []) as { item_id: string; asset_id: string }[]));
+  const listIds = [...new Set(lineList.values())];
+  const listAsset = new Map<string, string>();
+  for (const ids of chunks(listIds)) {
+    const { data } = await supabase.from("contract_lists").select("id, asset_id").in("id", ids);
+    for (const r of (data ?? []) as { id: string; asset_id: string | null }[]) if (r.asset_id) listAsset.set(r.id, r.asset_id);
   }
   const names = new Map<string, string>();
-  for (const ids of chunks([...new Set(links.map((l) => l.asset_id))])) {
+  for (const ids of chunks([...new Set(listAsset.values())])) {
     const { data } = await supabase.from("assets").select("id, name, brand, model").in("id", ids);
     for (const a of (data ?? []) as { id: string; name: string; brand: string | null; model: string | null }[]) names.set(a.id, label(a));
   }
-  for (const [lineId, list] of own) out.set(lineId, list.map((a) => a.name));
-  const byItem = new Map<string, string[]>();
-  for (const l of links) byItem.set(l.item_id, [...(byItem.get(l.item_id) ?? []), names.get(l.asset_id) ?? ""].filter(Boolean));
-  for (const s of sources) {
-    const cur = out.get(s.contract_item_id) ?? [];
-    for (const a of byItem.get(s.item_id) ?? []) if (!cur.includes(a)) cur.push(a);
-    out.set(s.contract_item_id, cur);
+  for (const [lineId, listId] of lineList) {
+    const name = names.get(listAsset.get(listId) ?? "");
+    if (name) out.set(lineId, [name]);
   }
   return out;
 }

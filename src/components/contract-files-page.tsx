@@ -5,7 +5,8 @@ import { notFound } from "next/navigation";
 import { FilesBoard, type FileRow } from "@/components/files-board";
 import { PageLoading } from "@/components/page-loading";
 import { getContract } from "@/lib/contract-data";
-import { FILES_BUCKET, type FileSource } from "@/lib/files";
+import { type FileSource } from "@/lib/files";
+import { signedUrls } from "@/lib/signed-urls";
 import { pageCount, pageRange, readPage } from "@/lib/pagination";
 import { createClient } from "@/lib/supabase/server";
 
@@ -62,12 +63,12 @@ async function Files({ params, searchParams }: { params: IdParams; searchParams:
     purchaseIds.length ? supabase.from("purchases").select("id, number").in("id", purchaseIds) : Promise.resolve({ data: [] }),
     expenseIds.length ? supabase.from("contract_expenses").select("id, concept").in("id", expenseIds) : Promise.resolve({ data: [] }),
     deliveryIds.length ? supabase.from("deliveries").select("id, number").in("id", deliveryIds) : Promise.resolve({ data: [] }),
-    thumbPaths.length ? supabase.storage.from(FILES_BUCKET).createSignedUrls(thumbPaths, 3600) : Promise.resolve(null),
+    signedUrls(supabase, thumbPaths),
   ]);
   const purchaseName = new Map(((purchases.data ?? []) as { id: string; number: string | null }[]).map((p) => [p.id, p.number ?? "Sin número"]));
   const expenseName = new Map(((expenses.data ?? []) as { id: string; concept: string }[]).map((e) => [e.id, e.concept]));
   const deliveryName = new Map(((deliveries.data ?? []) as { id: string; number: number }[]).map((d) => [d.id, `ENT-${String(d.number).padStart(3, "0")}`]));
-  const thumbUrl = new Map((signed?.data ?? []).map((s) => [s.path, s.signedUrl]));
+  const thumbUrl = signed;
 
   const files: FileRow[] = rows.map((f) => ({
     id: f.id,

@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useCallback, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Camera01Icon, Delete02Icon, ImageAdd01Icon } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
@@ -8,10 +8,11 @@ import { toast } from "sonner";
 import { ConfirmTap } from "@/components/confirm-tap";
 import { deleteFile, getFileUrl } from "@/lib/file-actions";
 import { finishDeliveryPhoto, prepareDeliveryPhoto } from "@/lib/delivery-photo-actions";
-import { FILES_BUCKET, MAX_FILE_BYTES } from "@/lib/files";
+import { FILE_CACHE, FILES_BUCKET, MAX_FILE_BYTES } from "@/lib/files";
 import { createClient } from "@/lib/supabase/client";
 import { compressImage } from "@/lib/image-compress";
 import { makeThumbnail } from "@/lib/thumbnail";
+import { PhotoViewer } from "@/components/photo-viewer";
 
 export type DeliveryPhoto = { id: string; name: string; thumbUrl?: string; createdAt: string };
 
@@ -27,6 +28,8 @@ export function DeliveryPhotos({
   const router = useRouter();
   const input = useRef<HTMLInputElement>(null);
   const [progress, setProgress] = useState<{ done: number; total: number } | null>(null);
+  const [viewing, setViewing] = useState<number | null>(null);
+  const urls = useRef(new Map<string, string>());
 
   async function upload(files: FileList | null) {
     const list = Array.from(files ?? []);
@@ -41,13 +44,13 @@ export function DeliveryPhotos({
         const meta = { name: f.name, size: f.size, type: f.type };
         const prep = await prepareDeliveryPhoto(org, contractId, deliveryId, meta);
         if (prep.error || !prep.path || !prep.token) throw new Error(prep.error ?? "no se pudo preparar la subida");
-        const up = await supabase.storage.from(FILES_BUCKET).uploadToSignedUrl(prep.path, prep.token, f, { contentType: prep.mime });
+        const up = await supabase.storage.from(FILES_BUCKET).uploadToSignedUrl(prep.path, prep.token, f, { contentType: prep.mime, cacheControl: FILE_CACHE });
         if (up.error) throw new Error("no se pudo subir, revisa tu conexión");
         let thumbPath: string | undefined;
         if (prep.thumbPath && prep.thumbToken) {
           const blob = await makeThumbnail(f, 720);
           if (blob) {
-            const t = await supabase.storage.from(FILES_BUCKET).uploadToSignedUrl(prep.thumbPath, prep.thumbToken, blob, { contentType: "image/webp" });
+            const t = await supabase.storage.from(FILES_BUCKET).uploadToSignedUrl(prep.thumbPath, prep.thumbToken, blob, { contentType: "image/webp", cacheControl: FILE_CACHE });
             if (!t.error) thumbPath = prep.thumbPath;
           }
         }
@@ -66,10 +69,23 @@ export function DeliveryPhotos({
     }
   }
 
-  async function open(id: string) {
+  // URL de la foto completa, pedida una sola vez por foto mientras la página está abierta.
+  const resolve = useCallback(async (id: string) => {
+    const known = urls.current.get(id);
+    if (known) return known;
     const res = await getFileUrl(org, contractId, id, "view");
-    if (res.url) window.open(res.url, "_blank", "noopener,noreferrer");
-    else toast.error(res.error ?? "No se pudo abrir la foto.");
+    if (!res.url) {
+      toast.error(res.error ?? "No se pudo abrir la foto.");
+      return null;
+    }
+    urls.current.set(id, res.url);
+    return res.url;
+  }, [org, contractId]);
+
+  async function download(id: string) {
+    const res = await getFileUrl(org, contractId, id, "download");
+    if (res.url) window.location.assign(res.url);
+    else toast.error(res.error ?? "No se pudo descargar la foto.");
   }
 
   async function remove(id: string) {
@@ -100,9 +116,9 @@ export function DeliveryPhotos({
             </button>
           </li>
         )}
-        {photos.map((p) => (
+        {photos.map((p, i) => (
           <li key={p.id} className="group relative aspect-square overflow-hidden rounded-xl border bg-muted">
-            <button type="button" aria-label={`Ver la foto ${p.name}`} onClick={() => void open(p.id)} className="block size-full">
+            <button type="button" aria-label={`Ver la foto ${p.name}`} onClick={() => setViewing(i)} className="block size-full">
               {p.thumbUrl ? (
                 // eslint-disable-next-line @next/next/no-img-element
                 <img src={p.thumbUrl} alt="" loading="lazy" className="size-full object-cover" />
@@ -115,7 +131,7 @@ export function DeliveryPhotos({
               <ConfirmTap
                 variant="secondary"
                 size="icon"
-                className="absolute top-0.5 right-0.5 size-6"
+                className="absolute top-1 right-1 size-8 sm:size-6"
                 aria-label={`Eliminar la foto ${p.name}`}
                 hint="Toca otra vez para eliminar"
                 onConfirm={() => void remove(p.id)}
@@ -126,6 +142,7 @@ export function DeliveryPhotos({
           </li>
         ))}
       </ul>
+      <PhotoViewer photos={photos} index={viewing} onIndexChange={setViewing} resolve={resolve} onDownload={(id) => void download(id)} />
     </div>
   );
 }

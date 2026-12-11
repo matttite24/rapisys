@@ -10,9 +10,10 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } f
 import { FieldError } from "@/components/ui/field";
 import { NativeSelect } from "@/components/ui/native-select";
 import { finishUpload, listFileSources, prepareUpload, type SourceOption } from "@/lib/file-actions";
-import { FILE_ACCEPT, FILES_BUCKET, MAX_FILE_BYTES, formatBytes, resolveMime, type FileSource } from "@/lib/files";
+import { FILE_ACCEPT, FILE_CACHE, FILES_BUCKET, MAX_FILE_BYTES, formatBytes, resolveMime, type FileSource } from "@/lib/files";
 import { createClient } from "@/lib/supabase/client";
 import { makeThumbnail } from "@/lib/thumbnail";
+import { shrinkIfPhoto } from "@/lib/image-compress";
 import { cn } from "@/lib/utils";
 
 // Cargar uno o varios archivos al proceso, a la vez, indicando a qué pertenecen. La subida va directo a Storage con una URL
@@ -55,7 +56,8 @@ export function FilesUploadDialog({
   function add(list: FileList | File[]) {
     const next: File[] = [];
     for (const f of Array.from(list)) {
-      if (f.size > MAX_FILE_BYTES) return setError(`«${f.name}» supera los 15 MB.`);
+      // Una foto grande se achica al subir: el tope de 15 MB se aplica a lo que realmente se sube.
+      if (f.size > (f.type.startsWith("image/") ? MAX_FILE_BYTES * 4 : MAX_FILE_BYTES)) return setError(`«${f.name}» supera los 15 MB.`);
       if (!resolveMime(f.name, f.type)) return setError(`«${f.name}» no es un tipo permitido (PDF, imágenes, Office, CSV o XML).`);
       next.push(f);
     }
@@ -70,19 +72,21 @@ export function FilesUploadDialog({
     setProgress({ done: 0, total: picked.length });
     const supabase = createClient();
     let ok = 0;
-    for (const f of picked) {
+    for (const original of picked) {
+      // Las fotos se achican antes de subir (una de celular pasa de varios MB a unos cientos de KB).
+      const f = await shrinkIfPhoto(original);
       const meta = { name: f.name, size: f.size, type: f.type, source, sourceId: source === "contract" ? null : sourceId };
       try {
         const prep = await prepareUpload(org, contractId, meta);
         if (prep.error || !prep.path || !prep.token) throw new Error(prep.error ?? "No se pudo preparar la subida.");
-        const { error: upErr } = await supabase.storage.from(FILES_BUCKET).uploadToSignedUrl(prep.path, prep.token, f, { contentType: prep.mime });
+        const { error: upErr } = await supabase.storage.from(FILES_BUCKET).uploadToSignedUrl(prep.path, prep.token, f, { contentType: prep.mime, cacheControl: FILE_CACHE });
         if (upErr) throw new Error("No se pudo subir el archivo. Revisa tu conexión.");
         // Miniatura (solo imágenes): si algo falla, el archivo queda igual, sin vista previa.
         let thumbPath: string | undefined;
         if (prep.thumbPath && prep.thumbToken) {
           const blob = await makeThumbnail(f);
           if (blob) {
-            const up = await supabase.storage.from(FILES_BUCKET).uploadToSignedUrl(prep.thumbPath, prep.thumbToken, blob, { contentType: "image/webp" });
+            const up = await supabase.storage.from(FILES_BUCKET).uploadToSignedUrl(prep.thumbPath, prep.thumbToken, blob, { contentType: "image/webp", cacheControl: FILE_CACHE });
             if (!up.error) thumbPath = prep.thumbPath;
           }
         }
@@ -97,7 +101,7 @@ export function FilesUploadDialog({
           toast.success(`${ok} ${ok === 1 ? "archivo cargado" : "archivos cargados"}.`);
           onUploaded?.();
         }
-        return setError(`«${f.name}»: ${e instanceof Error ? e.message : "no se pudo cargar."}`);
+        return setError(`«${original.name}»: ${e instanceof Error ? e.message : "no se pudo cargar."}`);
       }
     }
     toast.success(`${ok} ${ok === 1 ? "archivo cargado" : "archivos cargados"}.`);

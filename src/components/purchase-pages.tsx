@@ -34,6 +34,7 @@ import { centsToInput, formatCents, lineAmounts, vatOf } from "@/lib/money";
 import { supplierDetails } from "@/lib/supplier-names";
 import { createClient } from "@/lib/supabase/server";
 import { cn } from "@/lib/utils";
+import { finalUnitCost } from "@/lib/vat-cost";
 
 type IdParams = Promise<{ org: string; id: string }>;
 type PurchaseParams = Promise<{ org: string; id: string; purchaseId: string }>;
@@ -194,7 +195,7 @@ export function PurchaseNewPage({ params }: { params: IdParams }) {
 // Detalle de una factura completa: sus líneas y la recepción de cada una. Asignarla a líneas del proceso se hace
 // desde Abastecimiento, no aquí.
 const DETAIL_GRID = "grid grid-cols-2 items-center gap-1.5 lg:grid-cols-[1.5rem_8rem_minmax(14rem,1fr)_3.5rem_5.5rem_3rem_6rem_6rem_15rem]";
-// Con transporte repartido, una columna más: el costo real por unidad (con IVA y transporte).
+// Con transporte o descuento, una columna más: el costo real por unidad (con IVA, transporte y descuento).
 const DETAIL_GRID_REAL = "grid grid-cols-2 items-center gap-1.5 lg:grid-cols-[1.5rem_8rem_minmax(14rem,1fr)_3.5rem_5.5rem_3rem_6rem_6rem_6.5rem_15rem]";
 
 async function Detail({ params }: { params: PurchaseParams }) {
@@ -217,7 +218,7 @@ async function Detail({ params }: { params: PurchaseParams }) {
   const [linesRes, supRes, filesRes] = await Promise.all([
     supabase
       .from("purchase_lines")
-      .select("id, item_id, quantity, unit_cost_cents, line_total_cents, vat_rate, received_qty, xml_code, xml_description, new_part_number, is_freight, is_service, unit_freight_cents")
+      .select("id, item_id, quantity, unit_cost_cents, line_total_cents, vat_rate, received_qty, xml_code, xml_description, new_part_number, is_freight, is_service, unit_freight_cents, net_unit_cost_cents")
       .eq("purchase_id", purchaseId)
       .order("position")
       .order("id"),
@@ -239,6 +240,7 @@ async function Detail({ params }: { params: PurchaseParams }) {
     is_freight: boolean;
     is_service: boolean;
     unit_freight_cents: number;
+    net_unit_cost_cents: number | null;
   }[];
 
   const itemIds = [...new Set(lines.flatMap((l) => (l.item_id ? [l.item_id] : [])))];
@@ -276,8 +278,8 @@ async function Detail({ params }: { params: PurchaseParams }) {
     const item = l.item_id ? itemById.get(l.item_id) : undefined;
     // Código tal como vino en la factura; si no hay, el del producto.
     const code = l.new_part_number || l.xml_code || item?.part_numbers?.[0] || item?.sku || "";
-    // Costo real por unidad: precio con IVA más el transporte que le tocó (ya trae su IVA).
-    const real = Math.round(Number(l.unit_cost_cents) * (1 + Number(l.vat_rate) / 100) + Number(l.unit_freight_cents));
+    // Costo final por unidad: precio (con el descuento al pagar, si lo hubo) con IVA, más el transporte que le tocó.
+    const real = Math.round(finalUnitCost(l.net_unit_cost_cents === null ? Number(l.unit_cost_cents) : Number(l.net_unit_cost_cents), Number(l.vat_rate), Number(l.unit_freight_cents)));
     const t = slot(l.id);
     const free = Math.max(0, Number(l.quantity) - Number(l.received_qty) - t.reserved) + t.inStock;
     return { l, a, item, code, real, assigned: t.assigned, free };
@@ -365,7 +367,9 @@ async function Detail({ params }: { params: PurchaseParams }) {
   const pay = paymentState(payable, movements.map((m) => ({ kind: m.kind, amount_cents: m.amount_cents, due_on: m.due_on })), todayEcuador());
   const totalUnits = productLines.reduce((s, l) => s + Number(l.quantity), 0);
   const receivedUnits = productLines.reduce((s, l) => s + Number(l.received_qty), 0);
-  const grid = freightTotal > 0 ? DETAIL_GRID_REAL : DETAIL_GRID;
+  // La columna de costo final se ve cuando difiere del precio con IVA: hay transporte repartido o un descuento al pagar.
+  const showReal = freightTotal > 0 || lines.some((l) => !l.is_freight && l.net_unit_cost_cents !== null);
+  const grid = showReal ? DETAIL_GRID_REAL : DETAIL_GRID;
   // Acción de la recepción, junto a la tabla: recibir lo pendiente o, en un proceso a crédito con todo recibido, crear la lista y abastecer.
   const tableAction =
     canAct && pendingUnits > 0 ? (
@@ -482,7 +486,7 @@ async function Detail({ params }: { params: PurchaseParams }) {
           <span className="text-right">IVA %</span>
           <span className="text-right">Subtotal</span>
           <span className="text-right">Total c/IVA</span>
-          {freightTotal > 0 && <span className="text-right" title="Precio con IVA más el transporte repartido, por unidad">Costo real/u</span>}
+          {showReal && <span className="text-right" title="Precio con IVA, más el transporte repartido, menos el descuento al pagar, por unidad">Costo real/u</span>}
           <span className="text-right">Recepción</span>
         </div>
         <ul className="divide-y">
@@ -523,7 +527,7 @@ async function Detail({ params }: { params: PurchaseParams }) {
                   <span className="num text-right"><span className={hint}>IVA </span>{Number(l.vat_rate)}%</span>
                   <span className="num text-right"><span className={hint}>Subtotal </span>{formatCents(a.subtotal)}</span>
                   <span className="num text-right"><span className={hint}>Total c/IVA </span>{formatCents(a.total)}</span>
-                  {freightTotal > 0 && (
+                  {showReal && (
                     <span className="num text-right font-medium" title="Precio con IVA más el transporte repartido, por unidad">
                       <span className={hint}>Costo real/u </span>
                       {l.is_freight ? "—" : formatCents(real)}

@@ -1,5 +1,6 @@
 // Libro de Excel del detalle de una entrega: una fila por línea entregada, con la fecha, el activo, los productos de la bodega que la
 // cubrieron y su costo final (con IVA y con el descuento al pagar). Los costos son los de abastecimiento, los de la pantalla.
+import { applyExcelFont } from "@/lib/excel-font";
 import ExcelJS from "exceljs";
 import { DELIVERY_COLUMNS, type DeliveryColumnKey } from "@/lib/delivery-columns";
 
@@ -129,6 +130,7 @@ export async function buildDeliveryWorkbook(input: DeliveryExcelInput): Promise<
     total.getCell(idx("cost")).value = { formula: `SUM(${L}${first}:${L}${end})`, result: input.lines.reduce((s, l) => s + (l.costCents ?? 0), 0) / 100 };
     total.getCell(idx("cost")).numFmt = USD;
   }
+  applyExcelFont(wb);
   const out = await wb.xlsx.writeBuffer();
   return Buffer.from(out as ArrayBuffer);
 }

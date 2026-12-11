@@ -39,6 +39,16 @@ export async function inviteMember(
   if (!orgId) return { error: "No encontramos la organización." };
 
   const supabase = await createClient();
+  // Una invitación vencida y sin aceptar ya no se ve en la lista, pero sigue ocupando el lugar de "pendiente" para ese correo
+  // (índice único) y no se podía volver a invitar. Se borra antes de crear la nueva (RLS: solo un administrador puede).
+  const { error: staleError } = await supabase
+    .from("invitations")
+    .delete()
+    .eq("organization_id", orgId)
+    .ilike("email", email.replace(/[\\%_]/g, "\\$&"))
+    .is("accepted_at", null)
+    .lte("expires_at", new Date().toISOString());
+  if (staleError) return { error: friendly(staleError) };
   const { data: settings } = await supabase.from("organizations").select("invitation_days").eq("id", orgId).maybeSingle();
   const days = Number(settings?.invitation_days ?? 7);
   const expires = new Date(Date.now() + days * 86_400_000).toISOString();

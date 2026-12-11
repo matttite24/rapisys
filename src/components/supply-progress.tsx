@@ -15,7 +15,7 @@ export const STATE: Record<SupplyState, { label: string; dot: string; tone: Tone
 
 // Avance en una sola línea, junto a la etiqueta del estado: mini barra y «cubierto/pedido». El detalle (por llegar,
 // entregadas) va en el título y en el panel.
-export function MiniProgress({ stock, purchased = 0, delivered = 0, total, className }: { stock: number; purchased?: number; delivered?: number; total: number; className?: string }) {
+export function MiniProgress({ stock, purchased = 0, delivered = 0, total, className, hideCount }: { stock: number; purchased?: number; delivered?: number; total: number; className?: string; hideCount?: boolean }) {
   const pct = (n: number) => (total > 0 ? Math.min(100, (n / total) * 100) : 0);
   const covered = stock + purchased;
   const detail = [
@@ -25,14 +25,14 @@ export function MiniProgress({ stock, purchased = 0, delivered = 0, total, class
   ].filter(Boolean).join(" · ");
   return (
     <span className={cn("inline-flex items-center gap-2", className)} title={detail}>
-      <span className="flex h-1 min-w-10 flex-1 overflow-hidden rounded-full bg-foreground/10" aria-hidden>
+      <span className="flex h-1 min-w-0 flex-1 overflow-hidden rounded-full bg-foreground/10" aria-hidden>
         <span className="bg-state-delivered" style={{ width: `${pct(delivered)}%` }} />
         <span className="bg-state-stock" style={{ width: `${pct(Math.max(0, stock - delivered))}%` }} />
         <span className="bg-state-arriving" style={{ width: `${pct(purchased)}%` }} />
       </span>
-      <span className="num min-w-9 text-right text-xs text-muted-foreground">
+      <span className={hideCount ? "sr-only" : "num min-w-9 text-right text-xs text-muted-foreground"}>
         <span className="sr-only">{detail}</span>
-        <span aria-hidden>{covered}/{total}</span>
+        {!hideCount && <span aria-hidden>{covered}/{total}</span>}
       </span>
     </span>
   );

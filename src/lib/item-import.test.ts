@@ -1,0 +1,74 @@
+import { describe, expect, it } from "vitest";
+import { buildRows, findRepeats, guessHeaderRow, guessMapping, headersOf, normalizeGrid, parseMoney, parsePercent, payloadOf, resultCsv, TEMPLATE } from "./item-import";
+import { splitCsv } from "./item-csv";
+
+describe("encabezados y conciliación de columnas", () => {
+  it("halla la fila de encabezados debajo de un título y omite lo de arriba", () => {
+    const g = normalizeGrid([["REPORTE DE INVENTARIO"], ["", ""], ["Código interno", "Nombre", "Unidad de medida", "Saldo"], ["A-1", "Filtro", "UND", "3"]]);
+    expect(guessHeaderRow(g)).toBe(1);
+  });
+  it("reconoce encabezados con o sin tildes, y no repite un campo", () => {
+    expect(guessMapping(["Código Interno", "NOMBRE", "Descripción", "Saldo", "Nombre", "P.V.P."])).toEqual(["internalCode", "name", "description", null, null, null]);
+    expect(guessMapping(["N.º de parte 1", "Precio al por menor", "Margen %"])).toEqual(["part1", "retail", "margin"]);
+  });
+  it("la plantilla se reconoce completa", () => {
+    const head = splitCsv(TEMPLATE)[0];
+    expect(guessMapping(head).every(Boolean)).toBe(true);
+  });
+  it("sin encabezados, las columnas se llaman por su letra", () => {
+    expect(headersOf([["a", "b", "c"]], null)).toEqual(["Columna A", "Columna B", "Columna C"]);
+  });
+});
+
+describe("montos y porcentajes", () => {
+  it("lee los formatos de dinero comunes", () => {
+    expect(parseMoney("1.234,56")).toBe(123456);
+    expect(parseMoney("1,234.56")).toBe(123456);
+    expect(parseMoney("$ 12")).toBe(1200);
+    expect(parseMoney("12,5")).toBe(1250);
+    expect(parseMoney("1,250")).toBe(125000);
+    expect(parseMoney("")).toBeNull();
+    expect(parseMoney("doce")).toBeNaN();
+  });
+  it("lee porcentajes, también como fracción", () => {
+    expect(parsePercent("40")).toBe(40);
+    expect(parsePercent("35,5 %")).toBe(35.5);
+    expect(parsePercent("0.4")).toBe(40);
+    expect(parsePercent("2000")).toBeNaN();
+  });
+});
+
+describe("filas", () => {
+  const grid = normalizeGrid([
+    ["Nombre", "SKU", "Código interno", "N.º de parte 1", "N.º de parte 2", "PVP", "Margen"],
+    ["filtro de aceite", "f-1", "a1", "oem-9", "OEM-9", "1.234,50", "35"],
+    ["", "f-2", "", "", "", "", ""],
+    ["bujía", "", "", "", "", "caro", ""],
+    ["filtro duplicado", "F-1", "", "", "", "", ""],
+    ["Bujía", "", "", "", "", "", ""],
+  ]);
+  const rows = buildRows(grid, 0, guessMapping(grid[0]));
+
+  it("arma la fila en mayúsculas, con números de parte sin repetir y montos en centavos", () => {
+    expect(rows[0]).toMatchObject({ line: 2, name: "FILTRO DE ACEITE", sku: "F-1", internalCode: "A1", parts: ["OEM-9"], retailCents: 123450, margin: 35 });
+    expect(rows[0].filled).toEqual(expect.arrayContaining(["name", "sku", "internalCode", "part1", "retail", "margin"]));
+  });
+  it("marca los problemas: sin nombre, precio inválido", () => {
+    expect(rows[1].error).toBe("Falta el nombre.");
+    expect(rows[2].error).toMatch(/precio/);
+  });
+  it("detecta repetidos por SKU (sin distinguir mayúsculas) y por nombre cuando no hay códigos", () => {
+    expect(findRepeats(rows)).toEqual([null, null, null, 0, 2]);
+  });
+  it("al actualizar solo manda lo que trae la fila", () => {
+    const p = payloadOf(4, rows[4], "replace", "item-1");
+    expect(p).toMatchObject({ i: 4, mode: "replace", id: "item-1", name: "BUJÍA", sku: null, retail_price_cents: null, margin_percent: null, part_numbers: null });
+    expect(payloadOf(0, rows[0], "create", "x").id).toBeNull();
+  });
+});
+
+describe("reporte", () => {
+  it("escapa punto y coma y comillas", () => {
+    expect(resultCsv([{ line: 2, name: 'A; "B"', sku: "", result: "Creado", detail: "" }])).toBe('Fila;Nombre;SKU;Resultado;Detalle\n2;"A; ""B""";;Creado;\n');
+  });
+});
