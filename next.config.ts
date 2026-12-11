@@ -8,8 +8,9 @@ const nextConfig: NextConfig = {
     serverActions: { bodySizeLimit: "5mb" },
   },
   cacheComponents: true,
-  // pdfmake (y pdfkit, que va dentro) se cargan con require de Node, sin empaquetar: leen sus fuentes de disco.
-  serverExternalPackages: ["pdfmake"],
+  // pdfmake NO va como paquete externo: es CommonJS y carga dependencias que solo son ES Modules (@noble/hashes, linebreak), y el
+  // require() de Node en Vercel no las abre (ERR_REQUIRE_ESM). Empaquetado por Next funciona en cualquier Node. Sus fuentes Roboto se
+  // leen de disco al generar el PDF (report-pdf): por eso van incluidas en las rutas de PDF (abajo).
   // La fuente Roboto del PDF se lee de node_modules al generar el archivo: se incluye en el paquete de la ruta.
   outputFileTracingIncludes: {
     "/[org]/contratos/[id]/reportes/[report]/pdf": ["./node_modules/pdfmake/fonts/Roboto/*.ttf"],
