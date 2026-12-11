@@ -1,8 +1,7 @@
 import { Suspense } from "react";
 import { connection } from "next/server";
 import { redirect } from "next/navigation";
-import { WarehouseBoard, WarehouseError } from "@/components/warehouse-board";
-import { PageLoading } from "@/components/page-loading";
+import { WarehouseBoard, WarehouseError, WarehouseFallback } from "@/components/warehouse-board";
 import { loadWarehouse } from "@/lib/warehouse-data";
 import { stockFilter, warehouseKind } from "@/lib/warehouse";
 import { PAGE_SIZE, pageCount, readPage } from "@/lib/pagination";
@@ -21,5 +20,5 @@ async function List({ params, searchParams }: Props) {
   return <WarehouseBoard org={org} initial={view} />;
 }
 export function WarehouseListPage(props: Props) {
-  return <Suspense fallback={<PageLoading />}><List {...props} /></Suspense>;
+  return <Suspense fallback={<WarehouseFallback />}><List {...props} /></Suspense>;
 }

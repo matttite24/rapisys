@@ -1,4 +1,4 @@
-import { PageLoading } from "@/components/page-loading";
+import { TableSkeleton } from "@/components/table-skeleton";
 import { FormLoading } from "@/components/form-loading";
 import { fetchIn, ok, fetchAllRes } from "@/lib/db-error";
 import { Badge } from "@/components/ui/badge";
@@ -56,7 +56,8 @@ async function List({ params }: { params: IdParams }) {
   await connection();
   const [{ org, id }, supabase] = await Promise.all([params, createClient()]);
 
-  const [found, pRes, totRes] = await Promise.all([
+  // Primera ronda: todo lo que solo depende del proceso (antes el transporte, los proveedores y los pagos iban en rondas aparte).
+  const [found, pRes, totRes, freightRes] = await Promise.all([
     getContract(org, id),
     fetchAllRes<Record<string, unknown>>("facturas", (from, to) =>
       supabase
@@ -74,6 +75,15 @@ async function List({ params }: { params: IdParams }) {
         .eq("contract_id", id)
         .order("purchase_id")
         .range(from, to)),
+    // Transporte que viene como línea de la factura (con su IVA), por factura. El de «Añadir transporte» ya está en la factura.
+    fetchAllRes<Record<string, unknown>>("transporte de facturas", (from, to) =>
+      supabase
+        .from("purchase_lines")
+        .select("purchase_id, quantity, unit_cost_cents, line_total_cents, vat_rate, purchases!inner(contract_id)")
+        .eq("is_freight", true)
+        .eq("purchases.contract_id", id)
+        .order("id")
+        .range(from, to)),
   ]);
   if (!found) notFound();
   ok("facturas", pRes);
@@ -89,15 +99,6 @@ async function List({ params }: { params: IdParams }) {
   }[];
   ok("totales de facturas", totRes);
 
-  // Transporte que viene como línea de la factura (con su IVA), por factura. El de «Añadir transporte» ya está en la factura.
-  const freightRes = await fetchAllRes<Record<string, unknown>>("transporte de facturas", (from, to) =>
-    supabase
-      .from("purchase_lines")
-      .select("purchase_id, quantity, unit_cost_cents, line_total_cents, vat_rate, purchases!inner(contract_id)")
-      .eq("is_freight", true)
-      .eq("purchases.contract_id", id)
-      .order("id")
-      .range(from, to));
   ok("transporte de facturas", freightRes);
   const lineFreight = new Map<string, number>();
   for (const l of (freightRes.data ?? []) as { purchase_id: string; quantity: number; unit_cost_cents: number; line_total_cents: number | null; vat_rate: number }[]) {
@@ -116,13 +117,15 @@ async function List({ params }: { params: IdParams }) {
       received: number;
     }[]).map((t) => [t.purchase_id, t]),
   );
-  const supplier = await supplierDetails(supabase, purchases.map((p) => p.supplier_id));
   const canAct = found.c.status === "in_progress";
 
-  // Pagos, créditos y anticipos de cada factura, para mostrar su estado de pago.
-  const { data: payRows } = purchases.length
-    ? await supabase.from("purchase_payments").select("purchase_id, kind, amount_cents, due_on").in("purchase_id", purchases.map((p) => p.id)).limit(5000)
-    : { data: [] };
+  // Segunda ronda, a la vez: los proveedores de las facturas y sus pagos, créditos y anticipos (para el estado de pago).
+  const [supplier, { data: payRows }] = await Promise.all([
+    supplierDetails(supabase, purchases.map((p) => p.supplier_id)),
+    purchases.length
+      ? supabase.from("purchase_payments").select("purchase_id, kind, amount_cents, due_on").in("purchase_id", purchases.map((p) => p.id)).limit(5000)
+      : Promise.resolve({ data: [] }),
+  ]);
   const byPurchase = new Map<string, { kind: Movement["kind"]; amount_cents: number; due_on: string | null }[]>();
   for (const r of (payRows ?? []) as { purchase_id: string; kind: Movement["kind"]; amount_cents: number; due_on: string | null }[]) {
     byPurchase.set(r.purchase_id, [...(byPurchase.get(r.purchase_id) ?? []), { kind: r.kind, amount_cents: Number(r.amount_cents), due_on: r.due_on }]);
@@ -185,37 +188,51 @@ async function List({ params }: { params: IdParams }) {
 
 type PurchaseView = "facturas" | "servicios" | "remanentes";
 
-// Compras en tres vistas: las facturas, los servicios cargados con ellas y lo comprado que no se asignó a ninguna línea (remanentes).
-// La vista viaja en la dirección (?vista=); el servidor entrega solo la activa.
-async function Purchases({ params, searchParams }: { params: IdParams; searchParams: Search }) {
+// La vista activa de Compras (la que dice ?vista=; sin ella, las facturas).
+async function PurchaseViewBody({ params, searchParams }: { params: IdParams; searchParams: Search }) {
   await connection();
   const [{ org, id }, sp, supabase] = await Promise.all([params, searchParams, createClient()]);
   const raw = Array.isArray(sp.vista) ? sp.vista[0] : sp.vista;
   const view: PurchaseView = raw === "servicios" || raw === "remanentes" ? raw : "facturas";
-  // Conteos de las pestañas: baratos. El de remanentes se calcula al abrir esa vista.
-  const [{ count: invoices }, { count: services }] = await Promise.all([
-    supabase.from("purchases").select("id", { count: "exact", head: true }).eq("contract_id", id),
-    supabase.from("purchase_lines").select("id, purchases!inner(contract_id)", { count: "exact", head: true }).eq("purchases.contract_id", id).eq("is_service", true),
-  ]);
+  return view === "servicios" ? <ServicesView supabase={supabase} org={org} id={id} />
+    : view === "remanentes" ? <RemnantsView supabase={supabase} org={org} id={id} page={readPage(sp)} />
+    : <List params={params} />;
+}
+
+// Conteos de las pestañas: baratos, y no hacen esperar a nada (la fila se pinta ya y el número llega después). El de remanentes se
+// calcula al abrir esa vista. Si un conteo falla, queda en 0.
+function tabCounts(params: IdParams) {
+  const counts = params.then(async ({ id }) => {
+    // Leen la sesión: solo al pedir la página, nunca al prerenderizar (mientras tanto la pestaña se ve sin número).
+    await connection();
+    const supabase = await createClient();
+    // Solo las consultas caen a 0 si fallan; la espera de connection() no se toca.
+    return Promise.all([
+      supabase.from("purchases").select("id", { count: "exact", head: true }).eq("contract_id", id),
+      supabase.from("purchase_lines").select("id, purchases!inner(contract_id)", { count: "exact", head: true }).eq("purchases.contract_id", id).eq("is_service", true),
+    ]).then(
+      ([{ count: invoices }, { count: services }]) => ({ invoices: invoices ?? 0, services: services ?? 0 }),
+      () => ({ invoices: 0, services: 0 }),
+    );
+  });
+  return { invoices: counts.then((c) => c.invoices), services: counts.then((c) => c.services) };
+}
+
+// Compras en tres vistas: las facturas, los servicios cargados con ellas y lo comprado que no se asignó a ninguna línea (remanentes).
+// La vista viaja en la dirección (?vista=); el servidor entrega solo la activa. Las pestañas quedan fijas: solo la tabla carga.
+export function PurchaseListPage({ params, searchParams }: { params: IdParams; searchParams: Search }) {
+  const counts = tabCounts(params);
   const views = [
-    { key: "facturas", label: "Facturas", count: invoices ?? 0 },
-    { key: "servicios", label: "Servicios", count: services ?? 0 },
+    { key: "facturas", label: "Facturas", count: counts.invoices },
+    { key: "servicios", label: "Servicios", count: counts.services },
     { key: "remanentes", label: "Remanentes" },
   ];
   return (
-    <ViewTabs label="Vistas de compras" views={views} active={view}>
-      {view === "servicios" ? <ServicesView supabase={supabase} org={org} id={id} />
-        : view === "remanentes" ? <RemnantsView supabase={supabase} org={org} id={id} page={readPage(sp)} />
-        : <List params={params} />}
+    <ViewTabs label="Vistas de compras" views={views}>
+      <Suspense fallback={<TableSkeleton rows={8} cols={11} />}>
+        <PurchaseViewBody params={params} searchParams={searchParams} />
+      </Suspense>
     </ViewTabs>
-  );
-}
-
-export function PurchaseListPage({ params, searchParams }: { params: IdParams; searchParams: Search }) {
-  return (
-    <Suspense fallback={<PageLoading />}>
-      <Purchases params={params} searchParams={searchParams} />
-    </Suspense>
   );
 }
 

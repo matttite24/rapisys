@@ -3,6 +3,7 @@ import type { BillingExcelLine } from "@/lib/billing-excel";
 import { billingDoc, consolidatedDoc, deliveryDoc, itemsDoc, REPORT_DOCS } from "@/lib/report-docs";
 import { REPORT_BUILDERS } from "@/lib/report-builders";
 import { REPORTS, reportPdfUrl } from "@/lib/reports";
+import { showCell } from "@/lib/report-cells";
 
 const contract = { code: "P-1", name: "Proceso", client: "Cliente" };
 const line = (o: Partial<BillingExcelLine>): BillingExcelLine => ({
@@ -39,7 +40,9 @@ describe("documentos de reportes (PDF)", () => {
     });
     expect(doc.sheets.map((s) => s.name)).toEqual(["Resumen", "Detalle"]);
     // Margen = (200 − 115) / 115 = 73.9 %.
-    expect(doc.sheets[0].rows[0]).toEqual(["ENT-001", "05 nov 2026", "Lista", 1, 0, 1, 11500, 73.9, 20000, 8500]);
+    // La fecha va en ISO: Excel la escribe como fecha y el PDF y la impresión la leen «05 nov 2026».
+    expect(doc.sheets[0].rows[0]).toEqual(["ENT-001", "2026-11-05", "Lista", 1, 0, 1, 11500, 73.9, 20000, 8500]);
+    expect(showCell(doc.sheets[0].rows[0][1], doc.sheets[0].cols[1].fmt)).toBe("05 nov 2026");
     expect(doc.sheets[1].cols[1].title).toBe("Entrega");
   });
 
@@ -49,7 +52,7 @@ describe("documentos de reportes (PDF)", () => {
       deliveries: [{ code: "ENT-002", date: "06 nov 2026", dateIso: "2026-11-06", list: "Lista", receivedBy: null, lines: [line({ referenceCents: null }), line({ excluded: true })] }],
     });
     // Sin precio referencial: la línea tiene costo ($115) pero no cuenta para valor final, margen ni utilidad.
-    expect(doc.sheets[0].rows[0]).toEqual(["ENT-002", "06 nov 2026", "Lista", 0, 1, 1, 11500, 0, 0, 0]);
+    expect(doc.sheets[0].rows[0]).toEqual(["ENT-002", "2026-11-06", "Lista", 0, 1, 1, 11500, 0, 0, 0]);
     expect(doc.sheets[0].totals?.[6]).toBe(11500);
   });
 
@@ -71,7 +74,7 @@ describe("documentos de reportes (PDF)", () => {
 
   it("los ítems sin costo muestran un guion y no suman", () => {
     const doc = itemsDoc({ contract, rows: [{ dateIso: "2026-11-05", delivery: "ENT-001", description: "Filtro", assets: [], costCents: 1000 }, { dateIso: "2026-11-05", delivery: "ENT-001", description: "Perno", assets: ["A"], costCents: null }] });
-    expect(doc.sheets[0].rows[1]).toEqual(["05 nov 2026", "ENT-001", "Perno", "A", "—"]);
+    expect(doc.sheets[0].rows[1]).toEqual(["2026-11-05", "ENT-001", "Perno", "A", "—"]);
     expect(doc.sheets[0].totals![4]).toBe(1000);
   });
 

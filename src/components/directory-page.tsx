@@ -1,8 +1,7 @@
 import { Suspense } from "react";
 import { connection } from "next/server";
 import { redirect } from "next/navigation";
-import { DirectoryBoard, DirectoryError } from "@/components/directory-board";
-import { PageLoading } from "@/components/page-loading";
+import { DirectoryBoard, DirectoryError, DirectoryFallback } from "@/components/directory-board";
 import { loadDirectory } from "@/lib/directory-data";
 import { directoryParams, directoryScope } from "@/lib/directory";
 import { PAGE_SIZE, pageCount, readPage } from "@/lib/pagination";
@@ -18,4 +17,4 @@ async function List({ params, searchParams }: Props) {
   if (view.page > pageCount(view.total, PAGE_SIZE)) redirect(`/${org}/directorio?${directoryParams(view.scope, view.q, pageCount(view.total, PAGE_SIZE))}`);
   return <DirectoryBoard org={org} initial={view} />;
 }
-export function DirectoryPage(props: Props) { return <Suspense fallback={<PageLoading />}><List {...props} /></Suspense>; }
+export function DirectoryPage(props: Props) { return <Suspense fallback={<DirectoryFallback />}><List {...props} /></Suspense>; }

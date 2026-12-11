@@ -2,7 +2,8 @@
 
 import Link from "next/link";
 import { Add01Icon } from "@hugeicons/core-free-icons";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
+import { ListFallback } from "@/components/list-fallback";
 import { HeaderAction } from "@/components/header-action";
 import { PageFigures, PagePagination } from "@/components/page-shortcuts";
 import { PageSection } from "@/components/page-section";
@@ -21,6 +22,16 @@ function DirectorySearch({ q, managers, onSearch }: { q: string; managers: boole
   const [draft, setDraft] = useState({ q, text: q });
   if (draft.q !== q) setDraft({ q, text: q });
   return <SearchInput label={managers ? "Buscar responsables" : "Buscar clientes"} placeholder="Buscar por nombre, RUC, cédula o dirección" value={draft.q === q ? draft.text : q} onChange={(text) => setDraft({ q, text })} onSearch={onSearch} />;
+}
+// Primera carga del directorio: búsqueda y cabecera (clientes o responsables, según ?grupo=) ya en su sitio; solo las filas en esqueleto.
+export function DirectoryFallback() {
+  const managers = useSearchParams().get("grupo") === "responsables";
+  return (
+    <ListFallback
+      columns={managers ? ["Nombre", "RUC / cédula", "Dirección"] : ["Nombre", "Tipo", "RUC / cédula", "Dirección"]}
+      search={{ label: managers ? "Buscar responsables" : "Buscar clientes", placeholder: "Buscar por nombre, RUC, cédula o dirección" }}
+    />
+  );
 }
 export function DirectoryError({ message, onRetry }: { message: string; onRetry?: () => void }) {
   const router = useRouter();

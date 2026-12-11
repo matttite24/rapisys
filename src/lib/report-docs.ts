@@ -8,6 +8,7 @@ import { queryDate } from "@/lib/date-params";
 import { formatIso } from "@/lib/dates";
 import { DELIVERY_COLUMNS } from "@/lib/delivery-columns";
 import type { DeliveryExcelInput } from "@/lib/delivery-excel";
+import type { InvoicesExcelInput } from "@/lib/invoices-excel";
 import { loadInvoiceData, MAX_INVOICES } from "@/lib/invoice-data";
 import { REPORT_BUILDERS } from "@/lib/report-builders";
 import { contractInfo, loadConsolidated, loadDeliveryBilling, loadDeliverySheet, loadItems, type ContractInfo, type ContractRef, type Loaded } from "@/lib/report-loaders";
@@ -34,7 +35,9 @@ const round1 = (x: number) => Math.round(x * 10) / 10;
 // La misma selección que el Excel: las líneas que cuentan y, en gris, las que tienen costo pero no valor final (su costo suma, su valor no). Las omitidas
 // en Utilidad y las que no tienen nada asignado no se listan: una nota dice cuántas son y por qué.
 type DetailRow = { delivery: string; dateIso: string; line: BillingExcelLine };
-const BILLING_FMT: Partial<Record<BillingColumnKey, TableCol["fmt"]>> = { n: "int", qty: "qty", cost: "usd", margin: "pct", final: "usd", profit: "usd", part: "text" };
+const BILLING_FMT: Partial<Record<BillingColumnKey, TableCol["fmt"]>> = { n: "int", date: "date", qty: "qty", cost: "usd", margin: "pct", final: "usd", profit: "usd", part: "text" };
+// En Excel, la utilidad de cada línea es una fórmula (valor final − costo) cuando ambas columnas van en la hoja.
+const BILLING_FORMULA: Partial<Record<BillingColumnKey, string>> = { profit: "{final}-{cost}" };
 
 export function billingDetailSheet(name: string, title: string, rows: DetailRow[], columns: BillingColumnKey[], extraNotes: string[] = []): TableSheet {
   const base = BILLING_COLUMNS.filter((c) => columns.includes(c.key));
@@ -45,14 +48,14 @@ export function billingDetailSheet(name: string, title: string, rows: DetailRow[
   const omitted = rows.length - listed.length;
   const withObs = pending.length > 0 && base.length > 0;
 
-  const cols: TableCol[] = [...base.map((c) => ({ title: c.title, width: c.width, fmt: BILLING_FMT[c.key] })), ...(withObs ? [{ title: "Observación", width: 26 }] : [])];
+  const cols: TableCol[] = [...base.map((c) => ({ title: c.title, width: c.width, fmt: BILLING_FMT[c.key], key: c.key, formula: BILLING_FORMULA[c.key] })), ...(withObs ? [{ title: "Observación", width: 26 }] : [])];
   const out: Cell[][] = listed.map(({ r: { line: l, delivery, dateIso }, calc }, i) => {
     const waiting = !calc.counts;
     const value = (k: BillingColumnKey): Cell => {
       switch (k) {
         case "n": return i + 1;
         case "delivery": return delivery;
-        case "date": return formatIso(dateIso);
+        case "date": return dateIso;
         case "part": return l.part_number ?? "";
         case "desc": return l.description;
         case "asset": return l.assets?.length ? l.assets.join("; ") : "—";
@@ -85,10 +88,14 @@ export function billingDetailSheet(name: string, title: string, rows: DetailRow[
 
   return {
     name, title, cols, rows: out, totals,
+    // Excel: costo y valor final suman la columna (los «—» no cuentan); utilidad y margen del total son fórmulas solo si todas las líneas
+    // tienen valor final (si no, el total de utilidad no es «valor final − costo» de la hoja y queda el valor calculado).
+    totalFormulas: { cost: "SUM", final: "SUM", ...(pending.length === 0 ? { profit: "{final}-{cost}", margin: "IF({cost}>0,{profit}/{cost}*100,0)" } : {}) },
     muted: listed.map((x, i) => (x.calc.counts ? -1 : i)).filter((i) => i >= 0),
     empty: "No hay líneas con costo para este reporte.",
     notes: [
       "Costo total = lo realmente pagado por lo asignado a la línea, con IVA. Margen aplicado = utilidad ÷ costo total. Utilidad generada = valor final − costo total.",
+      columns.includes("asset") ? "Activo = vehículo o maquinaria con el que se relaciona el producto de la línea (se define en el item de la bodega)." : "",
       omitted > 0 ? `${omitted} ${omitted === 1 ? "línea no se incluye" : "líneas no se incluyen"} en este reporte${omittedWhy(rows.map((r) => r.line))}.` : "",
       pending.length > 0 ? `${pending.length} ${pending.length === 1 ? "línea en gris tiene" : "líneas en gris tienen"} costo pero todavía no valor final (sin precio referencial ni margen ajustado): su costo suma en el costo total, pero no en valor final, utilidad ni margen.` : "",
       counted.length === 0 && rows.length > 0 ? "Ninguna línea tiene costo y valor final calculados todavía. Revisa las líneas en Utilidad: asigna lo que falta y el precio referencial." : "",
@@ -120,11 +127,12 @@ export function consolidatedDoc(input: ConsolidatedInput): ReportDoc {
       {
         name: "Resumen", title: "Resumen por entrega",
         cols: [
-          { title: "Entrega", width: 11 }, { title: "Fecha de entrega", width: 13 }, { title: "Lista", width: 26 }, { title: "Líneas incluidas", width: 9, fmt: "int" },
-          { title: "Sin valor final", width: 9, fmt: "int" }, { title: "Líneas omitidas", width: 9, fmt: "int" }, { title: "Costo total (c/IVA)", width: 15, fmt: "usd" },
-          { title: "Margen aplicado", width: 10, fmt: "pct" }, { title: "Valor final", width: 15, fmt: "usd" }, { title: "Utilidad generada", width: 15, fmt: "usd" },
+          { title: "Entrega", width: 11 }, { title: "Fecha de entrega", width: 13, fmt: "date" }, { title: "Lista", width: 26 }, { title: "Líneas incluidas", width: 9, fmt: "int", key: "counted" },
+          { title: "Sin valor final", width: 9, fmt: "int", key: "pending" }, { title: "Líneas omitidas", width: 9, fmt: "int", key: "omitted" }, { title: "Costo total (c/IVA)", width: 15, fmt: "usd", key: "cost" },
+          { title: "Margen aplicado", width: 10, fmt: "pct" }, { title: "Valor final", width: 15, fmt: "usd", key: "final" }, { title: "Utilidad generada", width: 15, fmt: "usd", key: "profit" },
         ],
-        rows: summary.map((s) => [s.d.code, s.d.date, s.d.list, s.counted, s.pending, s.omitted, s.cost, margin(s.countedCost, s.final), s.final, s.final - s.countedCost]),
+        totalFormulas: { counted: "SUM", pending: "SUM", omitted: "SUM", cost: "SUM", final: "SUM", profit: "SUM" },
+        rows: summary.map((s) => [s.d.code, s.d.dateIso, s.d.list, s.counted, s.pending, s.omitted, s.cost, margin(s.countedCost, s.final), s.final, s.final - s.countedCost]),
         totals: [`Total · ${summary.length} ${summary.length === 1 ? "entrega" : "entregas"}`, null, null, sum(summary.map((s) => s.counted)), sum(summary.map((s) => s.pending)), sum(summary.map((s) => s.omitted)), cost, margin(countedCost, final), final, final - countedCost],
         empty: "No hay entregas vigentes para este reporte.",
         notes: ["Solo entregas vigentes (sin anuladas). El costo total suma todo lo asignado a las líneas no omitidas. Valor final, margen y utilidad solo cuentan las líneas incluidas; las «sin valor final» tienen costo pero aún no precio referencial ni margen ajustado en Utilidad."],
@@ -161,7 +169,8 @@ export function deliveryDoc(input: DeliveryExcelInput): ReportDoc {
     info: [...contractRows(input.contract), ["Fecha de entrega", input.delivery.date], ["Lista", input.delivery.list], ["Recibe", input.delivery.receivedBy ?? "—"]],
     sheets: [{
       name: input.delivery.code, title: "Líneas entregadas",
-      cols: cols.map((c) => ({ title: c.title, width: c.width, fmt: DELIVERY_FMT[c.key] })),
+      cols: cols.map((c) => ({ title: c.title, width: c.width, fmt: DELIVERY_FMT[c.key], key: c.key })),
+      totalFormulas: { qty: "SUM", cost: "SUM" },
       rows: input.lines.map((l) => cols.map((c) => value(l, c.key))),
       totals, empty: "La entrega no tiene líneas.",
       notes: [
@@ -179,8 +188,9 @@ export function itemsDoc({ contract, rows }: { contract: ContractInfo; rows: Ite
     info: contractRows(contract),
     sheets: [{
       name: "Consolidado", title: "Ítems de todas las entregas",
-      cols: [{ title: "Fecha", width: 13 }, { title: "Entrega", width: 11 }, { title: "Ítem", width: 52 }, { title: "Activo", width: 34 }, { title: "Costo (c/IVA)", width: 16, fmt: "usd" }],
-      rows: rows.map((r) => [formatIso(r.dateIso), r.delivery, r.description, r.assets.join(", ") || "—", r.costCents ?? "—"]),
+      cols: [{ title: "Fecha", width: 13, fmt: "date" }, { title: "Entrega", width: 11 }, { title: "Ítem", width: 52 }, { title: "Activo", width: 34 }, { title: "Costo (c/IVA)", width: 16, fmt: "usd", key: "cost" }],
+      totalFormulas: { cost: "SUM" },
+      rows: rows.map((r) => [r.dateIso, r.delivery, r.description, r.assets.join(", ") || "—", r.costCents ?? "—"]),
       totals: [`${rows.length} ${rows.length === 1 ? "ítem" : "ítems"}`, null, null, "Total", sum(rows.map((r) => r.costCents ?? 0))],
       empty: "Todavía no hay ítems entregados.",
     }],
@@ -188,20 +198,7 @@ export function itemsDoc({ contract, rows }: { contract: ContractInfo; rows: Ite
 }
 
 // ---------------------------------------------------------------- Facturas y pagos
-async function invoicesDoc({ supabase, c, orgId, params }: DocContext): Promise<Loaded<ReportDoc>> {
-  const from = queryDate(params.get("desde") ?? undefined);
-  const to = queryDate(params.get("hasta") ?? undefined);
-  const only = params.get("estado");
-  const [data, contract] = await Promise.all([loadInvoiceData(supabase, orgId, c.id, { from, to }), contractInfo(supabase, c)]);
-  if (!data) return null;
-  const invoices = data.invoices.filter((r) => (only === "paid" ? r.state === "Pagada" : only === "pending" ? r.state !== "Pagada" : true));
-  const keep = new Set(invoices.map((r) => `${r.code}|${r.number}`));
-  const payments = data.payments.filter((p) => keep.has(`${p.code}|${p.number}`));
-  const filters = [
-    from || to ? `Facturas del ${from ? formatIso(from) : "…"} al ${to ? formatIso(to) : "…"}` : "",
-    only === "pending" ? "Con saldo pendiente" : only === "paid" ? "Solo pagadas" : "",
-    data.truncated ? `Se muestran las primeras ${MAX_INVOICES} facturas` : "",
-  ].filter(Boolean);
+export function invoicesDocOf({ contract, filters, invoices, payments }: InvoicesExcelInput): ReportDoc {
   return {
     title: "Facturas y pagos",
     info: [...contractRows(contract), ["Filtros", filters.length ? filters.join(" · ") : "Todas las facturas"]],
@@ -228,6 +225,24 @@ async function invoicesDoc({ supabase, c, orgId, params }: DocContext): Promise<
       },
     ],
   };
+}
+
+
+async function invoicesDoc({ supabase, c, orgId, params }: DocContext): Promise<Loaded<ReportDoc>> {
+  const from = queryDate(params.get("desde") ?? undefined);
+  const to = queryDate(params.get("hasta") ?? undefined);
+  const only = params.get("estado");
+  const [data, contract] = await Promise.all([loadInvoiceData(supabase, orgId, c.id, { from, to }), contractInfo(supabase, c)]);
+  if (!data) return null;
+  const invoices = data.invoices.filter((r) => (only === "paid" ? r.state === "Pagada" : only === "pending" ? r.state !== "Pagada" : true));
+  const keep = new Set(invoices.map((r) => `${r.code}|${r.number}`));
+  const payments = data.payments.filter((p) => keep.has(`${p.code}|${p.number}`));
+  const filters = [
+    from || to ? `Facturas del ${from ? formatIso(from) : "…"} al ${to ? formatIso(to) : "…"}` : "",
+    only === "pending" ? "Con saldo pendiente" : only === "paid" ? "Solo pagadas" : "",
+    data.truncated ? `Se muestran las primeras ${MAX_INVOICES} facturas` : "",
+  ].filter(Boolean);
+  return invoicesDocOf({ contract, filters, invoices, payments });
 }
 
 // ---------------------------------------------------------------- Registro

@@ -9,7 +9,7 @@ import { HugeiconsIcon } from "@hugeicons/react";
 import { BankForm } from "@/components/bank-form";
 import { EmptyState, NO_RESULTS_IMAGE } from "@/components/empty-state";
 import { HeaderAction } from "@/components/header-action";
-import { PageLoading } from "@/components/page-loading";
+import { ListFallback } from "@/components/list-fallback";
 import { PageSection } from "@/components/page-section";
 import { NavPending, PendingBody } from "@/components/filter-pending";
 import { Pager } from "@/components/pager";
@@ -140,7 +140,8 @@ export function BankListPage({ params, searchParams }: { params: Params; searchP
   return (
     <>
       <h1 className="sr-only">Bancos</h1>
-      <Suspense fallback={<PageLoading />}>
+      {/* Mientras carga, la búsqueda y la cabecera de la tabla ya están en su sitio: solo las filas van en esqueleto. */}
+      <Suspense fallback={<ListFallback columns={["Banco", "Tipo de cuenta", "Número de cuenta", "Dueño", { title: "Saldo inicial", right: true }, { title: "", className: "w-px" }]} search={{ label: "Buscar cuentas", placeholder: "Buscar por banco o número de cuenta" }} />}>
         <List params={params} searchParams={searchParams} />
       </Suspense>
     </>

@@ -9,7 +9,7 @@ import { EntryLinks, LinkPanelProvider } from "@/components/bank-link-panel";
 import { BankMovement } from "@/components/bank-entry";
 import { DateRangeFilter } from "@/components/date-range-filter";
 import { EmptyState, NO_RESULTS_IMAGE } from "@/components/empty-state";
-import { Download01Icon } from "@hugeicons/core-free-icons";
+import { Download01Icon, Pdf01Icon } from "@hugeicons/core-free-icons";
 import { HeaderAction, HeaderTitle } from "@/components/header-action";
 import { BankMovementsSkeleton, BankStatsSkeleton } from "@/components/bank-movements-skeleton";
 import { NavPending, PendingBody, PendingSwap } from "@/components/filter-pending";
@@ -234,6 +234,17 @@ async function Movements({ params, searchParams }: Props) {
           secondary
           download
           href={`${base}/excel${Object.keys(keep).length ? `?${new URLSearchParams(keep)}` : ""}`}
+        />
+      )}
+      {/* El mismo reporte en PDF: sale del mismo documento que el Excel (motor único de reportes). */}
+      {Number(view.total_count) > 0 && (
+        <HeaderAction
+          icon={Pdf01Icon}
+          label="PDF"
+          title={filtered ? "Descargar en PDF lo que se ve con los filtros" : "Descargar en PDF todos los movimientos de la cuenta"}
+          secondary
+          download
+          href={`${base}/pdf${Object.keys(keep).length ? `?${new URLSearchParams(keep)}` : ""}`}
         />
       )}
       {canEdit && <BankImport org={org} accountId={id} accountNumber={account.account_number} />}

@@ -1,25 +1,11 @@
 import type { ReportDoc } from "@/lib/report-docs";
-import type { Cell, TableCol, TableSheet } from "@/lib/table-excel";
-import { formatCents } from "@/lib/money";
+import type { Cell, TableSheet } from "@/lib/table-excel";
+import { isNumericCol, showCell } from "@/lib/report-cells";
 import { cn } from "@/lib/utils";
 
-const num = new Intl.NumberFormat("es-EC", { maximumFractionDigits: 2 });
-const int = new Intl.NumberFormat("es-EC", { maximumFractionDigits: 0 });
+export { showCell };
 
-// Valor de una celda tal como se lee en el papel: dinero con su signo, porcentajes con un decimal, cantidades sin ceros de más.
-export function showCell(v: Cell, fmt: TableCol["fmt"]): string {
-  if (v === null || v === undefined || v === "") return "";
-  if (typeof v === "string") return v;
-  switch (fmt) {
-    case "usd": return formatCents(v);
-    case "pct": return `${num.format(Math.round(v * 10) / 10)} %`;
-    case "int": return int.format(v);
-    case "qty": return num.format(v);
-    default: return String(v);
-  }
-}
-
-const isNumeric = (c: TableCol) => c.fmt !== undefined && c.fmt !== "text";
+const isNumeric = isNumericCol;
 
 // Fila de totales: la dada por el reporte o, si no, la suma de las columnas marcadas con `total`.
 function totalsOf(s: TableSheet): Cell[] | null {

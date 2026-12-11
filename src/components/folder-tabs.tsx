@@ -1,13 +1,14 @@
 "use client";
 
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { Suspense, use, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Cancel01Icon } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon, type IconSvgElement } from "@hugeicons/react";
 import { TabCount } from "@/components/count-tabs";
 import { cn } from "@/lib/utils";
 
 // `closable: false` deja esa pestaña sin x aunque la fila tenga `onClose` (por ejemplo, la lista que siempre está).
-export type FolderTab = { key: string; label: string; count?: number; icon?: IconSvgElement; disabled?: boolean; closable?: boolean };
+// `count` puede llegar como promesa: la pestaña se pinta ya y el número aparece cuando llega (no hace esperar a la fila).
+export type FolderTab = { key: string; label: string; count?: number | Promise<number>; icon?: IconSvgElement; disabled?: boolean; closable?: boolean };
 
 // Pestañas tipo carpeta (las listas del proceso, los pasos de una pantalla): sobre una franja gris, la activa sube al color del
 // contenido y se une a él; las demás van sin fondo y se tiñen al pasar el cursor. Al elegir una (o abrir la
@@ -213,7 +214,7 @@ export function FolderTabs({
               >
                 {t.icon && <HugeiconsIcon icon={t.icon} strokeWidth={on ? 2.25 : 1.5} className={cn("size-4 shrink-0", !on && "text-muted-foreground/60")} aria-hidden />}
                 <span className="truncate">{t.label}</span>
-                {t.count !== undefined && <TabCount n={t.count} active={on} />}
+                {t.count !== undefined && <CountOf count={t.count} active={on} />}
               </button>
               {onClose && t.closable !== false && (
                 <button
@@ -238,4 +239,18 @@ export function FolderTabs({
       {trailing && <div className="flex h-full shrink-0 items-center pb-px">{trailing}</div>}
     </div>
   );
+}
+
+// Contador de la pestaña: inmediato si es un número; si es una promesa, aparece al resolverse (sin esqueleto ni salto de la fila).
+function CountOf({ count, active }: { count: number | Promise<number>; active: boolean }) {
+  if (typeof count === "number") return <TabCount n={count} active={active} />;
+  return (
+    <Suspense fallback={null}>
+      <AwaitCount count={count} active={active} />
+    </Suspense>
+  );
+}
+
+function AwaitCount({ count, active }: { count: Promise<number>; active: boolean }) {
+  return <TabCount n={use(count)} active={active} />;
 }

@@ -1,8 +1,7 @@
 import { Suspense } from "react";
 import { connection } from "next/server";
 import { redirect } from "next/navigation";
-import { ContractListBoard, ContractListError } from "@/components/contract-list-board";
-import { PageLoading } from "@/components/page-loading";
+import { ContractListBoard, ContractListError, ContractListFallback } from "@/components/contract-list-board";
 import { loadContractList } from "@/lib/contract-list-data";
 import { contractFilter } from "@/lib/contract-filters";
 import { PAGE_SIZE, pageCount, readPage } from "@/lib/pagination";
@@ -22,5 +21,5 @@ async function List({ params, searchParams }: Props) {
   return <ContractListBoard org={org} initial={view} />;
 }
 export function ContractListPage(props: Props) {
-  return <Suspense fallback={<PageLoading />}><List {...props} /></Suspense>;
+  return <Suspense fallback={<ContractListFallback />}><List {...props} /></Suspense>;
 }

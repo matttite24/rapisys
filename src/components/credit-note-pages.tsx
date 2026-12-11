@@ -6,7 +6,7 @@ import { CreditNoteList } from "@/components/credit-note-list";
 import { CreditNoteAction } from "@/components/credit-note-wizard";
 import { EmptyState, NO_RESULTS_IMAGE } from "@/components/empty-state";
 import { PageFigures } from "@/components/page-shortcuts";
-import { PageLoading } from "@/components/page-loading";
+import { ListFallback } from "@/components/list-fallback";
 import { PageSection } from "@/components/page-section";
 import { NavPending } from "@/components/filter-pending";
 import { Pager } from "@/components/pager";
@@ -87,7 +87,8 @@ export function CreditNoteListPage({ params, searchParams }: { params: Params; s
   return (
     <>
       <h1 className="sr-only">Notas de crédito</h1>
-      <Suspense fallback={<PageLoading />}>
+      {/* Mientras carga, la búsqueda y la cabecera de la tabla ya están en su sitio: solo las filas van en esqueleto. */}
+      <Suspense fallback={<ListFallback columns={["Fecha", "N.º", "Proveedor", "Factura de origen", { title: "Monto", right: true }, { title: "Usado", right: true }, { title: "Saldo", right: true }]} search={{ label: "Buscar notas de crédito", placeholder: "Buscar por número de nota" }} />}>
         <List params={params} searchParams={searchParams} />
       </Suspense>
     </>

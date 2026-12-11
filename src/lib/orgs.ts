@@ -1,5 +1,5 @@
 import { cache } from "react";
-import { getUser } from "@/lib/auth";
+import { getSessionUser } from "@/lib/auth";
 import type { Role } from "@/lib/roles";
 import { ok } from "@/lib/db-error";
 import { createClient } from "@/lib/supabase/server";
@@ -28,9 +28,9 @@ export const getOrgId = cache(async (slug: string): Promise<string | null> => {
   return data?.id ?? null;
 });
 
-// Rol del usuario actual en la organización (null si no es miembro).
+// Rol del usuario actual en la organización (null si no es miembro). El usuario sale del token (sin viaje a Supabase Auth).
 export const getMyRole = cache(async (orgId: string): Promise<Role | null> => {
-  const user = await getUser();
+  const user = await getSessionUser();
   if (!user) return null;
   const supabase = await createClient();
   const { data } = ok("membresía", await supabase

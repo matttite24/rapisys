@@ -17,8 +17,23 @@ import { PAGE_SIZE } from "@/lib/pagination";
 
 import { useRouter } from "next/navigation";
 import { Button } from "@/components/ui/button";
-import { PageLoading } from "@/components/page-loading";
+import { DIM, useSlow } from "@/components/filter-pending";
+import { ListFallback } from "@/components/list-fallback";
+import { SkeletonRows, TableEmptyRow } from "@/components/table-skeleton";
 import { useContractFilter } from "@/components/use-contract-filter";
+import { cn } from "@/lib/utils";
+
+// Columnas del listado: las usa la tabla y su estado de carga (la cabecera es la misma, no salta al llegar los datos).
+const COLUMNS = [
+  { title: "Estado" }, { title: "Código" }, { title: "Proceso" }, { title: "Cliente" }, { title: "Responsable" }, { title: "Inicio" },
+  { title: "Total (IVA incl.)", right: true }, { title: "Plazo" },
+] as const;
+const SEARCH = { label: "Buscar procesos", placeholder: "Buscar por código o nombre del proceso" };
+
+// Primera carga del listado: búsqueda y cabecera reales, solo las filas en esqueleto.
+export function ContractListFallback() {
+  return <ListFallback columns={COLUMNS} search={SEARCH} />;
+}
 import { CONTRACT_FILTERS, type ContractListView } from "@/lib/contract-filters";
 
 export function ContractListError({ message, onRetry }: { message: string; onRetry?: () => void }) {
@@ -28,6 +43,8 @@ export function ContractListError({ message, onRetry }: { message: string; onRet
 export function ContractListBoard({ org, initial }: { org: string; initial: ContractListView }) {
   const router = useRouter();
   const { rows, total, page, q, filter, loading, error, retry } = useContractFilter(org, initial);
+  // Una respuesta rápida solo atenúa las filas; si tarda, pasan a esqueleto (sin tocar la cabecera).
+  const slow = useSlow(loading);
   const newHref = `/${org}/contratos/nuevo`;
   const basePath = "/contratos";
   const size = PAGE_SIZE;
@@ -35,38 +52,34 @@ export function ContractListBoard({ org, initial }: { org: string; initial: Cont
     <PageSection className="p-0">
       <h1 className="sr-only">{CONTRACT_FILTERS[filter].title}</h1>
       <HeaderAction icon={Add01Icon} label="Nuevo proceso" href={newHref} />
-      <PageFigures figures={[{ label: total === 1 ? "Proceso" : "Procesos", value: loading || error ? "—" : String(total), ...(q ? { note: "Resultados de búsqueda" } : {}) }]} />
+      <PageFigures figures={[{ label: total === 1 ? "Proceso" : "Procesos", value: slow || error ? "—" : String(total), ...(q ? { note: "Resultados de búsqueda" } : {}) }]} />
       <ContractToolbar q={q} />
-      {loading ? <PageLoading /> : error ? <ContractListError message={error} onRetry={() => void retry()} /> : rows.length === 0 ? (
-        <EmptyState
-          fill
-          image={q ? NO_RESULTS_IMAGE : "File Cabinet "}
-          action={
-            !q && (
-              <Link href={newHref} className={buttonVariants({ variant: "brand" })}>
-                Crear proceso
-              </Link>
-            )
-          }
-        >
-          {q ? "Ningún proceso coincide con la búsqueda." : CONTRACT_FILTERS[filter].empty}
-        </EmptyState>
-      ) : (
+      {error ? <ContractListError message={error} onRetry={() => void retry()} /> : (
         <Table>
           <TableHeader>
             <TableRow>
-              <TableHead>Estado</TableHead>
-              <TableHead>Código</TableHead>
-              <TableHead>Proceso</TableHead>
-              <TableHead>Cliente</TableHead>
-              <TableHead>Responsable</TableHead>
-              <TableHead>Inicio</TableHead>
-              <TableHead className="text-right">Total (IVA incl.)</TableHead>
-              <TableHead>Plazo</TableHead>
+              {COLUMNS.map((c) => <TableHead key={c.title} className={cn("right" in c && "text-right")}>{c.title}</TableHead>)}
             </TableRow>
           </TableHeader>
-          <TableBody>
-            {rows.map((r) => (
+          {/* Al cambiar de filtro o página la cabecera se queda: las filas se atenúan y, si tarda, pasan a esqueleto. */}
+          <TableBody aria-busy={loading || undefined} className={loading && !slow ? DIM : undefined}>
+            {loading && slow ? <SkeletonRows rows={8} cols={COLUMNS.length} /> : !loading && rows.length === 0 ? (
+              <TableEmptyRow cols={COLUMNS.length}>
+                <EmptyState
+                  fill
+                  image={q ? NO_RESULTS_IMAGE : "File Cabinet "}
+                  action={
+                    !q && (
+                      <Link href={newHref} className={buttonVariants({ variant: "brand" })}>
+                        Crear proceso
+                      </Link>
+                    )
+                  }
+                >
+                  {q ? "Ningún proceso coincide con la búsqueda." : CONTRACT_FILTERS[filter].empty}
+                </EmptyState>
+              </TableEmptyRow>
+            ) : rows.map((r) => (
               <TableRow
                 key={r.id}
                 className="cursor-pointer"
@@ -108,7 +121,7 @@ export function ContractListBoard({ org, initial }: { org: string; initial: Cont
           </TableBody>
         </Table>
       )}
-      <PagePagination basePath={`/${org}${basePath}`} page={page} total={loading || error ? 0 : total} size={size} params={{ ...(q ? { q } : {}), ...(filter ? { estado: filter } : {}) }} />
+      <PagePagination basePath={`/${org}${basePath}`} page={page} total={slow || error ? 0 : total} size={size} params={{ ...(q ? { q } : {}), ...(filter ? { estado: filter } : {}) }} />
     </PageSection>
   );
 }

@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useState } from "react";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { Add01Icon } from "@hugeicons/core-free-icons";
 import { HeaderAction } from "@/components/header-action";
 import { EmptyState, NO_RESULTS_IMAGE } from "@/components/empty-state";
@@ -15,7 +15,8 @@ import { ItemImport } from "@/components/item-import";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { useWarehouseView } from "@/components/use-warehouse-view";
 import { WarehouseAssetsTable, WarehouseItemsTable } from "@/components/warehouse-tables";
-import { STOCK_FILTERS, type WarehouseKind, type WarehouseView } from "@/lib/warehouse";
+import { ListFallback } from "@/components/list-fallback";
+import { STOCK_FILTERS, stockFilter, warehouseKind, type StockFilter, type WarehouseKind, type WarehouseView } from "@/lib/warehouse";
 import { cn } from "@/lib/utils";
 import { useSlow } from "@/components/filter-pending";
 
@@ -31,6 +32,47 @@ function WarehouseSearch({ kind, q, onSearch }: { kind: WarehouseKind; q: string
   return <SearchInput label={COPY[kind].search} placeholder={COPY[kind].placeholder}
     value={draft.q === q ? draft.text : q} onChange={(text) => setDraft({ q, text })} onSearch={onSearch} />;
 }
+// Solo en Items: ver todos, los que tienen unidades en bodega o los que no.
+function StockFilterBar({ stock, onSelect }: { stock: string; onSelect?: (key: StockFilter) => void }) {
+  return (
+    <div role="group" aria-label="Filtrar por existencias" className="flex overflow-x-auto border-b bg-surface-strong/60 [scrollbar-width:none]">
+      {STOCK_FILTERS.map((f) => (
+        <button
+          key={f.key || "todos"}
+          type="button"
+          aria-pressed={f.key === stock}
+          onClick={() => onSelect?.(f.key)}
+          className={cn(
+            "-mb-px flex h-11 shrink-0 items-center border-b-2 px-4 text-sm transition-colors",
+            f.key === stock ? "border-b-brand font-semibold text-foreground" : "border-b-transparent text-muted-foreground hover:text-foreground",
+          )}
+        >
+          {f.label}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+// Columnas de cada vista (las mismas que pinta warehouse-tables): la carga muestra la cabecera real, solo las filas en esqueleto.
+const FALLBACK_COLUMNS = {
+  items: ["N.º de parte", "Item", { title: "Existencias", right: true }, { title: "Costo c/IVA", right: true }, { title: "Margen", right: true }, { title: "Precio de venta", right: true }],
+  activos: ["Tipo", "Nombre", "N.º unidad", "Marca / modelo", { title: "Año", right: true }, "Placa / código"],
+} as const;
+
+// Primera carga de la bodega: búsqueda, filtros de existencias y cabecera de la vista pedida (?vista=, ?existencias=) ya en su sitio.
+export function WarehouseFallback() {
+  const sp = useSearchParams();
+  const kind = warehouseKind(sp.get("vista") ?? "");
+  return (
+    <ListFallback
+      columns={FALLBACK_COLUMNS[kind]}
+      search={{ label: COPY[kind].search, placeholder: COPY[kind].placeholder }}
+      before={kind === "items" ? <StockFilterBar stock={stockFilter(sp.get("existencias"))} /> : undefined}
+    />
+  );
+}
+
 export function WarehouseError({ message, onRetry }: { message: string; onRetry?: () => void }) {
   const router = useRouter();
   return <div role="alert" className="space-y-3 p-6"><p className="text-sm text-destructive">{message}</p><Button variant="outline" onClick={onRetry ?? (() => router.refresh())}>Reintentar</Button></div>;
@@ -54,24 +96,7 @@ export function WarehouseBoard({ org, initial }: { org: string; initial: Warehou
     <SearchBar><WarehouseSearch key={kind} kind={kind} q={q} onSearch={(text) => void select(kind, 1, text)} /></SearchBar>
     <PageSection className="p-0">
       {/* Solo en Items: ver todos, los que tienen unidades en bodega o los que no. */}
-      {kind === "items" && (
-        <div role="group" aria-label="Filtrar por existencias" className="flex overflow-x-auto border-b bg-surface-strong/60 [scrollbar-width:none]">
-          {STOCK_FILTERS.map((f) => (
-            <button
-              key={f.key || "todos"}
-              type="button"
-              aria-pressed={f.key === stock}
-              onClick={() => void select(kind, 1, q, true, false, f.key)}
-              className={cn(
-                "-mb-px flex h-11 shrink-0 items-center border-b-2 px-4 text-sm transition-colors",
-                f.key === stock ? "border-b-brand font-semibold text-foreground" : "border-b-transparent text-muted-foreground hover:text-foreground",
-              )}
-            >
-              {f.label}
-            </button>
-          ))}
-        </div>
-      )}
+      {kind === "items" && <StockFilterBar stock={stock} onSelect={(key) => void select(kind, 1, q, true, false, key)} />}
       {error ? <WarehouseError message={error} onRetry={() => void retry()} /> : (() => {
         // Sin resultados la cabecera de la tabla sigue a la vista y el aviso va centrado debajo.
         const empty = !loading && view.rows.length === 0 ? (

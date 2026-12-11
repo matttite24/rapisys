@@ -1,16 +1,25 @@
-// Libro de Excel genérico para los reportes de tablas: cada hoja lleva título, datos del proceso, encabezado fijo, filas, una fila de
-// totales con fórmulas (en las columnas que se piden) y notas. Los reportes solo arman columnas y filas.
+// Motor ÚNICO de Excel de los reportes: cada hoja lleva título, datos del proceso, encabezado fijo, filas, una fila de totales con
+// fórmulas (en las columnas que se piden) y notas. Los reportes solo arman columnas y filas (un ReportDoc, ver report-docs): de ese
+// mismo documento salen también el PDF (report-pdf) y la página de impresión (report-document), así los tres dicen lo mismo.
 import ExcelJS from "exceljs";
 import { applyExcelFont } from "@/lib/excel-font";
+import { ISO_DATE, isNumericCol } from "@/lib/report-cells";
 
 export type Cell = string | number | null;
 export type TableCol = {
   title: string;
   width: number;
-  // usd = centavos (se muestran en dólares); int = entero; qty = hasta 2 decimales; pct = porcentaje (0–100); text = texto tal cual.
-  fmt?: "usd" | "int" | "qty" | "pct" | "text";
+  // usd = centavos (se muestran en dólares); int = entero; qty = hasta 2 decimales; pct = porcentaje (0–100); text = texto tal cual;
+  // date = fecha ISO (aaaa-mm-dd): en Excel es una fecha de verdad, en el PDF y la impresión se lee «09 nov 2026».
+  fmt?: "usd" | "int" | "qty" | "pct" | "text" | "date";
   // Suma de la columna en una fila de totales.
   total?: boolean;
+  // Nombre de la columna para las fórmulas («{cost}» en una plantilla apunta a la celda de esta columna).
+  key?: string;
+  // Fórmula de cada fila con las claves de otras columnas, p. ej. "{final}-{cost}". Solo en Excel y solo en las filas que traen un
+  // número en esta columna (un «—» se queda como texto); si falta alguna columna de la plantilla, queda el valor. El valor que trae la
+  // fila es el resultado que Excel muestra antes de recalcular (y lo que imprimen el PDF y la página).
+  formula?: string;
 };
 export type TableSheet = {
   name: string;
@@ -26,11 +35,32 @@ export type TableSheet = {
   muted?: number[];
   // Fila de totales con valores ya calculados (en lugar de sumar las columnas con `total`): para totales que no son una suma.
   totals?: Cell[];
+  // Con `totals`: fórmula de Excel de algunas celdas de esa fila, por clave de columna. "SUM" suma la columna; si no, una plantilla con
+  // claves de la misma fila de totales ("{final}-{cost}"). Se escribe solo si el total de esa columna es un número.
+  totalFormulas?: Record<string, string>;
 };
 export type TableWorkbook = { info: [string, string][]; sheets: TableSheet[] };
 
-const NUM_FMT = { usd: '"$"#,##0.00', int: "#,##0", qty: "#,##0.##", pct: '0.0"%"', text: "@" } as const;
-const isRight = (c: TableCol) => c.fmt !== undefined && c.fmt !== "text";
+const NUM_FMT = { usd: '"$"#,##0.00', int: "#,##0", qty: "#,##0.##", pct: '0.0"%"', text: "@", date: "dd/mm/yyyy" } as const;
+const isRight = isNumericCol;
+
+// Valor de una celda tal como va a Excel: los centavos en dólares y las fechas ISO como fecha (medianoche UTC: no se corre de día).
+function excelValue(c: TableCol, v: Cell): ExcelJS.CellValue {
+  if (c.fmt === "usd" && typeof v === "number") return v / 100;
+  if (c.fmt === "date" && typeof v === "string" && ISO_DATE.test(v)) return new Date(`${v}T00:00:00Z`);
+  return v;
+}
+
+// Plantilla con {clave} → referencias de celda de la fila `row` (null si alguna clave no es una columna de la hoja).
+function resolveFormula(template: string, letters: Map<string, string>, row: number): string | null {
+  let missing = false;
+  const out = template.replace(/\{(\w+)\}/g, (_, key: string) => {
+    const letter = letters.get(key);
+    if (!letter) missing = true;
+    return `${letter}${row}`;
+  });
+  return missing ? null : out;
+}
 
 export async function buildTableWorkbook({ info, sheets }: TableWorkbook): Promise<Buffer> {
   const wb = new ExcelJS.Workbook();
@@ -65,15 +95,19 @@ export async function buildTableWorkbook({ info, sheets }: TableWorkbook): Promi
 
     const first = headRow + 1;
     const muted = new Set(s.muted ?? []);
+    const letters = new Map(s.cols.flatMap((c, i) => (c.key ? [[c.key, ws.getColumn(i + 1).letter] as const] : [])));
     s.rows.forEach((values, r) => {
-      const row = ws.getRow(first + r);
+      const rowNo = first + r;
+      const row = ws.getRow(rowNo);
       if (muted.has(r)) row.font = { italic: true, color: { argb: "FF888888" } };
       s.cols.forEach((c, i) => {
         const v = values[i] ?? null;
         const cell = row.getCell(i + 1);
-        cell.value = c.fmt === "usd" && typeof v === "number" ? v / 100 : v;
+        const value = excelValue(c, v);
+        const formula = c.formula && typeof v === "number" ? resolveFormula(c.formula, letters, rowNo) : null;
+        cell.value = formula ? { formula, result: value as number } : value;
         if (c.fmt) cell.numFmt = NUM_FMT[c.fmt];
-        if (!c.fmt || c.fmt === "text") cell.alignment = { wrapText: true, vertical: "top", horizontal: "left" };
+        if (!c.fmt || c.fmt === "text" || c.fmt === "date") cell.alignment = { wrapText: true, vertical: "top", horizontal: "left" };
       });
     });
 
@@ -89,7 +123,11 @@ export async function buildTableWorkbook({ info, sheets }: TableWorkbook): Promi
         const t = ws.getRow(last + 1);
         s.cols.forEach((c, i) => {
           const v = s.totals![i] ?? null;
-          t.getCell(i + 1).value = c.fmt === "usd" && typeof v === "number" ? v / 100 : v;
+          const template = c.key && typeof v === "number" ? s.totalFormulas?.[c.key] : undefined;
+          const letter = ws.getColumn(i + 1).letter;
+          const formula = template === "SUM" ? `SUM(${letter}${first}:${letter}${last})` : template ? resolveFormula(template, letters, last + 1) : null;
+          const value = excelValue(c, v);
+          t.getCell(i + 1).value = formula ? { formula, result: value as number } : value;
           if (c.fmt && typeof v === "number") t.getCell(i + 1).numFmt = NUM_FMT[c.fmt];
           t.getCell(i + 1).font = { bold: true };
           t.getCell(i + 1).border = { top: { style: "medium" } };

@@ -1,4 +1,4 @@
-import { getUser } from "@/lib/auth";
+import { getSessionUser } from "@/lib/auth";
 import { logDbError } from "@/lib/db-error";
 import { getOrgId } from "@/lib/orgs";
 import { createClient } from "@/lib/supabase/server";
@@ -19,7 +19,7 @@ export type RecentProcess = {
 
 // Nombre para el saludo: el que dio la persona al registrarse; si no, lo anterior a la @ del correo. Solo el primer nombre.
 export async function getGreetingName(): Promise<string> {
-  const user = await getUser();
+  const user = await getSessionUser();
   const meta = (user?.user_metadata ?? {}) as { full_name?: string; name?: string };
   const raw = (meta.full_name || meta.name || user?.email?.split("@")[0] || "").trim();
   const first = raw.split(/[\s._-]+/)[0] ?? "";

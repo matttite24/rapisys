@@ -5,8 +5,8 @@ import { readFile } from "node:fs/promises";
 import path from "node:path";
 import * as pdfmakeNs from "pdfmake";
 import type { Content, TableCell, TDocumentDefinitions } from "pdfmake/interfaces";
-import { showCell } from "@/components/report-document";
 import type { ReportDoc } from "@/lib/report-docs";
+import { isNumericCol, showCell } from "@/lib/report-cells";
 import type { Cell, TableCol, TableSheet } from "@/lib/table-excel";
 
 // pdfmake publica una instancia (CommonJS): según cómo se cargue, llega directa o bajo `default`.
@@ -54,7 +54,7 @@ const RULE = "#BBBBBB";
 const HEAD_FILL = "#EDEDED";
 const PAD = 3;
 
-const isNumeric = (c: TableCol) => c.fmt !== undefined && c.fmt !== "text";
+const isNumeric = isNumericCol;
 
 // Fila de totales: la dada por el reporte o la suma de las columnas marcadas con `total` (igual que el Excel y la página).
 function totalsOf(s: TableSheet): Cell[] | null {

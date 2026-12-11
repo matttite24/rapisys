@@ -4,6 +4,7 @@ import { DeliveryTabs } from "@/components/delivery-tabs";
 import { queryDate } from "@/lib/date-params";
 import { fetchAll, ok, fetchAllRes } from "@/lib/db-error";
 import { PageLoading } from "@/components/page-loading";
+import { TableSkeleton } from "@/components/table-skeleton";
 import { Suspense } from "react";
 import { connection } from "next/server";
 import { notFound } from "next/navigation";
@@ -54,7 +55,7 @@ async function List({ params, searchParams }: { params: IdParams; searchParams: 
   // Vista: la lista de entregas (por defecto) o la lista completa de items entregados (?vista=completa).
   if (sp.vista === "completa") {
     if (!(await getContract(org, id))) notFound();
-    return <DeliveryTabs active="completa"><DeliveredItems org={org} id={id} sp={sp} /></DeliveryTabs>;
+    return <DeliveredItems org={org} id={id} sp={sp} />;
   }
 
   // Costo de cada entrega (con IVA, transporte y descuento): es el cálculo más pesado de la pantalla, así que no se espera. La lista
@@ -95,21 +96,24 @@ async function List({ params, searchParams }: { params: IdParams; searchParams: 
     totals.set(l.delivery_id, t);
   }
 
-  return <DeliveryTabs active="lista"><DeliveryList org={org} contractId={id} from={from} to={to} costs={costs} rows={deliveries.map((delivery) => ({
+  return <DeliveryList org={org} contractId={id} from={from} to={to} costs={costs} rows={deliveries.map((delivery) => ({
     id: delivery.id, number: delivery.number, delivered_on: delivery.delivered_on, received_by: delivery.received_by,
     listName: listName.get(delivery.list_id) ?? "—",
     voided: delivery.voided_at !== null,
     // Una anulada ya no tiene líneas entregadas: se muestran las que llevaba.
     lines: delivery.voided_at ? (delivery.voided_lines?.length ?? 0) : (totals.get(delivery.id)?.lines ?? 0),
     units: delivery.voided_at ? (delivery.voided_lines ?? []).reduce((s, l) => s + Number(l.quantity), 0) : (totals.get(delivery.id)?.units ?? 0),
-  }))} /></DeliveryTabs>;
+  }))} />;
 }
 
+// Las pestañas no dependen de los datos: se pintan ya y fijas; solo la vista de abajo muestra su esqueleto mientras llega.
 export function DeliveryListPage({ params, searchParams }: { params: IdParams; searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   return (
-    <Suspense fallback={<PageLoading />}>
-      <List params={params} searchParams={searchParams} />
-    </Suspense>
+    <DeliveryTabs>
+      <Suspense fallback={<TableSkeleton rows={8} cols={9} />}>
+        <List params={params} searchParams={searchParams} />
+      </Suspense>
+    </DeliveryTabs>
   );
 }
 

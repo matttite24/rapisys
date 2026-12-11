@@ -8,7 +8,7 @@ const VIEWS = [
   { key: "completa", label: "Lista detallada" },
 ];
 
-// Pestañas de Entregas: el resumen de las entregas y la lista detallada de items entregados.
-export function DeliveryTabs({ active, children }: { active: DeliveryView; children: React.ReactNode }) {
-  return <ViewTabs label="Vistas de entregas" views={VIEWS} active={active}>{children}</ViewTabs>;
+// Pestañas de Entregas: el resumen de las entregas y la lista detallada de items entregados (la activa sale de ?vista=).
+export function DeliveryTabs({ children }: { children: React.ReactNode }) {
+  return <ViewTabs label="Vistas de entregas" views={VIEWS}>{children}</ViewTabs>;
 }

@@ -1,6 +1,13 @@
+// El Excel «Facturas y pagos» sale del motor único: documento (report-docs) → libro (table-excel).
 import ExcelJS from "exceljs";
-import { describe, expect, it } from "vitest";
-import { buildInvoicesWorkbook, type InvoiceExcelRow, type PaymentExcelRow } from "@/lib/invoices-excel";
+import { describe, expect, it, vi } from "vitest";
+
+vi.mock("server-only", () => ({}));
+
+import type { InvoiceExcelRow, PaymentExcelRow } from "@/lib/invoices-excel";
+import { invoicesDocOf } from "@/lib/report-docs";
+import { docWorkbook } from "@/lib/report-export";
+import { buildTableWorkbook } from "@/lib/table-excel";
 
 const contract = { code: "P-1", name: "Proceso", client: "Cliente" };
 const inv = (o: Partial<InvoiceExcelRow>): InvoiceExcelRow => ({
@@ -14,7 +21,7 @@ const pay = (o: Partial<PaymentExcelRow>): PaymentExcelRow => ({
 
 async function read(rows: { invoices: InvoiceExcelRow[]; payments: PaymentExcelRow[] }) {
   const wb = new ExcelJS.Workbook();
-  await wb.xlsx.load((await buildInvoicesWorkbook({ contract, filters: [], ...rows })) as unknown as ArrayBuffer);
+  await wb.xlsx.load((await buildTableWorkbook(docWorkbook(invoicesDocOf({ contract, filters: [], ...rows })))) as unknown as ArrayBuffer);
   const cells = (name: string) => {
     const out: string[] = [];
     wb.getWorksheet(name)!.eachRow((r) => r.eachCell((c) => out.push(String(c.value && typeof c.value === "object" && "result" in c.value ? c.value.result : c.value))));
