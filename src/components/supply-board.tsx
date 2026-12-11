@@ -14,7 +14,7 @@ import type { ListView } from "@/components/contract-lists-model";
 import { InlineSearch } from "@/components/inline-search";
 import { PageSection } from "@/components/page-section";
 import { DeliveryActions } from "@/components/delivery-sheet";
-import { ReconcilePanel } from "@/components/reconcile-panel";
+import dynamic from "next/dynamic";
 import { HeaderSlot } from "@/components/header-action";
 import { PageFigures, PagePagination } from "@/components/page-shortcuts";
 import { useReconcile, type OptimisticAssign } from "@/components/use-reconcile";
@@ -34,6 +34,11 @@ import { formatCents } from "@/lib/money";
 // Columnas que caben en el teléfono.
 const MOBILE_COLS: Set<SupplyColumn> = new Set<SupplyColumn>(["quantity", "state"]);
 import { Cancel01Icon, PackageMovingIcon } from "@hugeicons/core-free-icons";
+
+// El panel lateral (asignados, bodega, facturas, cotizaciones) es la parte más pesada de Abastecimiento y solo se usa al tocar una
+// línea: se descarga aparte, y se precarga cuando el navegador queda libre para que abrirlo siga siendo inmediato.
+const loadReconcilePanel = () => import("@/components/reconcile-panel");
+const ReconcilePanel = dynamic(() => loadReconcilePanel().then((m) => m.ReconcilePanel), { ssr: false });
 
 export type SupplyLine = {
   id: string;
@@ -167,6 +172,13 @@ export function SupplyBoard({
       return next;
     });
   }
+  // Precarga del panel lateral cuando el navegador queda libre: la pantalla abre sin esperarlo y el panel abre sin demora.
+  useEffect(() => {
+    const idle = window.requestIdleCallback ?? ((cb: () => void) => window.setTimeout(cb, 1500));
+    const cancel = window.cancelIdleCallback ?? window.clearTimeout;
+    const handle = idle(() => void loadReconcilePanel());
+    return () => cancel(handle);
+  }, []);
   // Ancho que la columna del panel le quita a toda la interfaz (el shell lo aplica como relleno a la derecha); se anima con el panel.
   const panelShown = rc.open && !closing;
   useEffect(() => {

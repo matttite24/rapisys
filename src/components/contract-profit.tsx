@@ -11,7 +11,7 @@ import { ProfitTabs, type ProfitTab } from "@/components/profit-tabs";
 import { deliveryCode } from "@/lib/report-loaders";
 import type { PageFigure } from "@/components/page-shortcuts";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { getContract } from "@/lib/contract-data";
+import { getBillingTotals, getContract } from "@/lib/contract-data";
 import { formatIso } from "@/lib/dates";
 import { SCHEMA_MESSAGE, isSchemaError, logDbError, ok } from "@/lib/db-error";
 import { formatCents } from "@/lib/money";
@@ -84,7 +84,7 @@ async function Profit({ params, searchParams }: { params: IdParams; searchParams
   if (!contract) notFound();
   const credit = contract.c.kind === "credit";
   // Proceso a crédito: el valor final del proceso es la suma del valor final de cada entrega revisada.
-  const billingRes = wantsSummary && credit ? await supabase.rpc("contract_billing_totals", { p_contract_id: id }) : null;
+  const billingRes = wantsSummary && credit ? await getBillingTotals(id) : null;
   if (wantsSummary && (!summaryRes || summaryRes.error || !summaryRes.data)) {
     if (summaryRes?.error) logDbError("revisión de rentabilidad", summaryRes.error);
     return (

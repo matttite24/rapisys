@@ -9,7 +9,6 @@ import { ConfirmTap } from "@/components/confirm-tap";
 import { deleteFile, getFileUrl } from "@/lib/file-actions";
 import { finishDeliveryPhoto, prepareDeliveryPhoto } from "@/lib/delivery-photo-actions";
 import { FILE_CACHE, FILES_BUCKET, MAX_FILE_BYTES } from "@/lib/files";
-import { createClient } from "@/lib/supabase/client";
 import { compressImage } from "@/lib/image-compress";
 import { makeThumbnail } from "@/lib/thumbnail";
 import { PhotoViewer } from "@/components/photo-viewer";
@@ -34,7 +33,8 @@ export function DeliveryPhotos({
   async function upload(files: FileList | null) {
     const list = Array.from(files ?? []);
     if (!list.length || progress) return;
-    const supabase = createClient();
+    // El cliente de Supabase del navegador solo hace falta al subir: se carga entonces, no con la pantalla.
+    const supabase = (await import("@/lib/supabase/client")).createClient();
     setProgress({ done: 0, total: list.length });
     let ok = 0;
     for (const original of list) {

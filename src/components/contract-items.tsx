@@ -98,9 +98,16 @@ async function Items({ params, searchParams }: { params: IdParams; searchParams:
 
   // El precio referencial no viene en la función de la lista: se piden aparte los de las líneas de esta página.
   const lineIds = view.lines.map((l) => l.id);
-  const priceRes = lineIds.length
-    ? await supabase.from("contract_items").select("id, reference_price_cents, internal_code, reference").in("id", lineIds)
-    : { data: [] };
+  // Precios de esta página, datos de los activos y valor de la lista activa: no dependen entre sí, van juntos.
+  const [priceRes, extras, valueRes] = await Promise.all([
+    lineIds.length
+      ? supabase.from("contract_items").select("id, reference_price_cents, internal_code, reference").in("id", lineIds)
+      : Promise.resolve({ data: [] }),
+    assetExtras(supabase, view.lists.map((l) => l.asset_id)),
+    view.active_id
+      ? supabase.from("contract_items").select("reference_price_cents").eq("list_id", view.active_id).limit(1000)
+      : Promise.resolve({ data: [] }),
+  ]);
   const prices = new Map(
     ((priceRes.data ?? []) as { id: string; reference_price_cents: number | null; internal_code?: string | null }[]).map((r) => [
       r.id,
@@ -126,10 +133,7 @@ async function Items({ params, searchParams }: { params: IdParams; searchParams:
     referencePriceCents: prices.get(l.id) ?? null,
   }));
 
-  const extras = await assetExtras(supabase, view.lists.map((l) => l.asset_id));
-  const valueCents = view.active_id
-    ? (((await supabase.from("contract_items").select("reference_price_cents").eq("list_id", view.active_id).limit(1000)).data ?? []) as { reference_price_cents: number | null }[]).reduce((s, r) => s + Number(r.reference_price_cents ?? 0), 0)
-    : 0;
+  const valueCents = ((valueRes.data ?? []) as { reference_price_cents: number | null }[]).reduce((s, r) => s + Number(r.reference_price_cents ?? 0), 0);
   const lists: ListView[] = view.lists.map((l) => ({
     id: l.id,
     valueCents: l.id === view.active_id ? valueCents : undefined,

@@ -391,19 +391,22 @@ async function Detail({ params }: { params: PurchaseParams }) {
   const bankLabel = new Map(banks.map((b) => [b.id, b.label]));
   const advRows = (advRes.data ?? []) as { id: string; paid_on: string; amount_cents: number; reference: string }[];
   // Cuánto se ha aplicado de cada anticipo, en cualquier factura.
-  const { data: appliedRows } = advRows.length
-    ? await supabase.from("purchase_payments").select("advance_id, amount_cents").in("advance_id", advRows.map((a) => a.id))
-    : { data: [] };
+  const noteRows = (noteRes.data ?? []) as { id: string; number: string; issued_on: string; amount_cents: number }[];
+  // Lo ya aplicado de anticipos y notas de crédito: dos consultas independientes, van juntas.
+  const [{ data: appliedRows }, { data: noteUsedRows }] = await Promise.all([
+    advRows.length
+      ? supabase.from("purchase_payments").select("advance_id, amount_cents").in("advance_id", advRows.map((a) => a.id))
+      : Promise.resolve({ data: [] }),
+    noteRows.length
+      ? supabase.from("purchase_payments").select("credit_note_id, amount_cents").in("credit_note_id", noteRows.map((n) => n.id))
+      : Promise.resolve({ data: [] }),
+  ]);
   const applied = new Map<string, number>();
   for (const r of (appliedRows ?? []) as { advance_id: string; amount_cents: number }[]) applied.set(r.advance_id, (applied.get(r.advance_id) ?? 0) + Number(r.amount_cents));
   const advances: AdvanceOption[] = advRows
     .map((a) => ({ a, remaining: Number(a.amount_cents) - (applied.get(a.id) ?? 0) }))
     .filter((x) => x.remaining > 0)
     .map(({ a, remaining }) => ({ id: a.id, remainingCents: remaining, label: `${formatIso(a.paid_on)} · ${formatCents(Number(a.amount_cents))}${a.reference ? ` · ${a.reference}` : ""}` }));
-  const noteRows = (noteRes.data ?? []) as { id: string; number: string; issued_on: string; amount_cents: number }[];
-  const { data: noteUsedRows } = noteRows.length
-    ? await supabase.from("purchase_payments").select("credit_note_id, amount_cents").in("credit_note_id", noteRows.map((n) => n.id))
-    : { data: [] };
   const noteUsed = new Map<string, number>();
   for (const r of (noteUsedRows ?? []) as { credit_note_id: string; amount_cents: number }[]) noteUsed.set(r.credit_note_id, (noteUsed.get(r.credit_note_id) ?? 0) + Number(r.amount_cents));
   const creditNotes: CreditNoteOption[] = noteRows

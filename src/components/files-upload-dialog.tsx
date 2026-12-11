@@ -11,7 +11,6 @@ import { FieldError } from "@/components/ui/field";
 import { NativeSelect } from "@/components/ui/native-select";
 import { finishUpload, listFileSources, prepareUpload, type SourceOption } from "@/lib/file-actions";
 import { FILE_ACCEPT, FILE_CACHE, FILES_BUCKET, MAX_FILE_BYTES, formatBytes, resolveMime, type FileSource } from "@/lib/files";
-import { createClient } from "@/lib/supabase/client";
 import { makeThumbnail } from "@/lib/thumbnail";
 import { shrinkIfPhoto } from "@/lib/image-compress";
 import { cn } from "@/lib/utils";
@@ -70,7 +69,8 @@ export function FilesUploadDialog({
     if (source !== "contract" && !sourceId) return setError(source === "purchase" ? "Elige la compra." : "Elige el gasto.");
     setError(undefined);
     setProgress({ done: 0, total: picked.length });
-    const supabase = createClient();
+    // El cliente de Supabase del navegador solo hace falta al subir: se carga entonces, no con la pantalla.
+    const supabase = (await import("@/lib/supabase/client")).createClient();
     let ok = 0;
     for (const original of picked) {
       // Las fotos se achican antes de subir (una de celular pasa de varios MB a unos cientos de KB).

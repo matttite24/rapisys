@@ -12,7 +12,6 @@ import { addQuotation, finishQuotationUpload, getQuotationFileUrl, listQuotation
 import { formatCents, lineAmounts, parseCents } from "@/lib/money";
 import { whatsappUrl } from "@/lib/whatsapp";
 import { FILE_ACCEPT, FILES_BUCKET, MAX_FILE_BYTES, formatBytes, resolveMime } from "@/lib/files";
-import { createClient } from "@/lib/supabase/client";
 import { SupplierField } from "@/components/quotation-supplier-field";
 import { VatBreakdown } from "@/components/quotation-vat";
 import {
@@ -75,7 +74,8 @@ export function LineQuotations({ org, contractId, lineId, canAct, onSaved, vatRa
   }
   // Sube cada adjunto directo a Storage y lo registra en la cotización ya guardada. Devuelve cuántos fallaron.
   async function uploadFiles(quotationId: string): Promise<number> {
-    const supabase = createClient();
+    // El cliente de Supabase del navegador solo hace falta al subir: se carga entonces, no con la pantalla.
+    const supabase = (await import("@/lib/supabase/client")).createClient();
     let failed = 0;
     for (const f of files) {
       const meta = { name: f.name, size: f.size, type: f.type };

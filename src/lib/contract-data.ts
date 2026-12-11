@@ -17,3 +17,10 @@ export const getContract = cache(async (org: string, id: string) => {
   void _org;
   return { orgId: c.organization_id as string, c };
 });
+
+// Totales de cobro de un proceso a crédito (valor final y costo de lo entregado). Es un cálculo pesado (suma el costo de cada
+// línea entregada) que piden el layout del proceso y la sección Utilidad: cache() hace que se calcule una sola vez por pedido.
+export const getBillingTotals = cache(async (id: string) => {
+  const supabase = await createClient();
+  return supabase.rpc("contract_billing_totals", { p_contract_id: id });
+});

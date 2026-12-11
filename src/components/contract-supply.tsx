@@ -104,7 +104,7 @@ async function Supply({ params, searchParams }: { params: IdParams; searchParams
   }
 
   const lineIds = view.lines.map((l) => l.id);
-  const [extras, { data: priceRows }, { data: assetRows }, srcResult] = await Promise.all([
+  const [extras, { data: priceRows }, { data: assetRows }, srcResult, { data: valueRows }] = await Promise.all([
     assetExtras(supabase, view.lists.map((l) => l.asset_id)),
     // Precio referencial (total de la fila) de las líneas de esta página.
     lineIds.length
@@ -120,18 +120,19 @@ async function Supply({ params, searchParams }: { params: IdParams; searchParams
           .select("contract_item_id, item_id, quantity, kind, unit_cost_cents, unit_freight_cents, items(id, name, sku, part_numbers, is_service), purchase_lines(vat_rate), stock_lots(purchase_lines(vat_rate))")
           .in("contract_item_id", lineIds).order("created_at")
       : Promise.resolve({ data: [], error: null }),
+    // Valor de la lista activa: va junto con lo demás, no después.
+    view.active_id
+      ? supabase
+          .from("supply_sources")
+          .select("quantity, unit_cost_cents, unit_freight_cents, purchase_lines(vat_rate), stock_lots(purchase_lines(vat_rate)), contract_items!inner(list_id)")
+          .eq("contract_items.list_id", view.active_id)
+          .limit(5000)
+      : Promise.resolve({ data: [] }),
   ]);
   // Valor de la lista activa: lo que cuestan los productos ya asignados a sus líneas (cantidad × costo final unitario, con IVA y transporte).
   type VatRef = { vat_rate: number | null };
   type Embed<T> = T | T[] | null | undefined;
   const first1 = <T,>(v: Embed<T>): T | undefined => (Array.isArray(v) ? v[0] : (v ?? undefined));
-  const { data: valueRows } = view.active_id
-    ? await supabase
-        .from("supply_sources")
-        .select("quantity, unit_cost_cents, unit_freight_cents, purchase_lines(vat_rate), stock_lots(purchase_lines(vat_rate)), contract_items!inner(list_id)")
-        .eq("contract_items.list_id", view.active_id)
-        .limit(5000)
-    : { data: [] };
   const valueCents: number = ((valueRows ?? []) as unknown as { quantity: number; unit_cost_cents: number | null; unit_freight_cents?: number | null; purchase_lines?: Embed<VatRef>; stock_lots?: Embed<{ purchase_lines?: Embed<VatRef> }> }[]).reduce((sum, r) => {
     if (r.unit_cost_cents === null) return sum;
     const vat = first1(r.purchase_lines)?.vat_rate ?? first1(first1(r.stock_lots)?.purchase_lines)?.vat_rate ?? null;

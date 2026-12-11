@@ -14,7 +14,7 @@ import { OnlyAtDetail } from "@/components/only-at-detail";
 import { NavBadges } from "@/components/nav-badges";
 import { PanelCard, PanelTop } from "@/components/panel-slots";
 import { ProcessCard, ProcessHead, ProcessIcon, ProcessTail } from "@/components/process-card";
-import { getContract } from "@/lib/contract-data";
+import { getBillingTotals, getContract } from "@/lib/contract-data";
 import { finishBlocker } from "@/lib/contract-completion";
 import { addDaysIso, daysLeft, formatIso } from "@/lib/dates";
 import { formatCents } from "@/lib/money";
@@ -57,7 +57,7 @@ async function ContractChrome({ params }: { params: LayoutProps<"/[org]/contrato
     c.kind === "credit" ? supabase.from("deliveries").select("id", { count: "exact", head: true }).eq("contract_id", id) : Promise.resolve({ count: 0 }),
     c.status === "in_progress" ? finishBlocker(supabase, id) : Promise.resolve(null),
     // Proceso a crédito: no tiene monto de contrato; su monto es el valor final de lo entregado.
-    c.kind === "credit" ? supabase.rpc("contract_billing_totals", { p_contract_id: id }) : Promise.resolve({ data: null }),
+    c.kind === "credit" ? getBillingTotals(id) : Promise.resolve({ data: null }),
     // Cuentas de Bancos para registrar el cobro (solo cuando el proceso está a punto de cobrarse).
     readyToCollect ? supabase.from("bank_accounts").select("id, bank, account_number").eq("organization_id", c.organization_id).order("bank").limit(200) : Promise.resolve({ data: [] }),
   ]);

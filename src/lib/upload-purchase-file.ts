@@ -1,6 +1,5 @@
 import { finishUpload, prepareUpload } from "@/lib/file-actions";
 import { FILE_CACHE, FILES_BUCKET } from "@/lib/files";
-import { createClient } from "@/lib/supabase/client";
 import { makeThumbnail } from "@/lib/thumbnail";
 import { shrinkIfPhoto } from "@/lib/image-compress";
 
@@ -12,7 +11,8 @@ export async function uploadPurchaseFile(org: string, contractId: string, purcha
   try {
     const prep = await prepareUpload(org, contractId, meta);
     if (prep.error || !prep.path || !prep.token) return { error: prep.error ?? "No se pudo preparar la subida." };
-    const supabase = createClient();
+    // El cliente de Supabase del navegador solo hace falta al subir: se carga entonces, no con la pantalla.
+    const supabase = (await import("@/lib/supabase/client")).createClient();
     const { error } = await supabase.storage.from(FILES_BUCKET).uploadToSignedUrl(prep.path, prep.token, f, { contentType: prep.mime, cacheControl: FILE_CACHE });
     if (error) return { error: "No se pudo subir el archivo. Revisa tu conexión." };
     let thumbPath: string | undefined;
