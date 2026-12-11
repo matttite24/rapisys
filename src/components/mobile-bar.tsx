@@ -162,7 +162,7 @@ export function MobileBar({ figures: all, pagination, actions }: { figures: Page
     >
       {/* Cifras y paginación, en una píldora a la izquierda (solo si hay). */}
       {(figures.length > 0 || pagination) && (
-        <div className="pointer-events-auto flex h-12 min-w-0 items-center overflow-hidden rounded-2xl border bg-background/95 px-1 shadow-float backdrop-blur-xs">
+        <div className="pointer-events-auto flex h-12 min-w-0 items-center overflow-hidden rounded-2xl border bg-background px-1 shadow-float">
           {figures.length > 0 && <Figures figures={figures} />}
           {pagination && <Pagination p={pagination} />}
         </div>

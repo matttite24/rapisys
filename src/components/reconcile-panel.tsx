@@ -29,6 +29,8 @@ import { InvoiceMode } from "@/components/reconcile-invoices";
 import { StockMode } from "@/components/reconcile-stock";
 import { LineEditor } from "@/components/line-editor";
 import { AssignedView } from "@/components/reconcile-assigned";
+import { PanelRefreshButton } from "@/components/panel-refresh-button";
+import { setRightPanelOpen } from "@/components/use-side-panel";
 
 // Panel «Abastecimiento»: se abre a la derecha de la tabla al tocar una línea del proceso (esa línea es el destino).
 // De arriba abajo: el nombre de la línea, la fuente (Facturas o Bodega), la factura elegida, el buscador y la lista.
@@ -117,6 +119,15 @@ export function ReconcilePanel({
     return () => cancelAnimationFrame(id);
   }, []);
   const expanded = shown && !closing;
+  // Empuja la interfaz (--assign-w) en el mismo cuadro en que el panel empieza a crecer: las dos animaciones van juntas.
+  useEffect(() => {
+    document.documentElement.style.setProperty("--assign-w", expanded ? "32rem" : "0rem");
+    setRightPanelOpen(expanded);
+  }, [expanded]);
+  useEffect(() => () => {
+    document.documentElement.style.removeProperty("--assign-w");
+    setRightPanelOpen(false);
+  }, []);
   useLayoutEffect(() => {
     const bar = document.querySelector<HTMLElement>("[data-layout-footer]");
     const update = () => {
@@ -164,6 +175,7 @@ export function ReconcilePanel({
               cubierto <span className="num font-semibold">{coveredQty}</span> de <span className="num font-semibold">{focus.quantity}</span>
             </span>
           )}
+          <PanelRefreshButton onRefresh={rc.refresh} />
           <Button variant="ghost" size="icon" className="size-8 shrink-0 rounded-lg hover:bg-foreground/[0.08]" aria-label="Cerrar el panel" onClick={onClose}>
             <HugeiconsIcon icon={Cancel01Icon} className="size-4" />
           </Button>

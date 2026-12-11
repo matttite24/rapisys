@@ -77,7 +77,11 @@ async function Supply({ params, searchParams }: { params: IdParams; searchParams
       p_limit: LINES_PAGE_SIZE,
     }),
     getContract(org, id),
-    supabase.rpc("contract_supply_cost", { p_contract_id: id }),
+    // Costo de lo cubierto en todo el proceso (cálculo pesado): solo lo muestran los procesos con monto de contrato. En uno a
+    // crédito no se pide, y en los demás corre a la vez que la lista.
+    getContract(org, id).then(async (c): Promise<{ data: unknown }> =>
+      c && c.c.kind !== "credit" ? await supabase.rpc("contract_supply_cost", { p_contract_id: id }) : { data: null },
+    ),
   ]);
   const view = data as View | null;
   if (!view) notFound();

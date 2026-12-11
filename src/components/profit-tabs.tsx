@@ -58,7 +58,7 @@ function ProfitTabsInner({
   function select(key: string) {
     if (key === (target ?? activeKey)) return;
     setTarget(key);
-    run(() => router.replace(`${pathname}?pestana=${encodeURIComponent(key)}`, { scroll: false }));
+    run(() => router.replace(`${pathname}?pestana=${encodeURIComponent(key)}`, { scroll: false }), { instant: true });
   }
   // Las entregas abiertas son pestañas junto a la lista, en el orden en que se abrieron; la que se abre desde la lista se suma sola.
   const fixed = new Set(tabs.map((t) => t.key));

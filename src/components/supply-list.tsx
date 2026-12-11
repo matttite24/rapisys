@@ -14,6 +14,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { formatCents } from "@/lib/money";
 import { unitLabel } from "@/lib/units";
 import { cn } from "@/lib/utils";
+import { DIM, useSlow } from "@/components/filter-pending";
 
 // Lista de líneas de Abastecimiento: filas redondeadas sobre una cuadrícula CSS. La cabecera y todas las filas (reales y
 // de carga) comparten la misma plantilla de columnas, así que alinean siempre y miden lo mismo.
@@ -139,6 +140,7 @@ export function SupplyList({
   onToggle,
   onSelect,
   loading,
+  instant,
   skeletonRows = 6,
   empty,
 }: {
@@ -154,21 +156,25 @@ export function SupplyList({
   onSelect: (line: SupplyLine) => void;
   // Llegan filas nuevas (otra lista, página o búsqueda): la cabecera se queda y solo el cuerpo muestra el relleno.
   loading?: boolean;
+  // Cambio de lista: el relleno va de inmediato (las filas actuales ya no son de la lista elegida).
+  instant?: boolean;
   skeletonRows?: number;
   // Aviso cuando no hay líneas que mostrar; va centrado bajo la cabecera, que sigue a la vista.
   empty?: React.ReactNode;
 }) {
   const tpl = { gridTemplateColumns: template(cols) };
   const flash = useCoverFlash(lines);
+  // Una respuesta rápida solo atenúa las filas; el relleno aparece si tarda.
+  const slow = useSlow(!!loading) || (!!loading && !!instant);
   return (
     <Frame cols={cols} label="Líneas de la lista" busy={loading}>
       <Header cols={cols} columns={columns} />
-      <div role="rowgroup" className={BODY}>
-        {loading && <SkeletonLines rows={skeletonRows} cols={cols} />}
-        {!loading && lines.length === 0 && empty && (
+      <div role="rowgroup" className={cn(BODY, loading && !slow && DIM)}>
+        {slow && <SkeletonLines rows={skeletonRows} cols={cols} />}
+        {!slow && lines.length === 0 && empty && (
           <div role="row"><div role="cell" className="flex min-h-[calc(100svh-18rem)] items-center justify-center">{empty}</div></div>
         )}
-        {!loading && lines.map((l) => {
+        {!slow && lines.map((l) => {
           const lineTotal = l.assigned.reduce((sum, a) => sum + (a.costCents === null ? 0 : Math.round(a.costCents * a.quantity)), 0);
           const hasCost = l.assigned.some((a) => a.costCents !== null);
           const margin = hasCost && l.referenceCents !== null ? l.referenceCents - lineTotal : null;

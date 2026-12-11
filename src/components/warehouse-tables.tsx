@@ -4,9 +4,11 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { ASSET_KIND_LABEL } from "@/lib/items";
 import { formatCents, salePriceCents } from "@/lib/money";
 import { cn } from "@/lib/utils";
+import { DIM, useSlow } from "@/components/filter-pending";
 import type { WarehouseItem, WarehouseAsset } from "@/lib/warehouse";
 
 export function WarehouseItemsTable({ org, rows, loading, empty }: { org: string; rows: WarehouseItem[]; loading?: boolean; empty?: React.ReactNode }) {
+  const slow = useSlow(!!loading);
   return (
           <div>
             <Table>
@@ -20,10 +22,10 @@ export function WarehouseItemsTable({ org, rows, loading, empty }: { org: string
                   <TableHead className="text-right">Precio de venta</TableHead>
                 </TableRow>
               </TableHeader>
-              <TableBody aria-busy={loading || undefined}>
-                {loading && <SkeletonRows rows={8} cols={6} />}
-                {!loading && empty && <TableEmptyRow cols={6}>{empty}</TableEmptyRow>}
-                {!loading && rows.map((r) => {
+              <TableBody aria-busy={loading || undefined} className={loading && !slow ? DIM : undefined}>
+                {slow && <SkeletonRows rows={8} cols={6} />}
+                {!slow && empty && <TableEmptyRow cols={6}>{empty}</TableEmptyRow>}
+                {!slow && rows.map((r) => {
                   const cost = r.costCents ?? undefined;
                   return (
                     <TableRow key={r.id} className="border-b last:border-b-0 hover:bg-accent/60">
@@ -61,6 +63,7 @@ export function WarehouseItemsTable({ org, rows, loading, empty }: { org: string
   );
 }
 export function WarehouseAssetsTable({ org, rows, loading, empty }: { org: string; rows: WarehouseAsset[]; loading?: boolean; empty?: React.ReactNode }) {
+  const slow = useSlow(!!loading);
   return (
         <div>
           <Table>
@@ -74,10 +77,10 @@ export function WarehouseAssetsTable({ org, rows, loading, empty }: { org: strin
                 <TableHead>Placa / código</TableHead>
               </TableRow>
             </TableHeader>
-            <TableBody aria-busy={loading || undefined}>
-              {loading && <SkeletonRows rows={8} cols={6} />}
-                {!loading && empty && <TableEmptyRow cols={6}>{empty}</TableEmptyRow>}
-              {!loading && rows.map((r) => (
+            <TableBody aria-busy={loading || undefined} className={loading && !slow ? DIM : undefined}>
+              {slow && <SkeletonRows rows={8} cols={6} />}
+                {!slow && empty && <TableEmptyRow cols={6}>{empty}</TableEmptyRow>}
+              {!slow && rows.map((r) => (
                 <TableRow key={r.id} className="border-b last:border-b-0 hover:bg-accent/60">
                   <TableCell>{ASSET_KIND_LABEL[r.kind]}</TableCell>
                   <TableCell className="p-0">

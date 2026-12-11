@@ -17,6 +17,7 @@ import { useWarehouseView } from "@/components/use-warehouse-view";
 import { WarehouseAssetsTable, WarehouseItemsTable } from "@/components/warehouse-tables";
 import { STOCK_FILTERS, type WarehouseKind, type WarehouseView } from "@/lib/warehouse";
 import { cn } from "@/lib/utils";
+import { useSlow } from "@/components/filter-pending";
 
 // Textos de cada catálogo de la bodega.
 const COPY = {
@@ -36,18 +37,20 @@ export function WarehouseError({ message, onRetry }: { message: string; onRetry?
 }
 export function WarehouseBoard({ org, initial }: { org: string; initial: WarehouseView }) {
   const { view, loading, error, select, retry } = useWarehouseView(org, initial);
+  // Las cifras y la paginación siguen a la vista mientras la respuesta es rápida; si tarda, se marcan como pendientes.
+  const slow = useSlow(loading);
   const { kind, q, total, page } = view;
   const stock = view.stock ?? "";
   const stockLabel = STOCK_FILTERS.find((f) => f.key === stock)?.label.toLowerCase() ?? "";
   const copy = COPY[kind], noun = copy.noun;
   const newHref = `/${org}/bodega/${copy.newPath}`;
   const params = { ...(q ? { q } : {}), ...(kind !== "items" ? { vista: kind } : {}), ...(stock ? { existencias: stock } : {}) };
-  const shownTotal = loading || error ? 0 : total;
+  const shownTotal = slow || error ? 0 : total;
   return <>
     <h1 className="sr-only">{copy.title}</h1>
     {kind === "activos" ? <AssetImport org={org} /> : kind === "items" ? <ItemImport org={org} /> : null}
     <HeaderAction icon={Add01Icon} label={copy.newLabel} href={newHref} />
-    <PageFigures figures={[{ label: total === 1 ? copy.figure[0] : copy.figure[1], value: loading || error ? "—" : String(total), ...(q ? { note: "Resultados de búsqueda" } : stock ? { note: stockLabel[0].toUpperCase() + stockLabel.slice(1) } : {}) }]} />
+    <PageFigures figures={[{ label: total === 1 ? copy.figure[0] : copy.figure[1], value: slow || error ? "—" : String(total), ...(q ? { note: "Resultados de búsqueda" } : stock ? { note: stockLabel[0].toUpperCase() + stockLabel.slice(1) } : {}) }]} />
     <SearchBar><WarehouseSearch key={kind} kind={kind} q={q} onSearch={(text) => void select(kind, 1, text)} /></SearchBar>
     <PageSection className="p-0">
       {/* Solo en Items: ver todos, los que tienen unidades en bodega o los que no. */}

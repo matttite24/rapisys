@@ -3,7 +3,7 @@
 import { CHIP } from "@/components/filter-chip";
 import { useSupplyFilter } from "@/components/use-supply-filter";
 import { EmptyState, NO_RESULTS_IMAGE } from "@/components/empty-state";
-import { claimRightPanel, setRightPanelOpen, useMobileScreen, useOnRightPanelClaimed } from "@/components/use-side-panel";
+import { claimRightPanel, useMobileScreen, useOnRightPanelClaimed } from "@/components/use-side-panel";
 import { useMobileAction } from "@/components/mobile-bar";
 import { useEffect, useMemo, useOptimistic, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
@@ -14,8 +14,9 @@ import type { ListView } from "@/components/contract-lists-model";
 import { InlineSearch } from "@/components/inline-search";
 import { PageSection } from "@/components/page-section";
 import { DeliveryActions } from "@/components/delivery-sheet";
-import dynamic from "next/dynamic";
+import { ReconcilePanel } from "@/components/reconcile-panel";
 import { HeaderSlot } from "@/components/header-action";
+import { useRefreshHandler } from "@/components/refresh-button";
 import { PageFigures, PagePagination } from "@/components/page-shortcuts";
 import { useReconcile, type OptimisticAssign } from "@/components/use-reconcile";
 import { STATE, type SupplyState } from "@/components/supply-progress";
@@ -35,10 +36,6 @@ import { formatCents } from "@/lib/money";
 const MOBILE_COLS: Set<SupplyColumn> = new Set<SupplyColumn>(["quantity", "state"]);
 import { Cancel01Icon, PackageMovingIcon } from "@hugeicons/core-free-icons";
 
-// El panel lateral (asignados, bodega, facturas, cotizaciones) es la parte más pesada de Abastecimiento y solo se usa al tocar una
-// línea: se descarga aparte, y se precarga cuando el navegador queda libre para que abrirlo siga siendo inmediato.
-const loadReconcilePanel = () => import("@/components/reconcile-panel");
-const ReconcilePanel = dynamic(() => loadReconcilePanel().then((m) => m.ReconcilePanel), { ssr: false });
 
 export type SupplyLine = {
   id: string;
@@ -172,23 +169,26 @@ export function SupplyBoard({
       return next;
     });
   }
-  // Precarga del panel lateral cuando el navegador queda libre: la pantalla abre sin esperarlo y el panel abre sin demora.
+  // Al volver a esta pestaña después de un rato (por ejemplo, tras subir una factura en otra), los datos se actualizan solos.
+  // El botón «Actualizar» de la barra inferior (Alt + R) también actualiza el panel: sus facturas y la bodega quedan guardadas.
+  useRefreshHandler(rc.refresh);
+  const refreshRef = useRef(rc.refresh);
   useEffect(() => {
-    const idle = window.requestIdleCallback ?? ((cb: () => void) => window.setTimeout(cb, 1500));
-    const cancel = window.cancelIdleCallback ?? window.clearTimeout;
-    const handle = idle(() => void loadReconcilePanel());
-    return () => cancel(handle);
-  }, []);
-  // Ancho que la columna del panel le quita a toda la interfaz (el shell lo aplica como relleno a la derecha); se anima con el panel.
-  const panelShown = rc.open && !closing;
+    refreshRef.current = rc.refresh;
+  });
   useEffect(() => {
-    document.documentElement.style.setProperty("--assign-w", panelShown ? "32rem" : "0rem");
-    setRightPanelOpen(panelShown);
-    return () => {
-      document.documentElement.style.removeProperty("--assign-w");
-      setRightPanelOpen(false);
+    let hiddenAt = 0;
+    const onVisibility = () => {
+      if (document.visibilityState === "hidden") hiddenAt = Date.now();
+      else if (hiddenAt && Date.now() - hiddenAt > 30_000) void refreshRef.current();
     };
-  }, [panelShown]);
+    document.addEventListener("visibilitychange", onVisibility);
+    return () => document.removeEventListener("visibilitychange", onVisibility);
+  }, []);
+
+  // El ancho que la columna le quita a la interfaz (--assign-w) lo fija el propio panel al entrar: así la interfaz y el panel se
+  // mueven a la vez, aunque el código del panel tarde en llegar la primera vez.
+  const panelShown = rc.open && !closing;
 
   // La columna de asignar activo ocupa el mismo lugar: si se abre, esta se cierra (con aviso, por si había algo a medias).
   useEffect(() => {
@@ -424,6 +424,7 @@ export function SupplyBoard({
               rc.show();
             }}
             loading={switching || navigating}
+            instant={switching}
             skeletonRows={Math.min(8, Math.max(3, switching ? (active?.count ?? 5) : lines.length))}
             empty={q || estado
               ? <EmptyState image={NO_RESULTS_IMAGE}>Ninguna línea coincide con el filtro.</EmptyState>

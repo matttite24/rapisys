@@ -32,7 +32,7 @@ function Inner({ label, views, active, children }: { label: string; views: ViewT
   function select(key: string) {
     if (key === (target ?? active)) return;
     setTarget(key);
-    run(() => router.replace(key === views[0].key ? pathname : `${pathname}?vista=${key}`, { scroll: false }));
+    run(() => router.replace(key === views[0].key ? pathname : `${pathname}?vista=${key}`, { scroll: false }), { instant: true });
   }
   return (
     <>

@@ -39,8 +39,10 @@ export function useWarehouseView(org: string, initial: WarehouseView) {
     // El filtro de la búsqueda en memoria solo vale cuando ya se tiene el catálogo completo con ese mismo filtro de existencias.
     if (!cached && !retry && complete && complete.total === complete.rows.length && page === 1) cached = { ...filterWarehouse(complete, q), ...(stock ? { stock } : {}) } as WarehouseView;
     if (cached) { setSelection({ source, view: cached, loading: false, error: "" }); return; }
-    // Cambia de catálogo inmediatamente, sin presentar filas del catálogo anterior.
-    const view = { kind, rows: [], q, page, total: 0, ...(stock ? { stock } : {}) } as WarehouseView;
+    // En el mismo catálogo las filas actuales se quedan (atenuadas) hasta que llegan las nuevas: una respuesta rápida no parpadea.
+    // Al cambiar de catálogo se vacía, para no presentar filas del catálogo anterior.
+    const same = kind === current.view.kind;
+    const view = { kind, rows: same ? current.view.rows : [], q, page, total: same ? current.view.total : 0, ...(stock ? { stock } : {}) } as WarehouseView;
     setSelection({ source, view, loading: true, error: "" });
     let timer: ReturnType<typeof setTimeout> | undefined;
     try {

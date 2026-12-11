@@ -103,7 +103,7 @@ export function ShortcutBar({
   const shortcuts: PageShortcut[] = [...(newLabel ? [{ keys: ["Alt", "N"], label: newLabel }] : []), ...pageShortcuts];
 
   return (
-    <div role="group" aria-label="Resumen y atajos" className="flex min-w-0 flex-1 items-stretch overflow-hidden bg-background/75 text-muted-foreground backdrop-blur-xs">
+    <div role="group" aria-label="Resumen y atajos" className="flex min-w-0 flex-1 items-stretch overflow-hidden bg-background text-muted-foreground">
       {leading}
       {pageFigures.length > 0 && (
         <dl className="flex min-w-0 items-center divide-x overflow-hidden py-3">

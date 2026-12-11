@@ -295,6 +295,7 @@ export function ReferenceList({
               onRemove={remove}
               // Cambió la lista, la página o la búsqueda: las filas viejas ya no valen; la cabecera se queda.
               loading={navigating || switching}
+              instant={switching}
               skeletonRows={Math.min(8, Math.max(3, active?.count ?? 5))}
               empty={q ? (
                 <EmptyState image={NO_RESULTS_IMAGE}>{`Ninguna línea coincide con «${q}».`}</EmptyState>
