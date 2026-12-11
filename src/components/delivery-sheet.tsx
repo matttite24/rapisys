@@ -112,6 +112,8 @@ function DeliveryBody({
   const [rows, setRows] = useState<Deliverable[] | null>(null);
   // Qué líneas van (siempre completas).
   const [picked, setPicked] = useState<Set<string>>(new Set());
+  // Paso 1: elegir líneas. Paso 2: revisar todo lo que se entrega y confirmar.
+  const [step, setStep] = useState<"pick" | "review">("pick");
   const [date, setDate] = useState(today);
   const [receivedBy, setReceivedBy] = useState("");
   const [notes, setNotes] = useState("");
@@ -125,9 +127,8 @@ function DeliveryBody({
     let alive = true;
     void getDeliverable(contractId, listId).then((r) => {
       if (!alive) return;
+      // Nada viene marcado: cada línea que se entrega la elige el usuario a mano.
       setRows(r);
-      // Por defecto, todo lo que está listo.
-      setPicked(new Set(r.map((x) => x.id)));
     }).catch(() => { if (alive) setLoadError("No se pudieron cargar las líneas y sus productos. Inténtalo de nuevo."); });
     return () => {
       alive = false;
@@ -157,78 +158,23 @@ function DeliveryBody({
     });
   }
 
-  function submit() {
-    if (saving) return;
-    setError(undefined);
-    setSaving(true);
-    startTransition(async () => {
-      try {
-        const res = await createDelivery(org, contractId, listId, {
-          date, receivedBy: receivedBy.trim(), notes: notes.trim(), lineIds: selected.map((r) => r.id),
-        });
-        if (res?.id) {
-          onClose();
-          router.push(`/${org}/contratos/${contractId}/entregas/${res.id}`);
-        } else setError(res?.error ?? "No se pudo generar la entrega.");
-      } catch {
-        setError("No se pudo generar la entrega. Inténtalo de nuevo.");
-      } finally { setSaving(false); }
-    });
-  }
-
-  return (
-    <>
-      <div className="relative min-h-0 flex-1 overflow-y-auto">
-        <div className="grid gap-4 border-b bg-surface-strong px-4 py-4 md:grid-cols-[12rem_1fr_2fr] [&_input]:bg-background">
-          <FormField name="delivery_date" label="Fecha de entrega">
-            {(a11y) => <DatePicker {...a11y} name="delivery_date" value={date} onChange={setDate} />}
-          </FormField>
-          <FormField name="received_by" label="Recibe (opcional)">
-            {(a11y) => (
-              <Input {...a11y} autoComplete="off" maxLength={200} value={receivedBy} onChange={(e) => setReceivedBy(e.target.value)} />
-            )}
-          </FormField>
-          <FormField name="notes" label="Notas (opcional)">
-            {(a11y) => <Input {...a11y} autoComplete="off" maxLength={500} value={notes} onChange={(e) => setNotes(e.target.value)} />}
-          </FormField>
-        </div>
-
-        {loadError ? (
-          <div role="alert" className="space-y-3 p-6">
-            <p className="text-sm text-destructive">{loadError}</p>
-            <Button variant="outline" onClick={() => { setLoadError(""); setRows(null); setRetry((n) => n + 1); }}>Reintentar</Button>
-          </div>
-        ) : rows === null ? (
-          <PanelLoading label="Cargando líneas y productos para entregar" />
-        ) : rows.length === 0 ? (
-          <p className="max-w-xl p-6 text-muted-foreground">
-            Ninguna línea de esta lista está lista para entregar. Una línea se entrega completa, cuando todas sus
-            unidades están en stock: reserva existencias de la bodega en Abastecimiento y vuelve aquí.
-          </p>
-        ) : (
-          <>
-          <div className="sticky left-0 border-b bg-background px-4 py-2.5">
-            <SearchInput variant="field" label="Buscar ítems de la entrega" placeholder="Buscar por ítem, producto, n.º de parte, SKU, proveedor o activo" value={query} onChange={setQuery}>
-              {query.trim() && <span className="num shrink-0 pr-2 text-xs text-muted-foreground">{visible.length} de {rows.length}</span>}
-            </SearchInput>
-          </div>
-          {visible.length === 0 ? (
-            <p role="status" className="p-6 text-sm text-muted-foreground">Ninguna línea coincide con la búsqueda.</p>
-          ) : (
+  const table = (list: Deliverable[], interactive: boolean) => (
           <div className="overflow-x-auto">
             {/* Misma forma que la lista de Abastecimiento: cabecera gris y, por línea, un bloque redondeado. El ítem de la lista y el
                 producto que lo cubre van en columnas distintas; el nombre no se repite. */}
-            <div role="table" aria-label="Líneas listas para entregar" className="min-w-[82rem] text-sm">
+            <div role="table" aria-label={interactive ? "Líneas listas para entregar" : "Líneas que se entregan"} className="min-w-[82rem] text-sm">
               <div role="row" style={{ gridTemplateColumns: COLS }} className={cn(ROW, "sticky top-0 z-10 h-10 items-center bg-surface-strong px-6 text-xs font-medium text-muted-foreground")}>
                 <div role="columnheader">
-                  <input
-                    disabled={saving}
-                    type="checkbox"
-                    aria-label="Elegir todas las líneas"
-                    className="size-4 accent-brand"
-                    checked={allPicked}
-                    onChange={toggleVisible}
-                  />
+                  {interactive && (
+                    <input
+                      disabled={saving}
+                      type="checkbox"
+                      aria-label="Elegir todas las líneas"
+                      className="size-4 accent-brand"
+                      checked={allPicked}
+                      onChange={toggleVisible}
+                    />
+                  )}
                 </div>
                 <div role="columnheader" className="text-right">N.º</div>
                 <div role="columnheader">Ítem de la lista</div>
@@ -240,21 +186,23 @@ function DeliveryBody({
                 <div role="columnheader" className="text-right">Cantidad</div>
               </div>
               <div role="rowgroup" className="flex flex-col gap-1.5 px-3 pt-1.5 pb-3">
-                {visible.map((r) => {
+                {list.map((r) => {
                   const on = picked.has(r.id);
                   const unit = unitLabel(r.unit);
                   return (
-                    <div key={r.id} role="rowgroup" className={cn("overflow-hidden rounded-xl bg-foreground/[0.035] transition-opacity", !on && "opacity-60")}>
+                    <div key={r.id} role="rowgroup" className={cn("overflow-hidden rounded-xl bg-foreground/[0.035] transition-opacity", interactive && !on && "opacity-60")}>
                       <div role="row" style={{ gridTemplateColumns: COLS }} className={cn(ROW, "items-start px-3 py-3")}>
                         <div role="cell" className="pt-0.5">
-                          <input
-                            type="checkbox"
-                            disabled={saving}
-                            aria-label={`Entregar la línea ${r.n}`}
-                            className="size-4 accent-brand"
-                            checked={on}
-                            onChange={() => toggle(r)}
-                          />
+                          {interactive && (
+                            <input
+                              type="checkbox"
+                              disabled={saving}
+                              aria-label={`Entregar la línea ${r.n}`}
+                              className="size-4 accent-brand"
+                              checked={on}
+                              onChange={() => toggle(r)}
+                            />
+                          )}
                         </div>
                         <div role="cell" className="num pt-0.5 text-right text-muted-foreground">{r.n}</div>
                         <div role="cell" className="min-w-0 font-medium break-words">{r.description}</div>
@@ -304,6 +252,71 @@ function DeliveryBody({
               </div>
             </div>
           </div>
+  );
+
+  function submit() {
+    if (saving) return;
+    setError(undefined);
+    setSaving(true);
+    startTransition(async () => {
+      try {
+        const res = await createDelivery(org, contractId, listId, {
+          date, receivedBy: receivedBy.trim(), notes: notes.trim(), lineIds: selected.map((r) => r.id),
+        });
+        if (res?.id) {
+          onClose();
+          router.push(`/${org}/contratos/${contractId}/entregas/${res.id}`);
+        } else setError(res?.error ?? "No se pudo generar la entrega.");
+      } catch {
+        setError("No se pudo generar la entrega. Inténtalo de nuevo.");
+      } finally { setSaving(false); }
+    });
+  }
+
+  return (
+    <>
+      <div className="relative min-h-0 flex-1 overflow-y-auto">
+        {step === "review" && rows !== null ? (
+          <>
+            <div className="grid gap-4 border-b bg-surface-strong px-4 py-4 md:grid-cols-[12rem_1fr_2fr] [&_input]:bg-background">
+          <FormField name="delivery_date" label="Fecha de entrega">
+            {(a11y) => <DatePicker {...a11y} name="delivery_date" value={date} onChange={setDate} />}
+          </FormField>
+          <FormField name="received_by" label="Recibe (opcional)">
+            {(a11y) => (
+              <Input {...a11y} autoComplete="off" maxLength={200} value={receivedBy} onChange={(e) => setReceivedBy(e.target.value)} />
+            )}
+          </FormField>
+          <FormField name="notes" label="Notas (opcional)">
+            {(a11y) => <Input {...a11y} autoComplete="off" maxLength={500} value={notes} onChange={(e) => setNotes(e.target.value)} />}
+          </FormField>
+        </div>
+            <p className="px-4 pt-3 text-sm text-muted-foreground">Revisa lo que se va a entregar. Solo se entregan estas líneas.</p>
+            {table(selected, false)}
+          </>
+        ) : loadError ? (
+          <div role="alert" className="space-y-3 p-6">
+            <p className="text-sm text-destructive">{loadError}</p>
+            <Button variant="outline" onClick={() => { setLoadError(""); setRows(null); setRetry((n) => n + 1); }}>Reintentar</Button>
+          </div>
+        ) : rows === null ? (
+          <PanelLoading label="Cargando líneas y productos para entregar" />
+        ) : rows.length === 0 ? (
+          <p className="max-w-xl p-6 text-muted-foreground">
+            Ninguna línea de esta lista está lista para entregar. Una línea se entrega completa, cuando todas sus
+            unidades están en stock: reserva existencias de la bodega en Abastecimiento y vuelve aquí.
+          </p>
+        ) : (
+          <>
+          <div className="sticky left-0 border-b bg-background px-4 py-2.5">
+            <SearchInput variant="field" label="Buscar ítems de la entrega" placeholder="Buscar por ítem, producto, n.º de parte, SKU, proveedor o activo" value={query} onChange={setQuery}>
+              {query.trim() && <span className="num shrink-0 pr-2 text-xs text-muted-foreground">{visible.length} de {rows.length}</span>}
+            </SearchInput>
+          </div>
+          {visible.length === 0 ? (
+            <p role="status" className="p-6 text-sm text-muted-foreground">Ninguna línea coincide con la búsqueda.</p>
+          ) : (
+          table(visible, true)
           )}
           </>
         )}
@@ -321,12 +334,25 @@ function DeliveryBody({
             {selected.length} {selected.length === 1 ? "línea" : "líneas"} · {units} unidades
           </span>
           <div className="flex items-center gap-2">
-            <Button variant="ghost" className="h-8" disabled={saving} onClick={onClose}>
-              Cancelar
-            </Button>
-            <Button variant="brand" className="h-8" disabled={saving || selected.length === 0 || selected.some((row) => row.products.length === 0)} onClick={submit}>
-              {saving ? "Generando…" : "Generar entrega y reporte"}
-            </Button>
+            {step === "review" ? (
+              <>
+                <Button variant="ghost" className="h-8" disabled={saving} onClick={() => setStep("pick")}>
+                  Volver
+                </Button>
+                <Button variant="brand" className="h-8" disabled={saving || selected.length === 0 || selected.some((row) => row.products.length === 0)} onClick={submit}>
+                  {saving ? "Generando…" : "Generar entrega y reporte"}
+                </Button>
+              </>
+            ) : (
+              <>
+                <Button variant="ghost" className="h-8" onClick={onClose}>
+                  Cancelar
+                </Button>
+                <Button variant="brand" className="h-8" disabled={selected.length === 0} onClick={() => setStep("review")}>
+                  Revisar entrega
+                </Button>
+              </>
+            )}
           </div>
         </div>
       </div>

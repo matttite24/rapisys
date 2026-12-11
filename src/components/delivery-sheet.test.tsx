@@ -39,9 +39,13 @@ describe("revisión de productos antes de generar entrega", () => {
     expect(within(dialog).getByText("Original de fábrica")).toBeTruthy();
     expect(within(dialog).getByText("Proveedor B")).toBeTruthy();
     expect(within(dialog).getByLabelText("Cantidad de Producto real A: 1")).toBeTruthy();
+    // Nada viene marcado: sin elegir líneas no se puede revisar.
+    expect((within(dialog).getByRole("checkbox", { name: "Entregar la línea 1" }) as HTMLInputElement).checked).toBe(false);
+    expect((within(dialog).getByRole("button", { name: "Revisar entrega" }) as HTMLButtonElement).disabled).toBe(true);
     fireEvent.click(within(dialog).getByRole("checkbox", { name: "Entregar la línea 1" }));
-    expect((within(dialog).getByRole("button", { name: "Generar entrega y reporte" }) as HTMLButtonElement).disabled).toBe(true);
-    fireEvent.click(within(dialog).getByRole("checkbox", { name: "Entregar la línea 1" }));
+    fireEvent.click(within(dialog).getByRole("button", { name: "Revisar entrega" }));
+    expect(within(dialog).getByRole("table", { name: "Líneas que se entregan" })).toBeTruthy();
+    expect(within(dialog).queryByRole("checkbox")).toBeNull();
     fireEvent.click(within(dialog).getByRole("button", { name: "Generar entrega y reporte" }));
     await waitFor(() => expect(createDelivery).toHaveBeenCalledWith("org", "contract", "list", { date: "2026-11-08", receivedBy: "", notes: "", lineIds: ["line"] }));
     await waitFor(() => expect(router.push).toHaveBeenCalledWith("/org/contratos/contract/entregas/delivery"));
@@ -64,11 +68,14 @@ describe("revisión de productos antes de generar entrega", () => {
     expect(screen.getByText("Filtro Donaldson")).toBeTruthy();
     fireEvent.change(search, { target: { value: "inexistente" } });
     expect(screen.getByText("Ninguna línea coincide con la búsqueda.")).toBeTruthy();
-    // Lo elegido fuera del filtro se conserva: ambas líneas siguen elegidas por defecto.
-    fireEvent.change(search, { target: { value: "" } });
+    // Se marca solo la del resultado de búsqueda; la otra no se cuela.
+    fireEvent.change(search, { target: { value: "donaldson" } });
+    fireEvent.click(screen.getByRole("checkbox", { name: "Entregar la línea 2" }));
+    fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Revisar entrega" }));
+    expect(screen.queryByText("Producto real A")).toBeNull();
     fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Generar entrega y reporte" }));
     await waitFor(() => expect(createDelivery).toHaveBeenCalled());
-    expect(vi.mocked(createDelivery).mock.calls[0]?.[3].lineIds).toEqual(["line", "line2"]);
+    expect(vi.mocked(createDelivery).mock.calls[0]?.[3].lineIds).toEqual(["line2"]);
   });
 
   it("permite recuperar una carga fallida", async () => {
@@ -83,6 +90,8 @@ describe("revisión de productos antes de generar entrega", () => {
     vi.mocked(getDeliverable).mockResolvedValue([{ ...rows[0], products: [] }]);
     openDelivery();
     await screen.findByText("No se encontraron productos asignados. Actualiza antes de entregar.");
+    fireEvent.click(screen.getByRole("checkbox", { name: "Entregar la línea 1" }));
+    fireEvent.click(screen.getByRole("button", { name: "Revisar entrega" }));
     expect((screen.getByRole("button", { name: "Generar entrega y reporte" }) as HTMLButtonElement).disabled).toBe(true);
   });
 });
