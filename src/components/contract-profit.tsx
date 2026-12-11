@@ -19,6 +19,7 @@ import { readPage } from "@/lib/pagination";
 import { summarizeProfit } from "@/lib/profit";
 import { createClient } from "@/lib/supabase/server";
 import { cn } from "@/lib/utils";
+import { Skeleton } from "@/components/ui/skeleton";
 
 type IdParams = Promise<{ org: string; id: string }>;
 type Search = Promise<Record<string, string | string[] | undefined>>;
@@ -75,30 +76,17 @@ async function Profit({ params, searchParams }: { params: IdParams; searchParams
   // El costo por entrega (cálculo pesado: suma el costo de cada línea del proceso) solo se pide al abrir una entrega. Para las demás
   // pestañas bastan dos conteos: cuántas entregas vigentes hay y cuántas líneas suman (lo que muestran las pestañas).
   const openingDelivery = !!wanted && /^[0-9a-f-]{36}$/i.test(wanted);
-  const [contract, summaryRes, deliveriesRes, deliveryCountRes] = await Promise.all([
+  // La lista de entregas (con sus totales) va a la vez que el proceso. El resumen del proceso, que es el cálculo más pesado, no se
+  // espera aquí: llega aparte en su propia franja (SummaryStrip), así la lista aparece sin esperarlo.
+  const [contract, deliveriesRes, deliveryCountRes, listRows] = await Promise.all([
     getContract(org, id),
-    wantsSummary ? supabase.rpc("contract_profit_summary", { p_contract_id: id }) : null,
     openingDelivery ? supabase.rpc("contract_profit_deliveries", { p_contract_id: id }) : null,
     openingDelivery ? null : supabase.from("deliveries").select("id", { count: "exact", head: true }).eq("contract_id", id).is("voided_at", null),
+    openingDelivery ? null : consolidatedRows(supabase, id),
   ]);
   if (!contract) notFound();
   const credit = contract.c.kind === "credit";
-  // Proceso a crédito: el valor final del proceso es la suma del valor final de cada entrega revisada.
-  const billingRes = wantsSummary && credit ? await getBillingTotals(id) : null;
-  if (wantsSummary && (!summaryRes || summaryRes.error || !summaryRes.data)) {
-    if (summaryRes?.error) logDbError("revisión de rentabilidad", summaryRes.error);
-    return (
-      <div role="alert" className="p-6 text-sm text-destructive">
-        {summaryRes?.error && isSchemaError(summaryRes.error) ? SCHEMA_MESSAGE : "No se pudo calcular la rentabilidad. Actualiza la sección para reintentar."}
-      </div>
-    );
-  }
-  const summary: Summary = (summaryRes?.data as Summary | null | undefined) ?? { contract_cents: null, expenses_cents: 0, lists: [] };
   const base = `/${org}/contratos/${id}`;
-  const billing = billingRes?.data as { cost_cents: number; final_cents: number; included: number; excluded: number; uncalculated: number } | null | undefined;
-  const sum = credit && billing
-    ? summarizeProfit([{ reference: Number(billing.final_cents), cost: Number(billing.cost_cents), pending: 0, noPrice: Number(billing.uncalculated), partial: 0 }], Number(summary.expenses_cents))
-    : summarizeProfit(summary.lists.map(totalsOf), Number(summary.expenses_cents));
 
   // Una pestaña por entrega (en lugar de una por lista).
   if (deliveriesRes) ok("entregas", deliveriesRes);
@@ -115,15 +103,6 @@ async function Profit({ params, searchParams }: { params: IdParams; searchParams
     { key: "consolidado", label: "Entregas", count: deliveryCount },
   ];
 
-  const figures: { label: string; value: string; note?: string; strong?: boolean; negative?: boolean }[] = [
-    credit
-      ? { label: "Valor final sin IVA", value: formatCents(sum.reference), note: billing && billing.uncalculated > 0 ? `${billing.uncalculated} líneas por revisar` : "Suma de las entregas revisadas" }
-      : { label: "Precio ref. sin IVA", value: formatCents(sum.reference), note: summary.contract_cents === null ? "Proceso a crédito" : `Contrato: ${formatCents(Number(summary.contract_cents))}` },
-    { label: "Costo c/IVA", value: formatCents(sum.cost), note: "Lo realmente pagado" },
-    { label: "Utilidad de items", value: formatCents(sum.itemsProfit), negative: sum.itemsProfit < 0 },
-    { label: "Gastos", value: formatCents(sum.expenses) },
-    { label: "Utilidad del proceso", value: formatCents(sum.profit), note: `Margen ${pct(sum.marginPct)}`, strong: true, negative: sum.profit < 0 },
-  ];
 
   let panel: React.ReactNode;
   let toolbar: { title: string; description: string; actions?: React.ReactNode };
@@ -167,7 +146,7 @@ async function Profit({ params, searchParams }: { params: IdParams; searchParams
       { label: "Utilidad de la entrega", value: formatCents(lines.totals.final_cents - lines.totals.cost_cents), ...(lines.totals.final_cents - lines.totals.cost_cents < 0 ? { tone: "warn" as const } : {}) },
     ];
   } else {
-    const rows = await consolidatedRows(supabase, id);
+    const rows = listRows ?? [];
     openable = rows.map((r) => ({ id: r.id, label: deliveryCode(r.number) }));
     panel = <ConsolidatedPanel rows={rows} base={base} />;
     toolbar = {
@@ -197,22 +176,77 @@ async function Profit({ params, searchParams }: { params: IdParams; searchParams
       // Con una entrega abierta se oculta el resumen del proceso: solo quedan las cifras de esa entrega, para no confundirlas.
       top={
         delivery ? undefined : (
-        <PageSection className="p-0">
-          <dl className={cn(STATS, "sm:grid-cols-2 lg:grid-cols-5")}>
-            {figures.map((f) => (
-              <div key={f.label} className={cn("flex min-w-0 flex-col gap-1", f.strong && "bg-muted")}>
-                <dt className="caps text-muted-foreground">{f.label}</dt>
-                <dd className={cn("num font-mono text-lg", f.strong && "font-semibold", f.negative && "text-destructive")}>{f.value}</dd>
-                {f.note && <p className="text-xs text-muted-foreground">{f.note}</p>}
-              </div>
-            ))}
-          </dl>
-        </PageSection>
+          <Suspense fallback={<SummaryStripSkeleton />}>
+            <SummaryStrip id={id} credit={credit} />
+          </Suspense>
         )
       }
     >
       {panel}
     </ProfitTabs>
+  );
+}
+
+// Franja con las cifras de todo el proceso (precio de referencia o valor final, costo, gastos y utilidad). Es el cálculo más pesado de
+// la sección: llega aparte, en su propio <Suspense>, para que la lista de entregas no lo espere.
+async function SummaryStrip({ id, credit }: { id: string; credit: boolean }) {
+  const supabase = await createClient();
+  const [summaryRes, billingRes] = await Promise.all([
+    supabase.rpc("contract_profit_summary", { p_contract_id: id }),
+    // Proceso a crédito: el valor final del proceso es la suma del valor final de cada entrega revisada.
+    credit ? getBillingTotals(id) : null,
+  ]);
+  if (summaryRes.error || !summaryRes.data) {
+    if (summaryRes.error) logDbError("revisión de rentabilidad", summaryRes.error);
+    return (
+      <div role="alert" className="border-b p-4 text-sm text-destructive">
+        {summaryRes.error && isSchemaError(summaryRes.error) ? SCHEMA_MESSAGE : "No se pudo calcular la rentabilidad. Actualiza la sección para reintentar."}
+      </div>
+    );
+  }
+  const summary = summaryRes.data as Summary;
+  const billing = billingRes?.data as { cost_cents: number; final_cents: number; included: number; excluded: number; uncalculated: number } | null | undefined;
+  const sum = credit && billing
+    ? summarizeProfit([{ reference: Number(billing.final_cents), cost: Number(billing.cost_cents), pending: 0, noPrice: Number(billing.uncalculated), partial: 0 }], Number(summary.expenses_cents))
+    : summarizeProfit(summary.lists.map(totalsOf), Number(summary.expenses_cents));
+  const figures: { label: string; value: string; note?: string; strong?: boolean; negative?: boolean }[] = [
+    credit
+      ? { label: "Valor final sin IVA", value: formatCents(sum.reference), note: billing && billing.uncalculated > 0 ? `${billing.uncalculated} líneas por revisar` : "Suma de las entregas revisadas" }
+      : { label: "Precio ref. sin IVA", value: formatCents(sum.reference), note: summary.contract_cents === null ? "Proceso a crédito" : `Contrato: ${formatCents(Number(summary.contract_cents))}` },
+    { label: "Costo c/IVA", value: formatCents(sum.cost), note: "Lo realmente pagado" },
+    { label: "Utilidad de items", value: formatCents(sum.itemsProfit), negative: sum.itemsProfit < 0 },
+    { label: "Gastos", value: formatCents(sum.expenses) },
+    { label: "Utilidad del proceso", value: formatCents(sum.profit), note: `Margen ${pct(sum.marginPct)}`, strong: true, negative: sum.profit < 0 },
+  ];
+  return (
+    <PageSection className="p-0">
+      <dl className={cn(STATS, "sm:grid-cols-2 lg:grid-cols-5")}>
+        {figures.map((f) => (
+          <div key={f.label} className={cn("flex min-w-0 flex-col gap-1", f.strong && "bg-muted")}>
+            <dt className="caps text-muted-foreground">{f.label}</dt>
+            <dd className={cn("num font-mono text-lg", f.strong && "font-semibold", f.negative && "text-destructive")}>{f.value}</dd>
+            {f.note && <p className="text-xs text-muted-foreground">{f.note}</p>}
+          </div>
+        ))}
+      </dl>
+    </PageSection>
+  );
+}
+
+// Mientras llega la franja del resumen: el mismo alto, para que la lista de abajo no salte.
+function SummaryStripSkeleton() {
+  return (
+    <PageSection className="p-0">
+      <dl className={cn(STATS, "sm:grid-cols-2 lg:grid-cols-5")} aria-busy>
+        {Array.from({ length: 5 }, (_, i) => (
+          <div key={i} className="flex min-w-0 flex-col gap-2">
+            <Skeleton className="h-3 w-24" />
+            <Skeleton className="h-6 w-28" />
+            <Skeleton className="h-3 w-20" />
+          </div>
+        ))}
+      </dl>
+    </PageSection>
   );
 }
 

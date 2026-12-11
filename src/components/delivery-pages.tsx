@@ -1,4 +1,4 @@
-import { DeliveryList } from "@/components/delivery-list";
+import { DeliveryList, type DeliveryCosts } from "@/components/delivery-list";
 import { DeliveredItems } from "@/components/delivered-items";
 import { DeliveryTabs } from "@/components/delivery-tabs";
 import { queryDate } from "@/lib/date-params";
@@ -57,7 +57,13 @@ async function List({ params, searchParams }: { params: IdParams; searchParams: 
     return <DeliveryTabs active="completa"><DeliveredItems org={org} id={id} sp={sp} /></DeliveryTabs>;
   }
 
-  const [found, delRes, listRes, costRes] = await Promise.all([
+  // Costo de cada entrega (con IVA, transporte y descuento): es el cálculo más pesado de la pantalla, así que no se espera. La lista
+  // sale ya y las celdas de costo se completan cuando llega; si falla, quedan en «—».
+  const costs: Promise<DeliveryCosts> = Promise.resolve(supabase.rpc("contract_delivery_costs", { p_contract_id: id })).then(
+    (res) => Object.fromEntries(((res.data ?? []) as { id: string; cost_cents: number; unknown: number }[]).map((c) => [c.id, { cost_cents: Number(c.cost_cents), unknown: Number(c.unknown) }])),
+    () => ({}),
+  );
+  const [found, delRes, listRes, lineRows] = await Promise.all([
     getContract(org, id),
     fetchAllRes<Record<string, unknown>>("entregas", (rangeFrom, rangeTo) =>
       {
@@ -70,30 +76,17 @@ async function List({ params, searchParams }: { params: IdParams; searchParams: 
         return query.order("number", { ascending: false }).range(rangeFrom, rangeTo);
       }),
     supabase.from("contract_lists").select("id, name").eq("contract_id", id),
-    // Costo total de cada entrega (con IVA, transporte y descuento); si falla, la columna queda en «—» y la lista sigue.
-    supabase.rpc("contract_delivery_costs", { p_contract_id: id }),
+    // Líneas de todas las entregas del proceso, en la misma ronda (antes se pedían después, con los ids de las entregas). Pueden
+    // pasar de las 1.000 filas de una petición: se piden por tandas.
+    fetchAll<{ delivery_id: string; quantity: number }>("líneas de las entregas", (rangeFrom, rangeTo) =>
+      supabase.from("delivery_lines").select("delivery_id, quantity, deliveries!inner(contract_id)").eq("deliveries.contract_id", id).order("id").range(rangeFrom, rangeTo)),
   ]);
   if (!found) notFound();
   ok("entregas", delRes);
-  const costs = new Map(((costRes.data ?? []) as { id: string; cost_cents: number; unknown: number }[]).map((c) => [c.id, c]));
   const deliveries = (delRes.data ?? []) as DeliveryRow[];
   ok("listas", listRes);
   const listName = new Map(((listRes.data ?? []) as { id: string; name: string }[]).map((l) => [l.id, l.name]));
 
-  const supabaseLines = await createClient();
-  // Con muchas entregas la lista de ids haría la dirección demasiado larga, y las líneas pueden pasar de las 1.000 filas que
-  // entrega una petición: se piden por grupos de entregas y por tandas.
-  const ids = deliveries.map((d) => d.id);
-  const groups: string[][] = [];
-  for (let i = 0; i < ids.length; i += 100) groups.push(ids.slice(i, i + 100));
-  const lineRows = (
-    await Promise.all(
-      groups.map((group) =>
-        fetchAll<{ delivery_id: string; quantity: number }>("líneas de las entregas", (from, to) =>
-          supabaseLines.from("delivery_lines").select("delivery_id, quantity").in("delivery_id", group).order("id").range(from, to)),
-      ),
-    )
-  ).flat();
   const totals = new Map<string, { lines: number; units: number }>();
   for (const l of lineRows) {
     const t = totals.get(l.delivery_id) ?? { lines: 0, units: 0 };
@@ -102,12 +95,10 @@ async function List({ params, searchParams }: { params: IdParams; searchParams: 
     totals.set(l.delivery_id, t);
   }
 
-  return <DeliveryTabs active="lista"><DeliveryList org={org} contractId={id} from={from} to={to} rows={deliveries.map((delivery) => ({
+  return <DeliveryTabs active="lista"><DeliveryList org={org} contractId={id} from={from} to={to} costs={costs} rows={deliveries.map((delivery) => ({
     id: delivery.id, number: delivery.number, delivered_on: delivery.delivered_on, received_by: delivery.received_by,
     listName: listName.get(delivery.list_id) ?? "—",
     voided: delivery.voided_at !== null,
-    costCents: costs.has(delivery.id) ? Number(costs.get(delivery.id)?.cost_cents) : null,
-    costUnknown: Number(costs.get(delivery.id)?.unknown ?? 0),
     // Una anulada ya no tiene líneas entregadas: se muestran las que llevaba.
     lines: delivery.voided_at ? (delivery.voided_lines?.length ?? 0) : (totals.get(delivery.id)?.lines ?? 0),
     units: delivery.voided_at ? (delivery.voided_lines ?? []).reduce((s, l) => s + Number(l.quantity), 0) : (totals.get(delivery.id)?.units ?? 0),

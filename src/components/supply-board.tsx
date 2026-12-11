@@ -97,7 +97,7 @@ export function SupplyBoard({
   estado: serverState,
   basePath,
   canAct,
-  money,
+  vatRate,
 }: {
   org: string;
   contractId: string;
@@ -112,8 +112,8 @@ export function SupplyBoard({
   basePath: string;
   canAct: boolean;
   // Entregas ya registradas en el proceso.
-  // Valor del proceso (con IVA) y costo de lo ya cubierto, para la barra de abajo.
-  money: { totalCents: number; vatRate: number; coveredCents: number; unknown: number } | null;
+  // Tasa de IVA del proceso (para los costos del panel).
+  vatRate?: number;
 }) {
   const router = useRouter();
   const filter = useSupplyFilter({
@@ -441,7 +441,7 @@ export function SupplyBoard({
         contractId={contractId}
         focus={focus}
         canAct={canAct}
-        vatRate={money?.vatRate}
+        vatRate={vatRate}
         closing={closing}
         addToListId={canAct && loaded ? loaded.id : undefined}
         onRemove={canAct ? removeFocused : undefined}

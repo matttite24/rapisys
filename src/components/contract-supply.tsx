@@ -66,8 +66,8 @@ async function Supply({ params, searchParams }: { params: IdParams; searchParams
   const page = readPage(sp);
   const [from] = pageRange(page, LINES_PAGE_SIZE);
 
-  // La lista, el proceso y el resumen de costos no dependen unos de otros.
-  const [{ data }, contract, { data: costData }] = await Promise.all([
+  // La lista y el proceso no dependen uno del otro.
+  const [{ data }, contract] = await Promise.all([
     supabase.rpc("contract_supply_view", {
       p_contract_id: id,
       p_list_id: first(sp.lista) ?? null,
@@ -77,15 +77,9 @@ async function Supply({ params, searchParams }: { params: IdParams; searchParams
       p_limit: LINES_PAGE_SIZE,
     }),
     getContract(org, id),
-    // Costo de lo cubierto en todo el proceso (cálculo pesado): solo lo muestran los procesos con monto de contrato. En uno a
-    // crédito no se pide, y en los demás corre a la vez que la lista.
-    getContract(org, id).then(async (c): Promise<{ data: unknown }> =>
-      c && c.c.kind !== "credit" ? await supabase.rpc("contract_supply_cost", { p_contract_id: id }) : { data: null },
-    ),
   ]);
   const view = data as View | null;
   if (!view) notFound();
-  const cost = costData as { cost_cents: number; unknown: number } | null;
 
   if (view.status === "new") {
     return (
@@ -271,16 +265,8 @@ async function Supply({ params, searchParams }: { params: IdParams; searchParams
       estado={estado}
       basePath={`/${org}/contratos/${id}/abastecimiento`}
       canAct={view.status === "in_progress"}
-      money={
-        contract && contract.c.kind !== "credit"
-          ? {
-              totalCents: Number(contract.c.total_cents),
-              vatRate: Number(contract.c.vat_rate),
-              coveredCents: Number(cost?.cost_cents ?? 0),
-              unknown: Number(cost?.unknown ?? 0),
-            }
-          : null
-      }
+      // Tasa de IVA del proceso, para los costos del panel (los procesos a crédito no la llevan).
+      vatRate={contract && contract.c.kind !== "credit" ? Number(contract.c.vat_rate) : undefined}
     />
   );
 }

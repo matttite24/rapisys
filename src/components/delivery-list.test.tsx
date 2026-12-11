@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import React from "react";
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn(), refresh: vi.fn() }), useSearchParams: () => new URLSearchParams(), usePathname: () => "/" }));
 // Las cifras van al pie del shell; aquí se pintan en el lugar para comprobarlas.
@@ -57,4 +57,14 @@ it("suma el costo de las entregas vigentes que se ven en las cifras del pie", ()
   ];
   render(<DeliveryList org="org" contractId="contract" rows={costed} />);
   expect(screen.getByText(/Costo total: \$140,50/)).toBeTruthy();
+});
+it("la lista sale sin esperar el costo: las celdas y el total se completan cuando llega", async () => {
+  let resolve!: (v: Record<string, { cost_cents: number; unknown: number }>) => void;
+  const costs = new Promise<Record<string, { cost_cents: number; unknown: number }>>((r) => { resolve = r; });
+  await act(async () => { render(<DeliveryList org="org" contractId="contract" rows={rows} costs={costs} />); });
+  expect(screen.getByRole("link", { name: "ENT-001" })).toBeTruthy();
+  expect(screen.getByText(/Costo total: …/)).toBeTruthy();
+  await act(async () => { resolve({ a: { cost_cents: 10050, unknown: 0 }, b: { cost_cents: 4000, unknown: 0 } }); });
+  expect(await screen.findByText(/Costo total: \$140,50/)).toBeTruthy();
+  expect(screen.getByText("$100,50")).toBeTruthy();
 });
