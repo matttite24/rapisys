@@ -12,9 +12,9 @@ import type { Cell, TableCol, TableSheet } from "@/lib/table-excel";
 // pdfmake publica una instancia (CommonJS): según cómo se cargue, llega directa o bajo `default`.
 const pdfmake = ((pdfmakeNs as unknown as { default?: typeof pdfmakeNs }).default ?? pdfmakeNs) as typeof pdfmakeNs;
 
-// Roboto viene con pdfmake (licencia Apache): cubre acentos, ñ y signos, y se incrusta solo con las letras usadas. Se lee de
-// node_modules al generar el primer PDF (no al cargar el módulo: si falta, el error queda en la ruta y no tumba el servidor) y se
-// entrega a pdfmake como bytes, así no depende de rutas reales (pnpm enlaza node_modules) ni de la política de archivos locales.
+// Roboto (licencia Apache) cubre acentos, ñ y signos, y se incrusta solo con las letras usadas. Va copiada en assets/fonts/Roboto (no
+// se lee de node_modules: en Vercel, con pnpm, esa carpeta no existe dentro de la función). Se lee al generar el primer PDF (no al
+// cargar el módulo: si falta, el error queda en la ruta y no tumba el servidor) y se entrega a pdfmake como bytes.
 const FONT_FILES = {
   normal: "Roboto-Regular.ttf",
   bold: "Roboto-Medium.ttf",
@@ -28,7 +28,7 @@ async function loadFonts(): Promise<void> {
   try {
     const entries = await Promise.all(
       Object.entries(FONT_FILES).map(
-        async ([style, file]) => [style, await readFile(path.join(process.cwd(), "node_modules/pdfmake/fonts/Roboto", file))] as const,
+        async ([style, file]) => [style, await readFile(path.join(process.cwd(), "assets/fonts/Roboto", file))] as const,
       ),
     );
     pdfmake.setFonts({ Roboto: Object.fromEntries(entries) as unknown as Record<keyof typeof FONT_FILES, string> });

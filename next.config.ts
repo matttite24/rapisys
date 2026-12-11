@@ -11,10 +11,10 @@ const nextConfig: NextConfig = {
   // pdfmake NO va como paquete externo: es CommonJS y carga dependencias que solo son ES Modules (@noble/hashes, linebreak), y el
   // require() de Node en Vercel no las abre (ERR_REQUIRE_ESM). Empaquetado por Next funciona en cualquier Node. Sus fuentes Roboto se
   // leen de disco al generar el PDF (report-pdf): por eso van incluidas en las rutas de PDF (abajo).
-  // La fuente Roboto del PDF se lee de node_modules al generar el archivo: se incluye en el paquete de la ruta.
+  // La fuente Roboto del PDF (copiada en assets/fonts) se lee de disco al generar el archivo: se incluye en el paquete de cada ruta de PDF.
   outputFileTracingIncludes: {
-    "/[org]/contratos/[id]/reportes/[report]/pdf": ["./node_modules/pdfmake/fonts/Roboto/*.ttf"],
-    "/[org]/bancos/[id]/pdf": ["./node_modules/pdfmake/fonts/Roboto/*.ttf"],
+    "/[org]/contratos/[id]/reportes/[report]/pdf": ["./assets/fonts/Roboto/*.ttf"],
+    "/[org]/bancos/[id]/pdf": ["./assets/fonts/Roboto/*.ttf"],
   },
   partialPrefetching: true,
   // Las listas de activos y proveedores son vistas de la bodega: estas direcciones solo llevan allí (conservan ?q y ?page).
