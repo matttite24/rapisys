@@ -13,6 +13,7 @@ const nextConfig: NextConfig = {
   // La fuente Roboto del PDF se lee de node_modules al generar el archivo: se incluye en el paquete de la ruta.
   outputFileTracingIncludes: {
     "/[org]/contratos/[id]/reportes/[report]/pdf": ["./node_modules/pdfmake/fonts/Roboto/*.ttf"],
+    "/[org]/bancos/[id]/pdf": ["./node_modules/pdfmake/fonts/Roboto/*.ttf"],
   },
   partialPrefetching: true,
   // Las listas de activos y proveedores son vistas de la bodega: estas direcciones solo llevan allí (conservan ?q y ?page).

@@ -7,7 +7,6 @@ import { getContract } from "@/lib/contract-data";
 import { formatIso, todayEcuador } from "@/lib/dates";
 import { contractRef, fileSlug, pdfResponse, xlsxResponse } from "@/lib/report-http";
 import { REPORT_DOCS, type ReportDoc } from "@/lib/report-docs";
-import { buildReportPdf } from "@/lib/report-pdf";
 import { createClient } from "@/lib/supabase/server";
 import { buildTableWorkbook, type TableWorkbook } from "@/lib/table-excel";
 
@@ -41,11 +40,14 @@ export async function exportReport(format: ReportFormat, report: string, org: st
     const name = `${doc.title}-${found.c.code ?? ""}`;
     if (format === "xlsx") return xlsxResponse(await buildTableWorkbook(docWorkbook(doc)), fileSlug(name));
     const orgName = ((orgRes.data as { name?: string } | null)?.name) ?? "";
+    // pdfmake (con sus fuentes) se carga solo al pedir un PDF: las descargas de Excel no lo necesitan, y en producción cada ruta
+    // solo lleva empaquetado lo que usa.
+    const { buildReportPdf } = await import("@/lib/report-pdf");
     return pdfResponse(await buildReportPdf(doc, orgName, formatIso(todayEcuador())), name);
   } catch (e) {
     // Cualquier fallo (datos, fuentes, pdfmake o exceljs) queda en el registro del servidor y el usuario ve un motivo corto.
     console.error(`reporte ${format} ${report}:`, e);
-    return new Response(format === "pdf" ? "No se pudo generar el PDF" : "No se pudo generar el Excel", { status: 500 });
+    return new Response(`${format === "pdf" ? "No se pudo generar el PDF" : "No se pudo generar el Excel"}${reason(e)}`, { status: 500 });
   }
 }
 
@@ -55,4 +57,10 @@ export function withParam(params: URLSearchParams, key: string, value: string): 
   const next = new URLSearchParams(params);
   next.set(key, value);
   return next;
+}
+
+// Motivo corto del fallo para el aviso (cabe en el toast): ayuda a saber si fue la base, las fuentes o el archivo.
+export function reason(e: unknown): string {
+  const text = e instanceof Error ? e.message : String(e ?? "");
+  return text ? `: ${text.replace(/\s+/g, " ").slice(0, 120)}` : "";
 }

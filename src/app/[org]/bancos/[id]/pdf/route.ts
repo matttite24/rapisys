@@ -2,6 +2,7 @@ import type { NextRequest } from "next/server";
 import { loadBankReport } from "@/lib/bank-report";
 import { formatIso, todayEcuador } from "@/lib/dates";
 import { getOrgId } from "@/lib/orgs";
+import { reason } from "@/lib/report-export";
 import { pdfResponse } from "@/lib/report-http";
 import { buildReportPdf } from "@/lib/report-pdf";
 import { createClient } from "@/lib/supabase/server";
@@ -18,6 +19,6 @@ export async function GET(req: NextRequest, ctx: RouteContext<"/[org]/bancos/[id
     return pdfResponse(file, `cuenta-${report.accountNumber}-${todayEcuador()}`);
   } catch (e) {
     console.error("reporte de cuenta (pdf):", e);
-    return new Response("No se pudo generar el PDF", { status: 500 });
+    return new Response(`No se pudo generar el PDF${reason(e)}`, { status: 500 });
   }
 }
