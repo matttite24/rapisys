@@ -79,8 +79,8 @@ describe("reportes de tablas del proceso", () => {
       },
     });
     const built = (await REPORT_BUILDERS.utilidad(ctx(supabase)))!;
-    expect(cells(built.sheets[0])).toContain("Utilidad del proceso|$ 300.00");
-    expect(cells(built.sheets[0])).toContain("Margen sobre el precio referencial|30.0 %");
+    expect(cells(built.sheets[0])).toContain("Utilidad del proceso|$300,00");
+    expect(cells(built.sheets[0])).toContain("Margen sobre el precio referencial|30,0 %");
     expect(cells(built.sheets[1])).toBe("Lista 1|4|100000|60000|40000|40|1|0|0");
   });
 

@@ -76,7 +76,7 @@ export function ServicesPanel({ rows, org }: { rows: ServiceRow[]; org: string }
   }
   return (
     <PageSection className="p-0">
-      <div className="overflow-x-auto">
+      <div>
         <Table>
           <TableHeader>
             <TableRow>

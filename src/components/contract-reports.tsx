@@ -2,10 +2,10 @@
 
 import { useState } from "react";
 import { toast } from "sonner";
-import { Analytics01Icon, Car01Icon, ChartAnalysisIcon, CheckListIcon, CreditCardIcon, DeliveryTruck01Icon, ShoppingCart01Icon, Download01Icon, Pdf01Icon, File01Icon, Invoice01Icon, Money03Icon, Package01Icon, Wallet01Icon } from "@hugeicons/core-free-icons";
+import { Analytics01Icon, Cancel01Icon, Car01Icon, ChartAnalysisIcon, CheckListIcon, CreditCardIcon, DeliveryTruck01Icon, ShoppingCart01Icon, Download01Icon, Pdf01Icon, File01Icon, Invoice01Icon, Money03Icon, Package01Icon, Wallet01Icon } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon, type IconSvgElement } from "@hugeicons/react";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
+import { DatePicker } from "@/components/date-picker";
 import { NativeSelect } from "@/components/ui/native-select";
 import { Sheet, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { columnsFor } from "@/lib/billing-columns";
@@ -95,13 +95,21 @@ export function ContractReports({ base, deliveries }: { base: string; deliveries
           );
         })}
       </ul>
-      <Sheet open={open !== null} onOpenChange={(o) => { if (!o) setOpenId(null); }}>
-        <SheetContent side="right" className="data-[side=right]:w-full data-[side=right]:sm:max-w-2xl">
-          {/* Se monta con el reporte abierto: los valores vuelven a empezar y la memoria de columnas se lee en ese momento. */}
-          {open && <ReportPanel key={open.id} def={open} base={base} deliveries={deliveries} onClose={() => setOpenId(null)} />}
-        </SheetContent>
-      </Sheet>
+      <ReportSheet def={open} base={base} deliveries={deliveries} onClose={() => setOpenId(null)} />
     </>
+  );
+}
+
+// El panel lateral de un reporte: parámetros, qué incluye el archivo y los botones Excel y PDF. Lo usan la pestaña Reportes y los
+// botones «Exportar» de otras pantallas (por ejemplo Compras). `def` vacío = cerrado.
+export function ReportSheet({ def, base, deliveries = [], onClose }: { def: ReportDef | null; base: string; deliveries?: ReportDelivery[]; onClose: () => void }) {
+  return (
+    <Sheet open={def !== null} onOpenChange={(o) => { if (!o) onClose(); }}>
+      <SheetContent side="right" className="data-[side=right]:w-full data-[side=right]:sm:max-w-2xl">
+        {/* Se monta con el reporte abierto: los valores vuelven a empezar y la memoria de columnas se lee en ese momento. */}
+        {def && <ReportPanel key={def.id} def={def} base={base} deliveries={deliveries} onClose={onClose} />}
+      </SheetContent>
+    </Sheet>
   );
 }
 
@@ -204,9 +212,26 @@ function ReportPanel({ def, base, deliveries, onClose }: { def: ReportDef; base:
             )}
             {f.dates && (
               <fieldset className="grid gap-3 sm:grid-cols-2">
-                <legend className="sr-only">Fecha de entrega</legend>
-                <label className="flex flex-col gap-1.5 text-sm"><span className="text-muted-foreground">Desde (opcional)</span><Input type="date" value={from} onChange={(e) => setFrom(e.target.value)} /></label>
-                <label className="flex flex-col gap-1.5 text-sm"><span className="text-muted-foreground">Hasta (opcional)</span><Input type="date" value={to} onChange={(e) => setTo(e.target.value)} /></label>
+                <legend className="sr-only">{f.payState ? "Fecha de factura" : "Fecha de entrega"}</legend>
+                {([["desde", "Desde (opcional)", from, setFrom], ["hasta", "Hasta (opcional)", to, setTo]] as const).map(([key, label, value, setValue]) => (
+                  <div key={key} className="flex flex-col gap-1.5 text-sm">
+                    <label htmlFor={`report-${key}`} className="text-muted-foreground">{label}</label>
+                    {/* La x para quitar la fecha va dentro del campo, a la derecha: no ensancha la columna. */}
+                    <div className="relative">
+                      <DatePicker id={`report-${key}`} name={key} placeholder={key === "desde" ? "Desde" : "Hasta"} value={value} onChange={setValue} className={value ? "pr-8" : undefined} />
+                      {value && (
+                        <button
+                          type="button"
+                          onClick={() => setValue("")}
+                          aria-label={`Quitar ${key === "desde" ? "la fecha inicial" : "la fecha final"}`}
+                          className="absolute top-1/2 right-1 grid size-6 -translate-y-1/2 place-items-center rounded-md text-muted-foreground hover:bg-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/40 focus-visible:outline-none"
+                        >
+                          <HugeiconsIcon icon={Cancel01Icon} className="size-3.5" aria-hidden />
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                ))}
               </fieldset>
             )}
           </Block>

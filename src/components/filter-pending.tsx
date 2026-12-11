@@ -1,6 +1,8 @@
 "use client";
 
 import { createContext, useContext, useMemo, useTransition } from "react";
+import { SkeletonRows, TableEmptyRow } from "@/components/table-skeleton";
+import { TableBody } from "@/components/ui/table";
 
 // «Navegando»: los filtros de una pantalla (pestañas, fechas, búsqueda) cambian la dirección y el servidor vuelve a armar la página.
 // Mientras tanto la pantalla anterior se queda quieta y parece colgada. Con este contexto, los filtros avisan que están navegando
@@ -24,4 +26,21 @@ export function useNavRun(): (go: () => void) => void {
 export function PendingSwap({ fallback, children }: { fallback: React.ReactNode; children: React.ReactNode }) {
   const pending = useContext(NavPendingContext)?.pending ?? false;
   return pending ? <div role="status" aria-label="Actualizando">{fallback}</div> : <>{children}</>;
+}
+
+// ¿Hay una navegación pendiente? (fuera de <NavPending>, nunca).
+export function useNavPending(): boolean {
+  return useContext(NavPendingContext)?.pending ?? false;
+}
+
+// Cuerpo de una tabla. Durante la búsqueda o el filtro se ve como filas de esqueleto; sin filas, muestra `empty` (el aviso de lista vacía
+// o sin resultados) en una fila a todo el ancho. La cabecera queda fuera de esto: no se toca ni desaparece, así no parpadea al buscar
+// ni se pierde cuando no hay resultados. `cols` es el número de columnas de la tabla.
+export function PendingBody({ cols, rows = 8, empty, children }: { cols: number; rows?: number; empty?: React.ReactNode; children?: React.ReactNode }) {
+  const pending = useNavPending();
+  return (
+    <TableBody aria-busy={pending || undefined}>
+      {pending ? <SkeletonRows rows={rows} cols={cols} /> : empty ? <TableEmptyRow cols={cols}>{empty}</TableEmptyRow> : children}
+    </TableBody>
+  );
 }

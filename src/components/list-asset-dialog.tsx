@@ -6,6 +6,7 @@ import { SearchInput } from "@/components/search-input";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { AssetOptionInfo } from "@/components/asset-option-info";
 import { recentAssets, searchAssets, setListAsset, type AssetResult } from "@/lib/contract-list-actions";
+import { isSearchable } from "@/lib/search";
 import { useDebouncedSearch } from "@/lib/use-debounced-search";
 
 // Asigna un activo del catálogo a una lista general ya creada: la lista toma su nombre y sus datos.
@@ -41,7 +42,7 @@ export function ListAssetDialog({
     };
   }, [open, org, clear]);
 
-  const searching = q.trim().length >= 2;
+  const searching = isSearchable(q);
   const shown = searching ? results : recents;
   const queryError = searching ? searchError : recentError;
 
@@ -76,7 +77,7 @@ export function ListAssetDialog({
             value={q}
             onChange={(value) => {
               setQ(value);
-              if (value.trim().length < 2) clear();
+              if (!isSearchable(value)) clear();
               else run(value);
             }}
             autoFocus

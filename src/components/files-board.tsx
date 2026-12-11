@@ -16,7 +16,7 @@ import { HugeiconsIcon, type IconSvgElement } from "@hugeicons/react";
 import { toast } from "sonner";
 import { ConfirmTap } from "@/components/confirm-tap";
 import { TAB, TABS_ROW, TabCount } from "@/components/count-tabs";
-import { TableSkeleton } from "@/components/table-skeleton";
+import { SkeletonRows } from "@/components/table-skeleton";
 import { EmptyState, NO_RESULTS_IMAGE } from "@/components/empty-state";
 import { FilesUploadDialog } from "@/components/files-upload-dialog";
 import { HeaderAction } from "@/components/header-action";
@@ -142,9 +142,7 @@ export function FilesBoard({
         ))}
       </nav>
 
-      {pending ? (
-        <TableSkeleton rows={Math.min(8, Math.max(3, counts[tab]))} cols={5} />
-      ) : shown.length === 0 ? (
+      {!pending && shown.length === 0 ? (
         <EmptyState
           fill
           image={counts.all === 0 ? "file" : NO_RESULTS_IMAGE}
@@ -165,8 +163,10 @@ export function FilesBoard({
               </TableHead>
             </TableRow>
           </TableHeader>
-          <TableBody>
-            {shown.map((f) => {
+          <TableBody aria-busy={pending || undefined}>
+            {/* La cabecera no cambia entre orígenes: al cambiar solo el cuerpo se ve como esqueleto. */}
+            {pending && <SkeletonRows rows={Math.min(8, Math.max(3, counts[tab]))} cols={5} />}
+            {!pending && shown.map((f) => {
               const kind = fileKind(f.mime);
               const viewable = kind === "pdf" || kind === "image";
               return (

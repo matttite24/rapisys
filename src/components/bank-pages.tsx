@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { applySearch } from "@/lib/search";
 import { FormLoading } from "@/components/form-loading";
 import { Suspense } from "react";
 import { connection } from "next/server";
@@ -10,11 +11,10 @@ import { EmptyState, NO_RESULTS_IMAGE } from "@/components/empty-state";
 import { HeaderAction } from "@/components/header-action";
 import { PageLoading } from "@/components/page-loading";
 import { PageSection } from "@/components/page-section";
-import { NavPending, PendingSwap } from "@/components/filter-pending";
-import { TableSkeleton } from "@/components/table-skeleton";
+import { NavPending, PendingBody } from "@/components/filter-pending";
 import { Pager } from "@/components/pager";
 import { buttonVariants } from "@/components/ui/button";
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { Table, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { SearchBar, UrlSearch } from "@/components/url-search";
 import { ACCOUNT_TYPES, embeddedName, type BankAccount } from "@/lib/banks";
 import { SCHEMA_MESSAGE, isSchemaError, logDbError, ok } from "@/lib/db-error";
@@ -45,7 +45,7 @@ async function List({ params, searchParams }: { params: Params; searchParams: Se
     .order("bank")
     .order("account_number")
     .range(...pageRange(page));
-  if (q) query = query.or(`bank.ilike.%${q}%,account_number.ilike.%${q}%`);
+  query = applySearch(query, ["bank", "account_number"], q);
   let { data, count, error } = await query;
   // Respaldo: si la consulta con el responsable embebido falla, se piden las cuentas solas y los nombres aparte.
   if (error && !isSchemaError(error)) {
@@ -57,7 +57,7 @@ async function List({ params, searchParams }: { params: Params; searchParams: Se
       .order("bank")
       .order("account_number")
       .range(...pageRange(page));
-    if (q) plain = plain.or(`bank.ilike.%${q}%,account_number.ilike.%${q}%`);
+    plain = applySearch(plain, ["bank", "account_number"], q);
     const res = await plain;
     if (!res.error) {
       const ids = [...new Set(res.data.map((r) => r.manager_id).filter(Boolean))] as string[];
@@ -82,19 +82,9 @@ async function List({ params, searchParams }: { params: Params; searchParams: Se
       <SearchBar>
         <UrlSearch q={q} label="Buscar cuentas" placeholder="Buscar por banco o número de cuenta" />
       </SearchBar>
-      <PendingSwap fallback={<PageSection className="p-0"><TableSkeleton rows={8} cols={8} /></PageSection>}>
       <PageSection className="p-0">
         <HeaderAction icon={Add01Icon} label="Nueva cuenta" href={newHref} />
-        {rows.length === 0 ? (
-          q ? (
-            <EmptyState fill image={NO_RESULTS_IMAGE}>Ninguna cuenta coincide con la búsqueda.</EmptyState>
-          ) : (
-            <EmptyState fill image="File Cabinet " action={<Link href={newHref} className={buttonVariants({ variant: "brand" })}>Nueva cuenta</Link>}>
-              Todavía no hay cuentas bancarias.
-            </EmptyState>
-          )
-        ) : (
-          <div className="overflow-x-auto">
+                  <div>
             <Table>
               <TableHeader>
                 <TableRow>
@@ -106,7 +96,15 @@ async function List({ params, searchParams }: { params: Params; searchParams: Se
                   <TableHead className="w-px"><span className="sr-only">Acciones</span></TableHead>
                 </TableRow>
               </TableHeader>
-              <TableBody>
+              <PendingBody cols={6} empty={rows.length === 0 ? (<>
+          q ? (
+            <EmptyState fill image={NO_RESULTS_IMAGE}>Ninguna cuenta coincide con la búsqueda.</EmptyState>
+          ) : (
+            <EmptyState fill image="File Cabinet " action={<Link href={newHref} className={buttonVariants({ variant: "brand" })}>Nueva cuenta</Link>}>
+              Todavía no hay cuentas bancarias.
+            </EmptyState>
+          )
+</>) : undefined}>
                 {rows.map((r) => (
                   <TableRow key={r.id} className="border-b last:border-b-0 hover:bg-accent/60">
                     <TableCell className="p-0">
@@ -128,13 +126,11 @@ async function List({ params, searchParams }: { params: Params; searchParams: Se
                     </TableCell>
                   </TableRow>
                 ))}
-              </TableBody>
+              </PendingBody>
             </Table>
           </div>
-        )}
         <Pager basePath={`/${org}/bancos`} page={page} total={total} params={q ? { q } : {}} />
       </PageSection>
-      </PendingSwap>
       </NavPending>
     </>
   );

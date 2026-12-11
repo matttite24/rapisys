@@ -10,6 +10,7 @@ import { Button } from "@/components/ui/button";
 import { formatCents } from "@/lib/money";
 import { unitLabel } from "@/lib/units";
 import { LineView, TD, TEMP_PREFIX, TH } from "@/components/contract-lines-model";
+import { LineSkeletonRows } from "@/components/contract-lines-skeleton";
 
 export function LinesTable({
   lines,
@@ -17,16 +18,24 @@ export function LinesTable({
   canEdit,
   onEdit,
   onRemove,
+  loading,
+  skeletonRows = 6,
+  empty,
 }: {
   lines: LineView[];
   editingId: string | null;
   canEdit: boolean;
   onEdit: (id: string) => void;
   onRemove: (id: string) => void;
+  // Llegan filas nuevas: la cabecera se queda y solo el cuerpo muestra el relleno.
+  loading?: boolean;
+  skeletonRows?: number;
+  // Sin líneas que mostrar: el aviso va centrado bajo la cabecera, que sigue a la vista.
+  empty?: React.ReactNode;
 }) {
   return (
     <Table>
-        <TableHeader>
+        <TableHeader className="top-24">
           <TableRow>
             <TableHead className={`${TH} w-px text-right`}>N.º</TableHead>
             <TableHead className={`${TH} ${PRODUCT_COL}`}>Producto</TableHead>
@@ -36,8 +45,16 @@ export function LinesTable({
             <TableHead className={`${TH} w-px`}><span className="sr-only">Acciones</span></TableHead>
           </TableRow>
         </TableHeader>
-        <TableBody>
-          {lines.map((l) => (
+        <TableBody aria-busy={loading || undefined}>
+          {loading && <LineSkeletonRows rows={skeletonRows} />}
+          {!loading && lines.length === 0 && empty && (
+            <TableRow className="hover:bg-transparent">
+              <TableCell colSpan={6} className="p-0 whitespace-normal">
+                <div className="flex min-h-[calc(100svh-18rem)] items-center justify-center py-8">{empty}</div>
+              </TableCell>
+            </TableRow>
+          )}
+          {!loading && lines.map((l) => (
             <LineRow
               key={l.id}
               line={l}

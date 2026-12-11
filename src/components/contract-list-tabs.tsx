@@ -1,10 +1,11 @@
 "use client";
 
 import { CELL_ROW } from "@/components/cell-header";
+import { matchesSearch } from "@/lib/search";
 import { TabCount } from "@/components/count-tabs";
 import { FolderTabs } from "@/components/folder-tabs";
 import { useState } from "react";
-import { Cancel01Icon, Layers01Icon } from "@hugeicons/core-free-icons";
+import { ArrowDown01Icon, ArrowUp01Icon, Cancel01Icon, Layers01Icon } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
 import { SearchInput } from "@/components/search-input";
 import { Button } from "@/components/ui/button";
@@ -12,6 +13,7 @@ import { Sheet, SheetClose, SheetContent, SheetDescription, SheetHeader, SheetTi
 import { cn } from "@/lib/utils";
 import { ListView } from "@/components/contract-lists-model";
 import { useHiddenLists } from "@/components/use-hidden-lists";
+import { useLastList, useListOrder } from "@/components/use-list-prefs";
 
 // Botón inicial de la fila: abre un cajón con todas las listas y un buscador (sirve con muchas).
 export function AllLists({
@@ -21,6 +23,7 @@ export function AllLists({
   onSelect,
   hidden,
   onShowAll,
+  onMove,
 }: {
   lists: ListView[];
   counts: Record<string, number>;
@@ -29,22 +32,23 @@ export function AllLists({
   // Las que se quitaron de la barra: siguen aquí, con una marca, y al elegirlas vuelven a la barra.
   hidden?: ReadonlySet<string>;
   onShowAll?: () => void;
+  // Si se da, el cajón deja ordenar las listas (las flechas de cada una); el orden se aplica también a la barra.
+  onMove?: (id: string, target: string) => void;
 }) {
   const [open, setOpen] = useState(false);
   const [q, setQ] = useState("");
-  const term = q.trim().toLowerCase();
-  const shown = term
-    ? lists.filter((l) =>
-        [l.name, l.unitNumber, l.brand, l.model, l.serial, l.identifier].some((v) => v.toLowerCase().includes(term)),
-      )
-    : lists;
+  const [sorting, setSorting] = useState(false);
+  const shown = lists.filter((l) => matchesSearch([l.name, l.unitNumber, l.brand, l.model, l.serial, l.identifier], q));
 
   return (
     <Sheet
       open={open}
       onOpenChange={(next) => {
         setOpen(next);
-        if (!next) setQ("");
+        if (!next) {
+          setQ("");
+          setSorting(false);
+        }
       }}
     >
       <button
@@ -62,6 +66,11 @@ export function AllLists({
           <SheetDescription className="sr-only">
             {lists.length} {lists.length === 1 ? "lista" : "listas"}. Elige una para abrirla.
           </SheetDescription>
+          {onMove && lists.length > 1 && (
+            <Button type="button" variant={sorting ? "secondary" : "ghost"} size="sm" aria-pressed={sorting} onClick={() => setSorting((v) => !v)} className="ml-auto">
+              {sorting ? "Listo" : "Ordenar"}
+            </Button>
+          )}
           <SheetClose render={<Button variant="ghost" size="icon" aria-label="Cerrar listas" />}>
             <HugeiconsIcon icon={Cancel01Icon} className="size-5" />
           </SheetClose>
@@ -78,11 +87,12 @@ export function AllLists({
         <ul aria-label="Listas" className="min-h-0 flex-1 divide-y overflow-y-auto">
           {shown.length === 0 && <li className="p-4 text-sm text-muted-foreground">Ninguna lista coincide.</li>}
           {shown.map((l) => {
+            const pos = lists.findIndex((x) => x.id === l.id);
             const active = l.id === activeId;
             const off = !active && hidden?.has(l.id);
             const detail = [l.brand, l.model, l.serial].filter(Boolean).join(" · ");
             return (
-              <li key={l.id}>
+              <li key={l.id} className={cn(sorting && onMove && !q.trim() && "flex items-stretch")}>
                 <button
                   type="button"
                   aria-current={active ? "true" : undefined}
@@ -91,7 +101,7 @@ export function AllLists({
                     setOpen(false);
                   }}
                   className={cn(
-                    "flex min-h-14 w-full items-start gap-3 border-l-2 px-4 py-3 text-left transition-colors hover:bg-accent",
+                    "flex min-h-14 w-full min-w-0 items-start gap-3 border-l-2 px-4 py-3 text-left transition-colors hover:bg-accent",
                     active ? "border-l-brand bg-foreground/[0.06]" : "border-l-transparent",
                   )}
                 >
@@ -102,6 +112,16 @@ export function AllLists({
                   </span>
                   <TabCount n={counts[l.id] ?? 0} active={active} />
                 </button>
+                {sorting && onMove && !q.trim() && (
+                  <span className="flex shrink-0 items-center gap-0.5 border-l px-1">
+                    <Button type="button" variant="ghost" size="icon" aria-label={`Subir «${l.name}»`} disabled={pos <= 0} onClick={() => onMove(l.id, lists[pos - 1].id)}>
+                      <HugeiconsIcon icon={ArrowUp01Icon} className="size-4" />
+                    </Button>
+                    <Button type="button" variant="ghost" size="icon" aria-label={`Bajar «${l.name}»`} disabled={pos >= lists.length - 1} onClick={() => onMove(l.id, lists[pos + 1].id)}>
+                      <HugeiconsIcon icon={ArrowDown01Icon} className="size-4" />
+                    </Button>
+                  </span>
+                )}
               </li>
             );
           })}
@@ -128,9 +148,12 @@ export function ListTabs({
   activeId,
   onSelect,
   trailing,
+  section,
 }: {
-  // Identifica el proceso para recordar qué listas se quitaron de la barra.
+  // Identifica el proceso para recordar qué listas se quitaron de la barra y en qué orden van.
   scope: string;
+  // Sección donde está la barra («listas», «abastecimiento»): cada una recuerda su última lista abierta.
+  section?: string;
   lists: ListView[];
   counts: Record<string, number>;
   activeId: string | null;
@@ -138,13 +161,21 @@ export function ListTabs({
   trailing?: React.ReactNode;
 }) {
   const { hidden, hide, show, showAll } = useHiddenLists(scope);
-  const current = lists.some((l) => l.id === activeId) ? activeId : (lists[0]?.id ?? null);
+  // El orden que la persona les dio (se recuerda en este navegador); las nuevas van al final.
+  const { ordered, move } = useListOrder(scope, lists);
+  const current = lists.some((l) => l.id === activeId) ? activeId : (ordered[0]?.id ?? null);
+  // Al entrar a la sección se abre la última lista que se tuvo abierta aquí.
+  const remember = useLastList(scope, section, current, lists.map((l) => l.id), onSelect);
+  const choose = (id: string) => {
+    remember(id);
+    onSelect(id);
+  };
   // La lista abierta siempre se ve, aunque se haya quitado antes (por ejemplo al llegar desde un enlace).
-  const bar = lists.filter((l) => !hidden.has(l.id) || l.id === current);
+  const bar = ordered.filter((l) => !hidden.has(l.id) || l.id === current);
 
   function pick(id: string) {
     show(id);
-    onSelect(id);
+    choose(id);
   }
 
   function close(id: string) {
@@ -152,7 +183,7 @@ export function ListTabs({
     if (id === current) {
       const i = bar.findIndex((l) => l.id === id);
       const next = bar[i + 1] ?? bar[i - 1];
-      if (next) onSelect(next.id);
+      if (next) choose(next.id);
     }
     hide(id);
   }
@@ -164,7 +195,8 @@ export function ListTabs({
       activeKey={current}
       onSelect={pick}
       onClose={bar.length > 1 ? close : undefined}
-      leading={<AllLists lists={lists} counts={counts} activeId={current} onSelect={pick} hidden={hidden} onShowAll={showAll} />}
+      onReorder={bar.length > 1 ? move : undefined}
+      leading={<AllLists lists={ordered} counts={counts} activeId={current} onSelect={pick} hidden={hidden} onShowAll={showAll} onMove={move} />}
       trailing={trailing}
     />
   );

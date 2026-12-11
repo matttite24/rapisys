@@ -43,21 +43,19 @@ export async function loadLineProducts(db: Db, lineIds: string[], fail: (error: 
   const supplierIds = [...new Set(sources.map((r) => r.supplier_id).filter((id): id is string => !!id))];
   // IVA de cada producto: el de la línea de factura de su lote (o de la compra directa); sin dato, 15 %.
   const lotIds = [...new Set(sources.map((r) => r.lot_id).filter((id): id is string => !!id))];
-  const lotResults = await Promise.all(batches(lotIds).map((ids) => db.from("stock_lots").select("id, purchase_line_id").in("id", ids)));
-  for (const result of lotResults) if (result.error) throw fail(result.error);
+  // Productos, proveedores y lotes dependen solo de las asignaciones: se piden a la vez. Las líneas de factura (IVA) dependen de los lotes.
+  const [itemResults, supplierResults, lotResults] = await Promise.all([
+    Promise.all(batches(itemIds).map((ids) => db.from("items").select("id, name, sku, part_numbers, description, line").in("id", ids))),
+    Promise.all(batches(supplierIds).map((ids) => db.from("suppliers").select("id, name").in("id", ids))),
+    Promise.all(batches(lotIds).map((ids) => db.from("stock_lots").select("id, purchase_line_id").in("id", ids))),
+  ]);
+  for (const result of [...itemResults, ...supplierResults, ...lotResults]) if (result.error) throw fail(result.error);
   const lotLine = new Map(lotResults.flatMap((r) => r.data ?? []).map((l) => [l.id as string, l.purchase_line_id as string | null]));
   const lineOf = (s: Source) => s.purchase_line_id ?? (s.lot_id ? lotLine.get(s.lot_id) ?? null : null);
   const plIds = [...new Set(sources.map(lineOf).filter((id): id is string => !!id))];
   const plResults = await Promise.all(batches(plIds).map((ids) => db.from("purchase_lines").select("id, vat_rate").in("id", ids)));
   for (const result of plResults) if (result.error) throw fail(result.error);
   const vatByLine = new Map(plResults.flatMap((r) => r.data ?? []).map((p) => [p.id as string, p.vat_rate as number | null]));
-  const [itemResults, supplierResults] = await Promise.all([
-    Promise.all(batches(itemIds).map((ids) => db.from("items").select("id, name, sku, part_numbers, description, line").in("id", ids))),
-    Promise.all(batches(supplierIds).map((ids) => db.from("suppliers").select("id, name").in("id", ids))),
-  ]);
-  for (const result of [...itemResults, ...supplierResults]) {
-    if (result.error) throw fail(result.error);
-  }
   const itemById = new Map(itemResults.flatMap((result) => result.data ?? []).map((item) => [item.id, item]));
   const supplierById = new Map(supplierResults.flatMap((result) => result.data ?? []).map((supplier) => [supplier.id, supplier.name]));
   for (const source of sources) {

@@ -1,4 +1,5 @@
 import { isClientType, type Party } from "@/lib/parties";
+import { matchesSearch } from "@/lib/search";
 export type DirectoryScope = "" | "company" | "institution" | "person" | "managers";
 export type DirectoryView = { scope: DirectoryScope; rows: Party[]; q: string; page: number; total: number };
 export const directoryScope = (value: string): DirectoryScope => value === "managers" ? value : isClientType(value) ? value : "";
@@ -11,6 +12,5 @@ export function directoryParams(scope: DirectoryScope, q = "", page = 1) {
   return params;
 }
 export function filterDirectory(rows: Party[], scope: DirectoryScope, q: string) {
-  const text = q.toLowerCase();
-  return rows.filter((row) => (!scope || scope === "managers" || row.client_type === scope) && [row.name, row.ruc, row.address].some((value) => value?.toLowerCase().includes(text)));
+  return rows.filter((row) => (!scope || scope === "managers" || row.client_type === scope) && matchesSearch([row.name, row.ruc, row.address], q));
 }

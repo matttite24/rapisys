@@ -16,6 +16,7 @@ import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/compone
 import { Kbd } from "@/components/ui/kbd";
 import { modules } from "@/components/nav-config";
 import { globalSearch, type SearchHit, type SearchKind } from "@/lib/global-search-actions";
+import { isSearchable, matchesSearch } from "@/lib/search";
 import { useDebouncedSearch } from "@/lib/use-debounced-search";
 import { cn } from "@/lib/utils";
 
@@ -49,7 +50,6 @@ export const OpenSearchContext = createContext<() => void>(() => {});
 
 type Row = { key: string; group: string; title: string; subtitle: string; href: string; icon: IconSvgElement };
 
-const fold = (s: string) => s.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
 
 // Búsqueda global, Ctrl/⌘ + K: pantallas del menú y registros (procesos, items, activos, proveedores, clientes y responsables).
 // Flechas para moverse, Enter para abrir, Esc para cerrar.
@@ -94,10 +94,10 @@ export function CommandPalette({ org, open, onOpenChange }: { org: string; open:
   );
 
   const term = q.trim();
-  const searching = term.length >= 2;
+  const searching = isSearchable(term);
   const records = scope !== "pages";
   const rows = useMemo<Row[]>(() => {
-    const matchPages = scope === "all" || scope === "pages" ? (searching ? pages.filter((p) => fold(p.title).includes(fold(term))) : pages) : [];
+    const matchPages = scope === "all" || scope === "pages" ? (searching ? pages.filter((p) => matchesSearch(p.title, term)) : pages) : [];
     const hits: Row[] = [];
     if (searching && records && results) {
       for (const kind of ORDER) {
@@ -120,7 +120,7 @@ export function CommandPalette({ org, open, onOpenChange }: { org: string; open:
   function search(text: string, next: Scope) {
     setQ(text);
     setActive(0);
-    if (text.trim().length < 2 || next === "pages") clear();
+    if (!isSearchable(text) || next === "pages") clear();
     else run(text);
   }
 
@@ -232,7 +232,7 @@ export function CommandPalette({ org, open, onOpenChange }: { org: string; open:
             <li className="px-3 py-6 text-center text-sm text-muted-foreground">Nada coincide con «{term}».</li>
           )}
           {!searching && scope !== "all" && scope !== "pages" && (
-            <li className="px-3 py-6 text-center text-sm text-muted-foreground">Escribe al menos 2 letras para buscar en {SCOPES.find((x) => x.key === scope)?.label.toLowerCase()}.</li>
+            <li className="px-3 py-6 text-center text-sm text-muted-foreground">Escribe para buscar en {SCOPES.find((x) => x.key === scope)?.label.toLowerCase()}.</li>
           )}
           {groups.map((g) => (
             <li key={g.name} role="presentation">

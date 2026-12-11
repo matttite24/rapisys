@@ -54,12 +54,27 @@ describe("reportes del proceso", () => {
     await waitFor(() => expect(downloadFile).toHaveBeenCalledWith(`${base}/compras/excel?estado=pending`, "facturas-y-pagos.xlsx"));
   });
 
-  it("gastos y anticipos manda el rango de fechas a su ruta", async () => {
+  const pickDay5 = (dialog: HTMLElement) => {
+    fireEvent.click(within(dialog).getByLabelText("Desde (opcional)"));
+    const day = screen.getAllByRole("gridcell").find((c) => c.textContent === "5" && !c.hasAttribute("data-outside"))!;
+    fireEvent.click(within(day).getByRole("button"));
+  };
+
+  it("gastos y anticipos manda el rango de fechas (selector del sistema) a su ruta", async () => {
     const dialog = openReport(/Gastos y anticipos/);
-    const dates = within(dialog).getAllByDisplayValue("");
-    fireEvent.change(dates.find((i) => (i as HTMLInputElement).type === "date")!, { target: { value: "2026-11-01" } });
+    // Las fechas usan el selector del sistema (calendario), no el campo de fecha del navegador.
+    expect(dialog.querySelector('input[type="date"]')).toBeNull();
+    pickDay5(dialog);
     fireEvent.click(within(dialog).getByRole("button", { name: "Excel" }));
-    await waitFor(() => expect(downloadFile).toHaveBeenCalledWith(`${base}/reportes/gastos-anticipos/excel?desde=2026-11-01`, "gastos-y-anticipos.xlsx"));
+    await waitFor(() => expect(downloadFile).toHaveBeenCalledWith(expect.stringMatching(new RegExp(`^${base}/reportes/gastos-anticipos/excel\\?desde=\\d{4}-\\d{2}-05$`)), "gastos-y-anticipos.xlsx"));
+  });
+
+  it("la fecha elegida se puede quitar", async () => {
+    const dialog = openReport(/Gastos y anticipos/);
+    pickDay5(dialog);
+    fireEvent.click(within(dialog).getByRole("button", { name: "Quitar la fecha inicial" }));
+    fireEvent.click(within(dialog).getByRole("button", { name: "Excel" }));
+    await waitFor(() => expect(downloadFile).toHaveBeenCalledWith(`${base}/reportes/gastos-anticipos/excel`, "gastos-y-anticipos.xlsx"));
   });
 
   it("PDF descarga el archivo con lo elegido en el panel", async () => {

@@ -11,7 +11,7 @@ export function lineCostCents(products: DeliveryProduct[]): number | null {
 // Líneas de una entrega: cabecera gris de ancho completo y cada línea un bloque redondeado, como la lista de Abastecimiento.
 // El texto va a 24 px del borde (cabecera px-6; filas: 12 de margen + 12 de relleno). La columna «Productos» lista los
 // productos reales de la bodega que cubrieron la línea.
-const COLS = "3rem minmax(8rem, 1fr) minmax(12rem, 2fr) minmax(16rem, 3fr) 7rem 8rem";
+const COLS = "3rem minmax(8rem, 1fr) minmax(12rem, 2fr) minmax(10rem, 1.2fr) minmax(16rem, 3fr) 7rem 8rem";
 const ROW = "grid items-start gap-x-3";
 
 export type DeliveryLine = {
@@ -23,6 +23,8 @@ export type DeliveryLine = {
   quantity: number;
   // Vacío en una entrega anulada (las líneas volvieron a la bodega y ya no tienen productos asignados).
   products: DeliveryProduct[];
+  // Activos de la línea: los asignados en Abastecimiento o, si no tiene, el de su lista.
+  assets?: string[];
 };
 
 function Products({ products, unit }: { products: DeliveryProduct[]; unit: string }) {
@@ -51,11 +53,12 @@ function Products({ products, unit }: { products: DeliveryProduct[]; unit: strin
 export function DeliveryLines({ lines }: { lines: DeliveryLine[] }) {
   return (
     <div className="overflow-x-auto">
-      <div role="table" aria-label="Líneas entregadas" className="min-w-[66rem] text-sm">
+      <div role="table" aria-label="Líneas entregadas" className="min-w-[78rem] text-sm">
         <div role="row" style={{ gridTemplateColumns: COLS }} className="grid h-10 items-center gap-x-3 bg-surface-strong px-6 text-xs font-medium text-muted-foreground">
           <div role="columnheader" className="text-right">N.º</div>
           <div role="columnheader">N.º de parte</div>
           <div role="columnheader">Descripción</div>
+          <div role="columnheader">Activo</div>
           <div role="columnheader">Productos entregados</div>
           <div role="columnheader" className="text-right">Cantidad</div>
           <div role="columnheader" className="text-right" title="Costo final con IVA y con el descuento al pagar">Costo final</div>
@@ -66,6 +69,7 @@ export function DeliveryLines({ lines }: { lines: DeliveryLine[] }) {
               <div role="cell" className="num text-right text-muted-foreground">{l.n}</div>
               <div role="cell" className="font-mono text-xs break-words text-muted-foreground">{l.part_number ?? "—"}</div>
               <div role="cell" className="min-w-0 font-medium break-words">{l.description}</div>
+              <div role="cell" className="min-w-0 break-words">{l.assets?.length ? l.assets.join(", ") : <span className="text-muted-foreground">—</span>}</div>
               <div role="cell" className="min-w-0"><Products products={l.products} unit={l.unit} /></div>
               <div role="cell" className="num text-right font-medium whitespace-nowrap">
                 {l.quantity} <span className="font-sans text-xs font-normal text-muted-foreground">{unitLabel(l.unit)}</span>

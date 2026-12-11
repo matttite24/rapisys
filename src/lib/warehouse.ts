@@ -1,4 +1,5 @@
 import type { AssetKind } from "@/lib/items";
+import { matchesSearch } from "@/lib/search";
 export type WarehouseKind = "items" | "activos";
 export const warehouseKind = (value: string): WarehouseKind => value === "activos" ? value : "items";
 export type WarehouseItem = {
@@ -21,11 +22,10 @@ export type WarehouseView = { q: string; page: number; total: number; stock?: St
   { kind: "items"; rows: WarehouseItem[] } | { kind: "activos"; rows: WarehouseAsset[] }
 );
 export function filterWarehouse(view: WarehouseView, q: string): WarehouseView {
-  const text = q.toLowerCase();
   if (view.kind === "items") {
-    const rows = view.rows.filter((row) => [row.name, row.sku].some((value) => value?.toLowerCase().includes(text)) || row.part_numbers.includes(q));
+    const rows = view.rows.filter((row) => matchesSearch([row.name, row.sku, ...row.part_numbers], q));
     return { ...view, q, page: 1, rows, total: rows.length };
   }
-  const rows = view.rows.filter((row) => [row.name, row.unit_number, row.brand, row.model, row.plate, row.serial, row.identifier].some((value) => value?.toLowerCase().includes(text)));
+  const rows = view.rows.filter((row) => matchesSearch([row.name, row.unit_number, row.brand, row.model, row.plate, row.serial, row.identifier], q));
   return { ...view, q, page: 1, rows, total: rows.length };
 }

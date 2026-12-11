@@ -23,7 +23,6 @@ import { Button } from "@/components/ui/button";
 import { removeLine } from "@/lib/contract-actions";
 import { LINES_PAGE_SIZE, MAX_LINES_PER_LIST } from "@/lib/contracts";
 import { LineView, OptimisticAction } from "@/components/contract-lines-model";
-import { LinesTableSkeleton } from "@/components/contract-lines-skeleton";
 import { LinesTable } from "@/components/contract-lines-table";
 import { LineForm } from "@/components/contract-line-form";
 
@@ -189,6 +188,7 @@ export function ReferenceList({
       {newListDialog}
       <ListTabs
         scope={contractId}
+        section="listas"
         lists={lists}
         counts={counts}
         activeId={active?.id ?? null}
@@ -282,34 +282,28 @@ export function ReferenceList({
               </div>
             )}
           </div>
-          {navigating || switching ? (
-            // Cambió la lista, la página o la búsqueda: las filas viejas ya no valen; llegan las nuevas.
-            <LinesTableSkeleton rows={Math.min(8, Math.max(3, active?.count ?? 5))} />
-          ) : (
-            <div>
-            {shown.length === 0 ? (
-              q ? (
+          <div>
+            {error && <p role="alert" className="border-b p-3 text-sm text-destructive">{error}</p>}
+            <LinesTable
+              lines={shown}
+              editingId={editingId}
+              canEdit={canAdd}
+              onEdit={(id) => {
+                setPanel("line");
+                setEditingId(id);
+              }}
+              onRemove={remove}
+              // Cambió la lista, la página o la búsqueda: las filas viejas ya no valen; la cabecera se queda.
+              loading={navigating || switching}
+              skeletonRows={Math.min(8, Math.max(3, active?.count ?? 5))}
+              empty={q ? (
                 <EmptyState image={NO_RESULTS_IMAGE}>{`Ninguna línea coincide con «${q}».`}</EmptyState>
               ) : (
                 <p className="p-6 text-muted-foreground">
                   {canAdd ? "Esta lista aún no tiene items. Agrega el primero arriba." : "Esta lista no tiene items."}
                 </p>
-              )
-            ) : (
-              <>
-                {error && <p role="alert" className="border-b p-3 text-sm text-destructive">{error}</p>}
-                <LinesTable
-                  lines={shown}
-                  editingId={editingId}
-                  canEdit={canAdd}
-                  onEdit={(id) => {
-                    setPanel("line");
-                    setEditingId(id);
-                  }}
-                  onRemove={remove}
-                />
-              </>
-            )}
+              )}
+            />
             <Pager
               basePath={basePath}
               page={page}
@@ -318,7 +312,6 @@ export function ReferenceList({
               params={{ lista: active.id, ...(q ? { q } : {}) }}
             />
           </div>
-          )}
         </section>
       )}
     </>

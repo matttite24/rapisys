@@ -78,7 +78,7 @@ async function Payments({ params, searchParams }: Props) {
           <UrlSearch q={q} label="Buscar anticipos" placeholder="Buscar por proveedor, referencia o notas" />
         </SearchBar>
         {/* Sin anticipos el encabezado de la tabla sigue a la vista y el aviso va centrado debajo. */}
-        <div className="overflow-x-auto">
+        <div>
             <Table>
               <TableHeader>
                 <TableRow>

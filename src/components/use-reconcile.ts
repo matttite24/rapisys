@@ -117,11 +117,21 @@ export function useReconcile(org: string, contractId: string, hooks?: ReconcileH
     setOpen(true);
     setSourceState("asignados");
     setReview(null);
+    // Cada línea que se abre empieza con el buscador vacío: lo buscado para la anterior no se arrastra.
+    clearSearch();
+  }
+
+  function clearSearch() {
+    setStockQ("");
+    stock.clear();
+    setAi(null);
   }
 
   function hide() {
     setOpen(false);
     unpick();
+    // Lo buscado en el panel no se guarda: al cerrarlo (y volver a abrirlo) el buscador de la bodega empieza vacío.
+    clearSearch();
   }
 
   function unpick() {

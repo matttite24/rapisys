@@ -1,6 +1,9 @@
 "use client";
 
 import { useMemo, useState } from "react";
+import { matchesSearch } from "@/lib/search";
+import { FreightMark } from "@/components/freight-mark";
+import type { FreightKind } from "@/lib/freight";
 import Link from "next/link";
 import { DatePicker } from "@/components/date-picker";
 import { InlineSearch } from "@/components/inline-search";
@@ -37,6 +40,9 @@ export type PurchaseListRow = {
   payVariant: BadgeVariant | null;
   dueOn: string | null;
   owedCents: number | null;
+  // Transporte que se reparte en el costo final de los productos (línea de la factura y/o valor aparte), con su valor con IVA.
+  freight?: FreightKind | null;
+  freightCents?: number;
   payHref: string;
 };
 
@@ -50,7 +56,6 @@ const CHIP = (active: boolean) =>
     active ? "border-foreground bg-foreground text-background" : "bg-background text-muted-foreground hover:border-foreground/40 hover:text-foreground",
   );
 
-const norm = (s: string) => s.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
 const stateOf = (r: PurchaseListRow) => (r.draft ? DRAFT : (r.payLabel ?? ""));
 const toneOf = (variant: BadgeVariant | null): Tone => (variant ? (variant.replace("solid-", "") as Tone) : "pending");
 
@@ -70,17 +75,15 @@ export function PurchaseList({ rows }: { rows: PurchaseListRow[] }) {
   const chips = ORDER.filter((s) => counts.has(s) || s === estado);
 
   const shown = useMemo(() => {
-    const term = norm(q.trim());
     return rows.filter((r) => {
       if (estado && stateOf(r) !== estado) return false;
       // Fechas en ISO (aaaa-mm-dd): se comparan como texto, ambos extremos incluidos.
       if (from && r.purchasedOn < from) return false;
       if (to && r.purchasedOn > to) return false;
-      if (!term) return true;
-      const hay = norm(
-        [r.code, r.number, r.supplier, r.supplierRuc, r.purchasedOn, formatIso(r.purchasedOn), r.receptionLabel, r.payLabel ?? "", r.totalCents === null ? "" : formatCents(r.totalCents)].join(" "),
+      return matchesSearch(
+        [r.code, r.number, r.supplier, r.supplierRuc, r.purchasedOn, formatIso(r.purchasedOn), r.receptionLabel, r.payLabel ?? "", r.totalCents === null ? "" : formatCents(r.totalCents)],
+        q,
       );
-      return hay.includes(term);
     });
   }, [rows, q, estado, from, to]);
 
@@ -137,18 +140,17 @@ export function PurchaseList({ rows }: { rows: PurchaseListRow[] }) {
           </button>
         </div>
       ) : (
-        <Table containerClassName="xl:overflow-x-clip">
-          <TableHeader className="sticky top-0 z-10 shadow-[0_1px_0_0_var(--border)]">
+        <Table>
+          <TableHeader>
             <TableRow>
               <TableHead>Código</TableHead>
-              <TableHead>Factura</TableHead>
+              <TableHead className="min-w-56">Factura</TableHead>
               <TableHead>Estado</TableHead>
               <TableHead>Fecha</TableHead>
               <TableHead>Proveedor</TableHead>
               <TableHead className="text-right">Líneas</TableHead>
               <TableHead className="text-right">Unidades</TableHead>
               <TableHead className="text-right">Recibidas</TableHead>
-              <TableHead className="text-right">Sin reservar</TableHead>
               <TableHead className="text-right">Total c/IVA</TableHead>
               <TableHead>Pago</TableHead>
               <TableHead className="text-right">Por pagar</TableHead>
@@ -159,9 +161,14 @@ export function PurchaseList({ rows }: { rows: PurchaseListRow[] }) {
               <TableRow key={r.id} className="border-b last:border-b-0 hover:bg-accent/60">
                 <TableCell className="num whitespace-nowrap text-muted-foreground">{r.code}</TableCell>
                 <TableCell className="p-0">
-                  <Link href={r.href} className="block px-4 py-3 font-mono font-medium underline-offset-4 hover:underline">
+                  <Link href={r.href} className={cn("block px-4 font-mono font-medium underline-offset-4 hover:underline", r.freight ? "pt-3 pb-1" : "py-3")}>
                     {r.number}
                   </Link>
+                  {r.freight && (
+                    <div className="px-4 pb-2.5">
+                      <FreightMark kind={r.freight} cents={r.freightCents} />
+                    </div>
+                  )}
                 </TableCell>
                 <TableCell>
                   <Badge variant={r.receptionVariant}>{r.receptionLabel}</Badge>
@@ -174,7 +181,6 @@ export function PurchaseList({ rows }: { rows: PurchaseListRow[] }) {
                 <TableCell className="num text-right">{r.lines}</TableCell>
                 <TableCell className="num text-right">{r.units}</TableCell>
                 <TableCell className={cn("num text-right", r.received >= r.units && r.units > 0 && "font-medium")}>{r.received}</TableCell>
-                <TableCell className={cn("num text-right", r.unassigned > 0 && "font-medium")}>{r.draft ? "—" : r.unassigned}</TableCell>
                 <TableCell className="num text-right">{r.totalCents === null ? "—" : formatCents(r.totalCents)}</TableCell>
                 <TableCell className="whitespace-nowrap">
                   {r.payLabel && r.payVariant ? (

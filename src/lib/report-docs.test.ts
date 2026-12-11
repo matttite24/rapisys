@@ -15,7 +15,7 @@ describe("documentos de reportes (PDF)", () => {
     for (const k of Object.keys(REPORT_BUILDERS)) expect(Object.hasOwn(REPORT_DOCS, k)).toBe(true);
   });
 
-  it("el cobro de una entrega lista las líneas que cuentan, en gris las que no tienen valor final, y no suma estas", () => {
+  it("el cobro de una entrega lista las líneas que cuentan, en gris las que no tienen valor final, y suma su costo pero no su valor", () => {
     const doc = billingDoc({
       contract,
       delivery: { code: "ENT-001", date: "05 nov 2026", dateIso: "2026-11-05", list: "Lista", receivedBy: null, voided: true },
@@ -25,11 +25,11 @@ describe("documentos de reportes (PDF)", () => {
     expect(doc.warning).toMatch(/ANULADA/);
     const [s] = doc.sheets;
     expect(s.cols.map((c) => c.title)).toEqual(["N.º", "Descripción", "Costo total (c/IVA)", "Valor final", "Utilidad generada", "Observación"]);
-    expect(s.rows).toEqual([[1, "Filtro", 11500, 20000, 8500, ""], [2, "Sin precio", 5000, "—", "—", "Sin precio referencial: no suma"]]);
+    expect(s.rows).toEqual([[1, "Filtro", 11500, 20000, 8500, ""], [2, "Sin precio", 5000, "—", "—", "Sin precio referencial: no suma en valor final ni utilidad"]]);
     expect(s.muted).toEqual([1]);
-    // Totales solo de lo que cuenta: costo 115, valor 200, utilidad 85.
-    expect(s.totals).toEqual([null, "Total · 1 de 2 líneas", 11500, 20000, 8500, null]);
-    expect(s.notes!.join(" ")).toContain("1 línea no se incluye en este reporte: 1 omitidas en Revisión");
+    // Costo de todo lo listado (115 + 50); valor y utilidad solo de lo que tiene valor final: 200 y 200 − 115 = 85.
+    expect(s.totals).toEqual([null, "Total · 2 líneas (1 sin valor final)", 16500, 20000, 8500, null]);
+    expect(s.notes!.join(" ")).toContain("1 línea no se incluye en este reporte: 1 omitidas en Utilidad");
   });
 
   it("el consolidado resume cada entrega con su margen", () => {
@@ -39,8 +39,18 @@ describe("documentos de reportes (PDF)", () => {
     });
     expect(doc.sheets.map((s) => s.name)).toEqual(["Resumen", "Detalle"]);
     // Margen = (200 − 115) / 115 = 73.9 %.
-    expect(doc.sheets[0].rows[0]).toEqual(["ENT-001", "05 nov 2026", "Lista", 1, 1, 11500, 73.9, 20000, 8500]);
+    expect(doc.sheets[0].rows[0]).toEqual(["ENT-001", "05 nov 2026", "Lista", 1, 0, 1, 11500, 73.9, 20000, 8500]);
     expect(doc.sheets[1].cols[1].title).toBe("Entrega");
+  });
+
+  it("el resumen cuenta el costo de las líneas sin valor final en vez de dejar la entrega en cero", () => {
+    const doc = consolidatedDoc({
+      contract,
+      deliveries: [{ code: "ENT-002", date: "06 nov 2026", dateIso: "2026-11-06", list: "Lista", receivedBy: null, lines: [line({ referenceCents: null }), line({ excluded: true })] }],
+    });
+    // Sin precio referencial: la línea tiene costo ($115) pero no cuenta para valor final, margen ni utilidad.
+    expect(doc.sheets[0].rows[0]).toEqual(["ENT-002", "06 nov 2026", "Lista", 0, 1, 1, 11500, 0, 0, 0]);
+    expect(doc.sheets[0].totals?.[6]).toBe(11500);
   });
 
   it("la hoja de entrega suma cantidades y costos conocidos y avisa de los que faltan", () => {

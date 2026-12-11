@@ -21,13 +21,15 @@ export function ProcessIcon({ kind }: { kind?: string }) {
   );
 }
 
-// Segunda fila del encabezado: tipo de proceso y monto.
-export function ProcessHead({ kind, total }: { kind?: string; total: string }) {
+// Segunda fila del encabezado: tipo de proceso y monto, y a continuación el estado y el plazo.
+export function ProcessHead({ kind, total, children }: { kind?: string; total: string; children?: React.ReactNode }) {
   return (
     <span className="flex min-w-0 items-center gap-2 text-sm">
       <span className={cn("truncate font-medium", kind === "credit" ? "text-brand-ink" : "text-info")}>{kind === "credit" ? "Proceso a crédito" : "Proceso a contrato"}</span>
       <span aria-hidden>·</span>
       <span className="font-semibold text-foreground tabular-nums">{total}</span>
+      {children && <span aria-hidden>·</span>}
+      {children}
     </span>
   );
 }
@@ -119,7 +121,7 @@ export function ProcessCardSkeleton() {
   );
 }
 
-// A la derecha de las pestañas del proceso: el estado y el plazo (en crédito, las entregas hechas).
+// Estado y plazo del proceso; van en el encabezado, junto al monto.
 export function ProcessTail({
   status,
   kind,
@@ -133,10 +135,10 @@ export function ProcessTail({
   delivery: string;
   daysLeft?: number | null;
 }) {
-  const credit = kind === "credit";
+  // En crédito no hay plazo (y el número de entregas no se repite aquí): solo el estado.
   const plazo =
-    credit
-      ? `${deliveries ?? 0} ${deliveries === 1 ? "entrega" : "entregas"}`
+    kind === "credit"
+      ? null
       : daysLeft == null
         ? `Entrega ${delivery}`
         : daysLeft < 0
@@ -147,7 +149,7 @@ export function ProcessTail({
   return (
     <div className="flex items-center gap-3">
       <StatusChip status={status} kind={kind} deliveries={deliveries} />
-      <span className={daysLeft != null && daysLeft < 0 ? "text-sm font-medium text-destructive tabular-nums" : "text-sm text-muted-foreground tabular-nums"}>{plazo}</span>
+      {plazo && <span className={daysLeft != null && daysLeft < 0 ? "text-sm font-medium text-destructive tabular-nums" : "text-sm text-muted-foreground tabular-nums"}>{plazo}</span>}
     </div>
   );
 }

@@ -3,7 +3,7 @@
 import { requireUser } from "@/lib/auth";
 import { isSchemaError, logDbError, SCHEMA_MESSAGE } from "@/lib/db-error";
 import { getOrgId } from "@/lib/orgs";
-import { cleanSearch } from "@/lib/search";
+import { applySearch, cleanSearch, isSearchable } from "@/lib/search";
 import { createClient } from "@/lib/supabase/server";
 
 export type SearchKind = "process" | "item" | "asset" | "supplier" | "client" | "manager";
@@ -19,11 +19,10 @@ const PER_KIND_FILTERED = 20;
 export async function globalSearch(org: string, q: string, kind?: SearchKind): Promise<SearchHit[]> {
   await requireUser();
   const term = cleanSearch(q).slice(0, 100);
-  if (term.length < 2) return [];
+  if (!isSearchable(term)) return [];
   const orgId = await getOrgId(org);
   if (!orgId) return [];
   const supabase = await createClient();
-  const like = `%${term}%`;
   const n = kind ? PER_KIND_FILTERED : PER_KIND;
   const base = `/${org}`;
   const join = (...parts: (string | null | undefined)[]) => parts.filter(Boolean).join(" · ");
@@ -32,7 +31,7 @@ export async function globalSearch(org: string, q: string, kind?: SearchKind): P
   const sources: Source[] = [
     {
       kind: "process",
-      run: () => supabase.from("contracts").select("id, code, name, clients(name)").eq("organization_id", orgId).or(`code.ilike.${like},name.ilike.${like}`).order("created_at", { ascending: false }).limit(n),
+      run: () => applySearch(supabase.from("contracts").select("id, code, name, clients(name)").eq("organization_id", orgId), ["code", "name"], term).order("created_at", { ascending: false }).limit(n),
       map: (rows: { id: string; code: string; name: string; clients: { name: string } | { name: string }[] | null }[]) =>
         rows.map((r) => {
           const client = Array.isArray(r.clients) ? r.clients[0]?.name : r.clients?.name;
@@ -41,31 +40,32 @@ export async function globalSearch(org: string, q: string, kind?: SearchKind): P
     },
     {
       kind: "item",
-      run: () => supabase.from("items").select("id, name, sku").eq("organization_id", orgId).or(`name.ilike.${like},sku.ilike.${like}`).order("name").limit(n),
-      map: (rows: { id: string; name: string; sku: string | null }[]) =>
-        rows.map((r) => ({ kind: "item" as const, id: r.id, title: r.name, subtitle: r.sku ?? "", href: `${base}/bodega/${r.id}` })),
+      // La función indexada busca un pedazo de nombre, SKU o número de parte (un filtro de arreglo solo hallaría el código completo).
+      run: () => supabase.rpc("search_items", { p_org: orgId, p_q: term, p_limit: Math.min(n, 50) }),
+      map: (rows: { id: string; name: string; sku: string | null; part_numbers: string[] | null }[]) =>
+        rows.map((r) => ({ kind: "item" as const, id: r.id, title: r.name, subtitle: r.sku ?? r.part_numbers?.[0] ?? "", href: `${base}/bodega/${r.id}` })),
     },
     {
       kind: "asset",
-      run: () => supabase.from("assets").select("id, name, brand, model, serial, unit_number").eq("organization_id", orgId).or(`name.ilike.${like},brand.ilike.${like},model.ilike.${like},serial.ilike.${like},unit_number.ilike.${like}`).order("name").limit(n),
+      run: () => applySearch(supabase.from("assets").select("id, name, brand, model, serial, unit_number").eq("organization_id", orgId), ["name", "brand", "model", "serial", "unit_number"], term).order("name").limit(n),
       map: (rows: { id: string; name: string; brand: string | null; model: string | null; serial: string | null; unit_number: string | null }[]) =>
         rows.map((r) => ({ kind: "asset" as const, id: r.id, title: r.name, subtitle: join(r.unit_number, r.brand, r.model, r.serial), href: `${base}/bodega/activos/${r.id}` })),
     },
     {
       kind: "supplier",
-      run: () => supabase.from("suppliers").select("id, name, ruc").eq("organization_id", orgId).or(`name.ilike.${like},ruc.ilike.${like}`).order("name").limit(n),
+      run: () => applySearch(supabase.from("suppliers").select("id, name, ruc").eq("organization_id", orgId), ["name", "ruc"], term).order("name").limit(n),
       map: (rows: { id: string; name: string; ruc: string | null }[]) =>
         rows.map((r) => ({ kind: "supplier" as const, id: r.id, title: r.name, subtitle: r.ruc ?? "", href: `${base}/proveedores/${r.id}` })),
     },
     {
       kind: "client",
-      run: () => supabase.from("clients").select("id, name, ruc").eq("organization_id", orgId).or(`name.ilike.${like},ruc.ilike.${like}`).order("name").limit(n),
+      run: () => applySearch(supabase.from("clients").select("id, name, ruc").eq("organization_id", orgId), ["name", "ruc"], term).order("name").limit(n),
       map: (rows: { id: string; name: string; ruc: string | null }[]) =>
         rows.map((r) => ({ kind: "client" as const, id: r.id, title: r.name, subtitle: r.ruc ?? "", href: `${base}/directorio/clientes/${r.id}` })),
     },
     {
       kind: "manager",
-      run: () => supabase.from("contract_managers").select("id, name, ruc").eq("organization_id", orgId).or(`name.ilike.${like},ruc.ilike.${like}`).order("name").limit(n),
+      run: () => applySearch(supabase.from("contract_managers").select("id, name, ruc").eq("organization_id", orgId), ["name", "ruc"], term).order("name").limit(n),
       map: (rows: { id: string; name: string; ruc: string | null }[]) =>
         rows.map((r) => ({ kind: "manager" as const, id: r.id, title: r.name, subtitle: r.ruc ?? "", href: `${base}/directorio/responsables/${r.id}` })),
     },

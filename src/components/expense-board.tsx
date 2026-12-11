@@ -14,7 +14,7 @@ import { SearchBar, UrlSearch } from "@/components/url-search";
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent } from "@/components/ui/sheet";
 import { Pager } from "@/components/pager";
-import { TableSkeleton } from "@/components/table-skeleton";
+import { SkeletonRows } from "@/components/table-skeleton";
 import { ConfirmTap } from "@/components/confirm-tap";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { AttachFiles } from "@/components/attach-files";
@@ -66,7 +66,7 @@ export function ExpenseBoard({ org, contractId, rows: serverRows, count: serverC
       <SearchBar inline className="static z-auto">
         <UrlSearch q={q} label="Buscar gastos" placeholder="Buscar por concepto, beneficiario o comprobante" />
       </SearchBar>
-      {pending ? <TableSkeleton rows={8} cols={6} /> : categoryView.error ? (
+      {categoryView.error ? (
         <div role="alert" className="space-y-3 p-6"><p className="text-sm text-destructive">{categoryView.error}</p><Button variant="outline" onClick={() => void categoryView.retry()}>Reintentar</Button></div>
       ) : (
         <Table>
@@ -79,9 +79,11 @@ export function ExpenseBoard({ org, contractId, rows: serverRows, count: serverC
               ))}
             </TableRow>
           </TableHeader>
-          <TableBody>
+          <TableBody aria-busy={pending || undefined}>
+            {/* Mientras llega la búsqueda, la cabecera se queda quieta y solo el cuerpo se ve como esqueleto. */}
+            {pending && <SkeletonRows rows={8} cols={HEADINGS.length} />}
             {/* Sin gastos el encabezado de la tabla sigue a la vista y el aviso va centrado debajo. */}
-            {rows.length === 0 && (
+            {!pending && rows.length === 0 && (
               <TableRow className="hover:bg-transparent">
                 <TableCell colSpan={HEADINGS.length} className="p-0 whitespace-normal">
                   {allCount === 0 ? (
@@ -96,7 +98,7 @@ export function ExpenseBoard({ org, contractId, rows: serverRows, count: serverC
                 </TableCell>
               </TableRow>
             )}
-            {rows.map((row) => (
+            {!pending && rows.map((row) => (
               <TableRow key={row.id} className="hover:bg-accent/40">
                 <TableCell className="whitespace-nowrap">{formatIso(row.spent_on)}</TableCell>
                 <TableCell className="min-w-56">

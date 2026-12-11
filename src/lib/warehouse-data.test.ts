@@ -1,13 +1,13 @@
 import { beforeEach, expect, it, vi } from "vitest";
 import { loadWarehouse } from "./warehouse-data";
 import { getOrgId } from "./orgs";
-const state = vi.hoisted(() => ({ results: {} as Record<string, { data: unknown; count?: number; error: unknown }>, calls: [] as { table: string; eq: unknown[][]; range: unknown[][] }[] }));
+const state = vi.hoisted(() => ({ results: {} as Record<string, { data: unknown; count?: number; error: unknown }>, calls: [] as { table: string; eq: unknown[][]; range: unknown[][]; or: string[] }[] }));
 vi.mock("@/lib/auth", () => ({ requireUser: vi.fn() }));
 vi.mock("@/lib/orgs", () => ({ getOrgId: vi.fn() }));
-vi.mock("@/lib/db-error", () => ({ logDbError: vi.fn(), isSchemaError: () => false, SCHEMA_MESSAGE: "schema" }));
+vi.mock("@/lib/db-error", () => ({ logDbError: vi.fn(), isSchemaError: (e: { code?: string }) => e?.code === "42703", SCHEMA_MESSAGE: "schema" }));
 vi.mock("@/lib/supabase/server", () => ({ createClient: async () => ({ from: (table: string) => {
-  const calls = { table, eq: [] as unknown[][], range: [] as unknown[][] }; state.calls.push(calls);
-  const query = { select: () => query, order: () => query, in: () => query, or: () => query,
+  const calls = { table, eq: [] as unknown[][], range: [] as unknown[][], or: [] as string[] }; state.calls.push(calls);
+  const query = { select: () => query, order: () => query, in: () => query, or: (f: string) => { calls.or.push(f); return query; },
     eq: (...args: unknown[]) => { calls.eq.push(args); return query; }, range: (...args: unknown[]) => { calls.range.push(args); return query; },
     then: (resolve: (v: unknown) => void) => Promise.resolve(state.results[table] ?? { data: [], error: null }).then(resolve),
   }; return query;
@@ -36,4 +36,17 @@ it("distingue errores de listado vacío y rechaza organizaciones no disponibles"
   expect((await loadWarehouse("org", "items", "")).error).toBeTruthy();
   vi.mocked(getOrgId).mockResolvedValue(null);
   expect((await loadWarehouse("other", "items", "")).error).toBeTruthy();
+});
+it("busca un pedazo de un código en todo el texto del producto (nombre, SKU, códigos y números de parte)", async () => {
+  state.results = { items: { data: [], count: 0, error: null }, item_categories: { data: [], error: null } };
+  await loadWarehouse("org", "items", "1r 0716");
+  expect(state.calls.find((c) => c.table === "items")?.or).toEqual(["search_text.ilike.%1r%", "search_text.ilike.%0716%"]);
+});
+it("si falta la migración de search_text, busca como antes en vez de fallar", async () => {
+  state.results = { items: { data: null, count: 0, error: { code: "42703", message: "column does not exist" } }, item_categories: { data: [], error: null } };
+  await loadWarehouse("org", "items", "1r");
+  const tries = state.calls.filter((c) => c.table === "items");
+  expect(tries).toHaveLength(2);
+  expect(tries[0].or).toEqual(["search_text.ilike.%1r%"]);
+  expect(tries[1].or[0]).toContain("part_numbers.cs.{1r}");
 });

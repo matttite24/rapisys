@@ -13,7 +13,7 @@ it("acota organización, pagina y filtra todos los estados de Por cobrar", async
   expect(state.eq).toHaveBeenCalledWith("organizations.slug", "org");
   expect(state.in).toHaveBeenCalledWith("status", ["finished", "invoiced", "pending_payment"]);
   expect(state.range).toHaveBeenCalledWith(50, 99);
-  expect(state.or).toHaveBeenCalledWith("code.ilike.%motor%,name.ilike.%motor%");
+  expect(state.or).toHaveBeenCalledWith("code.ilike.%m_t_r%,name.ilike.%m_t_r%");
 });
 it("distingue errores de listas vacías y normaliza filtros inválidos", async () => {
   state.result.error = { code: "500", message: "failure" };

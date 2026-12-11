@@ -1,6 +1,7 @@
 "use server";
 
 import { requireUser } from "@/lib/auth";
+import { applySearch } from "@/lib/search";
 import { createClient } from "@/lib/supabase/server";
 import { contractFilter, CONTRACT_FILTERS, type ContractListView, type ContractRow } from "@/lib/contract-filters";
 import { pageRange } from "@/lib/pagination";
@@ -19,7 +20,7 @@ export async function loadContractList(org: string, search: string, selected: st
   const statuses: readonly string[] = CONTRACT_FILTERS[filter].statuses;
   if (statuses.length) query = query.in("status", statuses);
   if (filter === "credito") query = query.eq("kind", "credit");
-  if (q) query = query.or(`code.ilike.%${q}%,name.ilike.%${q}%`);
+  query = applySearch(query, ["code", "name"], q);
   const { data, count, error } = await query;
   if (error) { logDbError("listado de procesos", error); return { error: isSchemaError(error) ? SCHEMA_MESSAGE : "No se pudieron cargar los procesos. Inténtalo de nuevo." }; }
   const rows = ((data ?? []) as unknown as ContractRow[]).map((row) => ({ ...row, total_cents: row.total_cents === null ? null : Number(row.total_cents), term_days: row.term_days === null ? null : Number(row.term_days) }));

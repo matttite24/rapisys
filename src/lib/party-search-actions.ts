@@ -1,7 +1,7 @@
 "use server";
 
 import { isSchemaError, logDbError, SCHEMA_MESSAGE } from "@/lib/db-error";
-import { cleanSearch } from "@/lib/search";
+import { applySearch, cleanSearch } from "@/lib/search";
 import { getOrgId } from "@/lib/orgs";
 import { requireUser } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
@@ -22,7 +22,7 @@ export async function searchParties(org: string, kind: "client" | "manager", q: 
     .order("name")
     .order("id")
     .limit(15);
-  if (term) query = query.or(`name.ilike.%${term}%,ruc.ilike.%${term}%`);
+  query = applySearch(query, ["name", "ruc"], term);
   const { data, error } = await query;
   if (error) {
     logDbError("búsqueda de clientes y responsables", error);

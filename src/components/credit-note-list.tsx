@@ -3,18 +3,19 @@
 import { useState } from "react";
 import Link from "next/link";
 import { CreditNoteSheet, type CreditNoteSummary } from "@/components/credit-note-sheet";
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { PendingBody } from "@/components/filter-pending";
+import { Table, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { creditNoteRemaining } from "@/lib/credit-notes";
 import { formatIso } from "@/lib/dates";
 import { formatCents } from "@/lib/money";
 
 // Tabla de todas las notas de crédito. Tocar una fila abre su detalle en un panel lateral; el nombre del proveedor lleva a su ficha.
-export function CreditNoteList({ org, notes, canManage }: { org: string; notes: CreditNoteSummary[]; canManage: boolean }) {
+export function CreditNoteList({ org, notes, canManage, empty }: { org: string; notes: CreditNoteSummary[]; canManage: boolean; empty?: React.ReactNode }) {
   const [openId, setOpenId] = useState<string | null>(null);
   const current = notes.find((n) => n.id === openId) ?? null;
   return (
     <>
-      <div className="overflow-x-auto">
+      <div>
         <Table>
           <TableHeader>
             <TableRow>
@@ -27,7 +28,7 @@ export function CreditNoteList({ org, notes, canManage }: { org: string; notes: 
               <TableHead className="text-right">Saldo</TableHead>
             </TableRow>
           </TableHeader>
-          <TableBody>
+          <PendingBody cols={7} empty={empty}>
             {notes.map((n) => {
               const left = creditNoteRemaining(n.amountCents, n.usedCents);
               return (
@@ -48,7 +49,7 @@ export function CreditNoteList({ org, notes, canManage }: { org: string; notes: 
                 </TableRow>
               );
             })}
-          </TableBody>
+          </PendingBody>
         </Table>
       </div>
       <CreditNoteSheet org={org} note={current} open={!!current} onOpenChange={(o) => !o && setOpenId(null)} canManage={canManage} />

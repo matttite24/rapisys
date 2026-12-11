@@ -3,13 +3,13 @@
 import * as React from "react"
 import { cn } from "@/lib/utils"
 
-// containerClassName: el contenedor corta el scroll horizontal (overflow-x-auto), y eso impide que un encabezado `sticky` se pegue al
+// Todas las cabeceras quedan fijas arriba al desplazar la página (en pantallas xl, donde la tabla cabe entera). containerClassName: el contenedor corta el scroll horizontal (overflow-x-auto), y eso impide que un encabezado `sticky` se pegue al
 // de la página. Una tabla con encabezado fijo lo cambia (por ejemplo, `xl:overflow-x-clip` en pantallas donde cabe entera).
 function Table({ className, containerClassName, ...props }: React.ComponentProps<"table"> & { containerClassName?: string }) {
   return (
     <div
       data-slot="table-container"
-      className={cn("relative w-full overflow-x-auto", containerClassName)}
+      className={cn("relative w-full overflow-x-auto xl:overflow-x-clip", containerClassName)}
     >
       <table
         data-slot="table"
@@ -25,7 +25,7 @@ function TableHeader({ className, ...props }: React.ComponentProps<"thead">) {
     <thead
       data-slot="table-header"
       // Encabezado de todas las tablas: mismo fondo, sin resalte al pasar el cursor, para que las listas se lean igual.
-      className={cn("bg-surface-strong [&_tr]:border-b [&_tr]:bg-transparent [&_tr]:hover:bg-transparent", className)}
+      className={cn("sticky top-0 z-10 shadow-[0_1px_0_0_var(--border)] bg-surface-strong [&_tr]:border-b [&_tr]:bg-transparent [&_tr]:hover:bg-transparent", className)}
       {...props}
     />
   )

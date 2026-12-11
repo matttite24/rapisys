@@ -294,6 +294,7 @@ export function SupplyBoard({
       />
       <ListTabs
         scope={contractId}
+        section="abastecimiento"
         lists={lists}
         counts={listCounts}
         activeId={active?.id ?? null}
@@ -393,37 +394,30 @@ export function SupplyBoard({
 
 
         {/* Las consultas al servidor muestran la estructura de la tabla; los filtros locales son inmediatos. */}
-        {switching || navigating ? (
-          <SupplyTableSkeleton cols={cols} rows={Math.min(8, Math.max(3, switching ? (active?.count ?? 5) : lines.length))} />
-        ) : (
-          <div className="relative flex min-h-0 flex-1 flex-col">
-            {lines.length === 0 ? (
-              q || estado ? (
-                <EmptyState image={NO_RESULTS_IMAGE}>Ninguna línea coincide con el filtro.</EmptyState>
-              ) : (
-                <p className="p-6 text-muted-foreground">Esta lista no tiene líneas.</p>
-              )
-            ) : (
-              <SupplyList
-                org={org}
-                contractId={contractId}
-                canAct={canAct}
-                lines={lines}
-                cols={cols}
-                columns={mobile ? undefined : columns}
-                expanded={expanded}
-                selectedId={selectedId}
-                onToggle={toggleExpanded}
-                onSelect={(l) => {
-                  if (selectedId === l.id && rc.open) return;
-                  rc.unpick();
-                  setSelectedLine(l);
-                  rc.show();
-                }}
-              />
-            )}
-          </div>
-        )}
+        <div className="relative flex min-h-0 flex-1 flex-col">
+          <SupplyList
+            org={org}
+            contractId={contractId}
+            canAct={canAct}
+            lines={lines}
+            cols={cols}
+            columns={mobile ? undefined : columns}
+            expanded={expanded}
+            selectedId={selectedId}
+            onToggle={toggleExpanded}
+            onSelect={(l) => {
+              if (selectedId === l.id && rc.open) return;
+              rc.unpick();
+              setSelectedLine(l);
+              rc.show();
+            }}
+            loading={switching || navigating}
+            skeletonRows={Math.min(8, Math.max(3, switching ? (active?.count ?? 5) : lines.length))}
+            empty={q || estado
+              ? <EmptyState image={NO_RESULTS_IMAGE}>Ninguna línea coincide con el filtro.</EmptyState>
+              : <p className="p-6 text-muted-foreground">Esta lista no tiene líneas.</p>}
+          />
+        </div>
       </section>
 
     </div>

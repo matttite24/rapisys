@@ -4,7 +4,7 @@ import { revalidatePath } from "next/cache";
 import { ASSET_KIND_LABEL, type AssetKind } from "@/lib/items";
 import { getOrgId } from "@/lib/orgs";
 import { createClient } from "@/lib/supabase/server";
-import { cleanSearch } from "@/lib/search";
+import { applySearch, cleanSearch } from "@/lib/search";
 import { SCHEMA_MESSAGE, isSchemaError, logDbError, type DbError } from "@/lib/db-error";
 import { requireUser } from "@/lib/auth";
 import { logProcess } from "@/lib/activity";
@@ -240,7 +240,7 @@ export async function searchAssets(org: string, q: string): Promise<AssetResult[
     .eq("organization_id", orgId)
     .order("name").order("id")
     .limit(12); // el selector avisa cuando llega a este tope
-  if (term) query = query.or(`name.ilike.%${term}%,brand.ilike.%${term}%,model.ilike.%${term}%,serial.ilike.%${term}%,unit_number.ilike.%${term}%,identifier.ilike.%${term}%,plate.ilike.%${term}%`);
+  query = applySearch(query, ["name", "brand", "model", "serial", "unit_number", "identifier", "plate"], term);
   const { data, error } = await query;
   if (error) throw new Error(friendly(error));
   return (data ?? []) as AssetResult[];

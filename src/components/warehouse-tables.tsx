@@ -1,13 +1,14 @@
 import Link from "next/link";
+import { SkeletonRows, TableEmptyRow } from "@/components/table-skeleton";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { ASSET_KIND_LABEL } from "@/lib/items";
 import { formatCents, salePriceCents } from "@/lib/money";
 import { cn } from "@/lib/utils";
 import type { WarehouseItem, WarehouseAsset } from "@/lib/warehouse";
 
-export function WarehouseItemsTable({ org, rows }: { org: string; rows: WarehouseItem[] }) {
+export function WarehouseItemsTable({ org, rows, loading, empty }: { org: string; rows: WarehouseItem[]; loading?: boolean; empty?: React.ReactNode }) {
   return (
-          <div className="overflow-x-auto">
+          <div>
             <Table>
               <TableHeader>
                 <TableRow>
@@ -19,8 +20,10 @@ export function WarehouseItemsTable({ org, rows }: { org: string; rows: Warehous
                   <TableHead className="text-right">Precio de venta</TableHead>
                 </TableRow>
               </TableHeader>
-              <TableBody>
-                {rows.map((r) => {
+              <TableBody aria-busy={loading || undefined}>
+                {loading && <SkeletonRows rows={8} cols={6} />}
+                {!loading && empty && <TableEmptyRow cols={6}>{empty}</TableEmptyRow>}
+                {!loading && rows.map((r) => {
                   const cost = r.costCents ?? undefined;
                   return (
                     <TableRow key={r.id} className="border-b last:border-b-0 hover:bg-accent/60">
@@ -57,9 +60,9 @@ export function WarehouseItemsTable({ org, rows }: { org: string; rows: Warehous
           </div>
   );
 }
-export function WarehouseAssetsTable({ org, rows }: { org: string; rows: WarehouseAsset[] }) {
+export function WarehouseAssetsTable({ org, rows, loading, empty }: { org: string; rows: WarehouseAsset[]; loading?: boolean; empty?: React.ReactNode }) {
   return (
-        <div className="overflow-x-auto">
+        <div>
           <Table>
             <TableHeader>
               <TableRow>
@@ -71,8 +74,10 @@ export function WarehouseAssetsTable({ org, rows }: { org: string; rows: Warehou
                 <TableHead>Placa / código</TableHead>
               </TableRow>
             </TableHeader>
-            <TableBody>
-              {rows.map((r) => (
+            <TableBody aria-busy={loading || undefined}>
+              {loading && <SkeletonRows rows={8} cols={6} />}
+                {!loading && empty && <TableEmptyRow cols={6}>{empty}</TableEmptyRow>}
+              {!loading && rows.map((r) => (
                 <TableRow key={r.id} className="border-b last:border-b-0 hover:bg-accent/60">
                   <TableCell>{ASSET_KIND_LABEL[r.kind]}</TableCell>
                   <TableCell className="p-0">

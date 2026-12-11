@@ -8,7 +8,6 @@ import { HeaderAction } from "@/components/header-action";
 import { EmptyState, NO_RESULTS_IMAGE } from "@/components/empty-state";
 import { PageFigures, PagePagination } from "@/components/page-shortcuts";
 import { PageSection } from "@/components/page-section";
-import { PageLoading } from "@/components/page-loading";
 import { SearchBar } from "@/components/url-search";
 import { SearchInput } from "@/components/search-input";
 import { AssetImport } from "@/components/asset-import";
@@ -70,12 +69,16 @@ export function WarehouseBoard({ org, initial }: { org: string; initial: Warehou
           ))}
         </div>
       )}
-      {loading ? <PageLoading /> : error ? <WarehouseError message={error} onRetry={() => void retry()} /> : view.rows.length === 0 ? (
-        <EmptyState fill image={q || stock ? NO_RESULTS_IMAGE : copy.image}
-          action={!q && !stock && <Link href={newHref} className={buttonVariants({ variant: "brand" })}>Crear el primero</Link>}>
-          {q ? `Ningún ${noun} coincide con la búsqueda.` : stock ? `No hay items ${stock === "con" ? "con" : "sin"} existencias.` : copy.empty}
-        </EmptyState>
-      ) : view.kind === "items" ? <WarehouseItemsTable org={org} rows={view.rows} /> : <WarehouseAssetsTable org={org} rows={view.rows} />}
+      {error ? <WarehouseError message={error} onRetry={() => void retry()} /> : (() => {
+        // Sin resultados la cabecera de la tabla sigue a la vista y el aviso va centrado debajo.
+        const empty = !loading && view.rows.length === 0 ? (
+          <EmptyState fill image={q || stock ? NO_RESULTS_IMAGE : copy.image}
+            action={!q && !stock && <Link href={newHref} className={buttonVariants({ variant: "brand" })}>Crear el primero</Link>}>
+            {q ? `Ningún ${noun} coincide con la búsqueda.` : stock ? `No hay items ${stock === "con" ? "con" : "sin"} existencias.` : copy.empty}
+          </EmptyState>
+        ) : undefined;
+        return view.kind === "items" ? <WarehouseItemsTable org={org} rows={view.rows} loading={loading} empty={empty} /> : <WarehouseAssetsTable org={org} rows={view.rows} loading={loading} empty={empty} />;
+      })()}
       <PagePagination basePath={`/${org}/bodega`} page={page} total={shownTotal} params={params} />
     </PageSection>
   </>;

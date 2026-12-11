@@ -1,6 +1,7 @@
 "use client";
 
 import { useMemo, useRef, useState } from "react";
+import { matchesSearch } from "@/lib/search";
 import { useRouter } from "next/navigation";
 import { FileUploadIcon } from "@hugeicons/core-free-icons";
 import { HeaderAction } from "@/components/header-action";
@@ -190,13 +191,9 @@ export function ItemImport({ org }: { org: string }) {
   const toCreate = actions.filter((a) => a === "create").length;
   const toUpdate = actions.filter((a) => a === "fill" || a === "replace").length;
 
-  const words = query.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().split(/\s+/).filter(Boolean);
   const visible = rows.flatMap((r, i) => {
     if (filter === "skip" ? actions[i] !== "skip" : filter !== "all" && kindOf(i) !== filter) return [];
-    if (words.length) {
-      const text = [r.line, r.name, r.sku, r.internalCode, r.barcode, ...r.parts].join(" ").normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
-      if (!words.every((w) => text.includes(w))) return [];
-    }
+    if (!matchesSearch([r.line, r.name, r.sku, r.internalCode, r.barcode, ...r.parts], query)) return [];
     return [i];
   });
   const choosable = visible.filter((i) => !rows[i].error);

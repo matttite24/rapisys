@@ -1,6 +1,7 @@
 "use client";
 
 import { SelectableRow } from "@/components/selectable-row";
+import { FreightMark } from "@/components/freight-mark";
 import { PanelLoading } from "@/components/panel-loading";
 import { useEffect, useRef, useState } from "react";
 import { AiMagicIcon, ArrowRight01Icon, Exchange01Icon, Invoice01Icon, CheckListIcon, Wrench01Icon } from "@hugeicons/core-free-icons";
@@ -141,6 +142,7 @@ export function InvoiceMode({ rc, target, partNumber, listId }: { rc: Reconcile;
               <button type="button" className="flex min-w-0 flex-1 flex-col gap-0.5 py-3 pl-4 text-left" onClick={() => void rc.chooseInvoice(i.id)}>
                 <span className={cn("truncate text-sm font-medium", i.available === 0 && "font-normal")}>{i.supplier || "Sin proveedor"}</span>
                 <span className="truncate font-mono text-xs text-muted-foreground">{i.number}</span>
+                {i.freight && <FreightMark kind={i.freight} className="mt-0.5 self-start" />}
                 <span className="num mt-0.5 flex items-center gap-1.5 text-xs text-muted-foreground">
                   <span aria-hidden className={cn("size-2 shrink-0 rounded-full", i.available > 0 ? STATE.in_stock.dot : STATE.pending.dot)} />
                   <span className={cn("font-medium", i.available > 0 && "text-foreground")}>

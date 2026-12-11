@@ -6,6 +6,7 @@ import { STATE, type SupplyState } from "@/components/supply-progress";
 import { formatIso, todayEcuador } from "@/lib/dates";
 import { EXPENSE_CATEGORIES, PAYMENT_METHODS } from "@/lib/expenses";
 import { loadInvoiceData, MAX_INVOICES } from "@/lib/invoice-data";
+import { formatCents } from "@/lib/money";
 import { PAY_METHODS } from "@/lib/payments";
 import { summarizeProfit } from "@/lib/profit";
 import { purchaseCode } from "@/lib/purchase-code";
@@ -260,7 +261,7 @@ const utilidad: Builder = async ({ supabase, contractId }) => {
         name: "Resumen", title: "Utilidad del proceso",
         cols: [{ title: "Concepto", width: 46 }, { title: "Valor", width: 20, fmt: "text" }],
         rows: summary.map(([label, value, kind]) => [label as string, formatSummary(value as number | null, kind as string)]),
-        notes: ["Los valores son sin IVA, como en la pestaña Revisión. Utilidad del proceso = precio referencial − costo de compra − gastos. Solo cuentan las líneas con precio referencial y algo asignado."],
+        notes: ["Los valores son sin IVA, como en la sección Utilidad. Utilidad del proceso = precio referencial − costo de compra − gastos. Solo cuentan las líneas con precio referencial y algo asignado."],
         filter: false,
       },
       {
@@ -282,8 +283,8 @@ const utilidad: Builder = async ({ supabase, contractId }) => {
 };
 function formatSummary(v: number | null, kind: string): string | number {
   if (v === null) return "—";
-  if (kind === "usd") return `$ ${(v / 100).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
-  if (kind === "pct") return `${v.toLocaleString("en-US", { minimumFractionDigits: 1, maximumFractionDigits: 1 })} %`;
+  if (kind === "usd") return formatCents(v);
+  if (kind === "pct") return `${v.toLocaleString("es-EC", { minimumFractionDigits: 1, maximumFractionDigits: 1 })} %`;
   return v;
 }
 

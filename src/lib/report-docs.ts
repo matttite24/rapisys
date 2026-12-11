@@ -3,7 +3,7 @@
 // Los datos salen de los mismos cargadores que el Excel (report-loaders, invoice-data, report-builders), así ambos dicen lo mismo.
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { BILLING_COLUMNS, type BillingColumnKey } from "@/lib/billing-columns";
-import { calcOf, omittedWhy, type BillingExcelInput, type BillingExcelLine, type ConsolidatedInput, type ItemsExcelRow } from "@/lib/billing-excel";
+import { calcOf, omittedWhy, summaryOf, type BillingExcelInput, type BillingExcelLine, type ConsolidatedInput, type ItemsExcelRow } from "@/lib/billing-excel";
 import { queryDate } from "@/lib/date-params";
 import { formatIso } from "@/lib/dates";
 import { DELIVERY_COLUMNS } from "@/lib/delivery-columns";
@@ -31,8 +31,8 @@ const sum = (xs: number[]) => xs.reduce((a, b) => a + b, 0);
 const round1 = (x: number) => Math.round(x * 10) / 10;
 
 // ---------------------------------------------------------------- Cobro (detalle de líneas)
-// La misma selección que el Excel: las líneas que cuentan y, en gris, las que tienen costo pero no valor final (no suman). Las omitidas
-// en Revisión y las que no tienen nada asignado no se listan: una nota dice cuántas son y por qué.
+// La misma selección que el Excel: las líneas que cuentan y, en gris, las que tienen costo pero no valor final (su costo suma, su valor no). Las omitidas
+// en Utilidad y las que no tienen nada asignado no se listan: una nota dice cuántas son y por qué.
 type DetailRow = { delivery: string; dateIso: string; line: BillingExcelLine };
 const BILLING_FMT: Partial<Record<BillingColumnKey, TableCol["fmt"]>> = { n: "int", qty: "qty", cost: "usd", margin: "pct", final: "usd", profit: "usd", part: "text" };
 
@@ -64,20 +64,22 @@ export function billingDetailSheet(name: string, title: string, rows: DetailRow[
         case "profit": return waiting ? "—" : (calc.profitCents ?? 0);
       }
     };
-    return [...base.map((c) => value(c.key)), ...(withObs ? [waiting ? "Sin precio referencial: no suma" : ""] : [])];
+    return [...base.map((c) => value(c.key)), ...(withObs ? [waiting ? "Sin precio referencial: no suma en valor final ni utilidad" : ""] : [])];
   });
 
-  const sumCost = sum(counted.map((x) => x.r.line.costCents));
+  // Costo: todas las líneas listadas. Valor final, utilidad y margen: solo las que tienen valor final.
+  const sumCost = sum(listed.map((x) => x.r.line.costCents));
+  const sumCountedCost = sum(counted.map((x) => x.r.line.costCents));
   const sumFinal = sum(counted.map((x) => x.calc.finalCents ?? 0));
-  const label = pending.length > 0 ? `Total · ${counted.length} de ${listed.length} líneas` : `Total · ${counted.length} ${counted.length === 1 ? "línea" : "líneas"}`;
+  const label = pending.length > 0 ? `Total · ${listed.length} ${listed.length === 1 ? "línea" : "líneas"} (${pending.length} sin valor final)` : `Total · ${listed.length} ${listed.length === 1 ? "línea" : "líneas"}`;
   const labelAt = Math.max(0, base.findIndex((c) => c.key === "desc"));
   const totals: Cell[] = cols.map((_, i) => {
     const k = base[i]?.key;
     if (i === labelAt) return label;
     if (k === "cost") return sumCost;
     if (k === "final") return sumFinal;
-    if (k === "profit") return sumFinal - sumCost;
-    if (k === "margin") return sumCost > 0 ? round1(((sumFinal - sumCost) / sumCost) * 100) : 0;
+    if (k === "profit") return sumFinal - sumCountedCost;
+    if (k === "margin") return sumCountedCost > 0 ? round1(((sumFinal - sumCountedCost) / sumCountedCost) * 100) : 0;
     return null;
   });
 
@@ -88,8 +90,8 @@ export function billingDetailSheet(name: string, title: string, rows: DetailRow[
     notes: [
       "Costo total = lo realmente pagado por lo asignado a la línea, con IVA. Margen aplicado = utilidad ÷ costo total. Utilidad generada = valor final − costo total.",
       omitted > 0 ? `${omitted} ${omitted === 1 ? "línea no se incluye" : "líneas no se incluyen"} en este reporte${omittedWhy(rows.map((r) => r.line))}.` : "",
-      pending.length > 0 ? `${pending.length} ${pending.length === 1 ? "línea en gris tiene" : "líneas en gris tienen"} costo pero todavía no valor final (sin precio referencial ni margen ajustado): se listan pero no suman en los totales.` : "",
-      counted.length === 0 && rows.length > 0 ? "Ninguna línea tiene costo y valor final calculados todavía. Revisa las líneas en Revisión: asigna lo que falta y el precio referencial." : "",
+      pending.length > 0 ? `${pending.length} ${pending.length === 1 ? "línea en gris tiene" : "líneas en gris tienen"} costo pero todavía no valor final (sin precio referencial ni margen ajustado): su costo suma en el costo total, pero no en valor final, utilidad ni margen.` : "",
+      counted.length === 0 && rows.length > 0 ? "Ninguna línea tiene costo y valor final calculados todavía. Revisa las líneas en Utilidad: asigna lo que falta y el precio referencial." : "",
       ...extraNotes,
     ].filter(Boolean),
   };
@@ -106,14 +108,9 @@ export function billingDoc(input: BillingExcelInput): ReportDoc {
 }
 
 export function consolidatedDoc(input: ConsolidatedInput): ReportDoc {
-  const summary = input.deliveries.map((d) => {
-    const calcs = d.lines.map((l) => ({ l, calc: calcOf(l) }));
-    const counted = calcs.filter((x) => x.calc.counts);
-    const cost = sum(counted.map((x) => x.l.costCents));
-    const final = sum(counted.map((x) => x.calc.finalCents ?? 0));
-    return { d, counted: counted.length, omitted: d.lines.length - counted.length, cost, final };
-  });
+  const summary = input.deliveries.map((d) => ({ d, ...summaryOf(d.lines) }));
   const cost = sum(summary.map((s) => s.cost));
+  const countedCost = sum(summary.map((s) => s.countedCost));
   const final = sum(summary.map((s) => s.final));
   const margin = (c: number, f: number) => (c > 0 ? round1(((f - c) / c) * 100) : 0);
   return {
@@ -123,14 +120,14 @@ export function consolidatedDoc(input: ConsolidatedInput): ReportDoc {
       {
         name: "Resumen", title: "Resumen por entrega",
         cols: [
-          { title: "Entrega", width: 11 }, { title: "Fecha de entrega", width: 13 }, { title: "Lista", width: 30 }, { title: "Líneas incluidas", width: 10, fmt: "int" },
-          { title: "Líneas omitidas", width: 10, fmt: "int" }, { title: "Costo total (c/IVA)", width: 15, fmt: "usd" }, { title: "Margen aplicado", width: 11, fmt: "pct" },
-          { title: "Valor final", width: 15, fmt: "usd" }, { title: "Utilidad generada", width: 15, fmt: "usd" },
+          { title: "Entrega", width: 11 }, { title: "Fecha de entrega", width: 13 }, { title: "Lista", width: 26 }, { title: "Líneas incluidas", width: 9, fmt: "int" },
+          { title: "Sin valor final", width: 9, fmt: "int" }, { title: "Líneas omitidas", width: 9, fmt: "int" }, { title: "Costo total (c/IVA)", width: 15, fmt: "usd" },
+          { title: "Margen aplicado", width: 10, fmt: "pct" }, { title: "Valor final", width: 15, fmt: "usd" }, { title: "Utilidad generada", width: 15, fmt: "usd" },
         ],
-        rows: summary.map((s) => [s.d.code, s.d.date, s.d.list, s.counted, s.omitted, s.cost, margin(s.cost, s.final), s.final, s.final - s.cost]),
-        totals: [`Total · ${summary.length} ${summary.length === 1 ? "entrega" : "entregas"}`, null, null, sum(summary.map((s) => s.counted)), sum(summary.map((s) => s.omitted)), cost, margin(cost, final), final, final - cost],
+        rows: summary.map((s) => [s.d.code, s.d.date, s.d.list, s.counted, s.pending, s.omitted, s.cost, margin(s.countedCost, s.final), s.final, s.final - s.countedCost]),
+        totals: [`Total · ${summary.length} ${summary.length === 1 ? "entrega" : "entregas"}`, null, null, sum(summary.map((s) => s.counted)), sum(summary.map((s) => s.pending)), sum(summary.map((s) => s.omitted)), cost, margin(countedCost, final), final, final - countedCost],
         empty: "No hay entregas vigentes para este reporte.",
-        notes: ["Solo entregas vigentes (sin anuladas). Cada entrega suma sus líneas incluidas, con los márgenes ajustados en Revisión."],
+        notes: ["Solo entregas vigentes (sin anuladas). El costo total suma todo lo asignado a las líneas no omitidas. Valor final, margen y utilidad solo cuentan las líneas incluidas; las «sin valor final» tienen costo pero aún no precio referencial ni margen ajustado en Utilidad."],
       },
       billingDetailSheet("Detalle", "Detalle de líneas", input.deliveries.flatMap((d) => d.lines.map((line) => ({ delivery: d.code, dateIso: d.dateIso, line }))), input.columns ?? BILLING_COLUMNS.map((c) => c.key)),
     ],

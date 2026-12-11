@@ -1,4 +1,5 @@
 import { Skeleton } from "@/components/ui/skeleton";
+import { TableCell, TableRow } from "@/components/ui/table";
 import { cn } from "@/lib/utils";
 
 // Esqueleto de una tabla mientras el servidor arma la nueva vista (cambio de pestaña, búsqueda o filtro): cabecera gris y filas con
@@ -33,5 +34,36 @@ export function FiguresSkeleton({ count = 4 }: { count?: number }) {
         </div>
       ))}
     </div>
+  );
+}
+
+// Filas de esqueleto DENTRO de una tabla real: la cabecera se queda quieta (es estática) y solo cambia el cuerpo mientras llegan los
+// datos nuevos. `cols` es el número de columnas de la tabla.
+export function SkeletonRows({ rows = 8, cols }: { rows?: number; cols: number }) {
+  return (
+    <>
+      {Array.from({ length: rows }, (_, r) => (
+        <TableRow key={r} aria-hidden={r > 0 || undefined} className="border-b last:border-b-0 hover:bg-transparent">
+          {Array.from({ length: cols }, (_, c) => (
+            <TableCell key={c}>
+              {r === 0 && c === 0 && <span role="status" className="sr-only">Actualizando</span>}
+              <Skeleton className={cn("h-4 rounded-md", c === 0 ? "w-28" : c === cols - 1 ? "ml-auto w-16" : "w-20")} />
+            </TableCell>
+          ))}
+        </TableRow>
+      ))}
+    </>
+  );
+}
+
+// Fila que ocupa todo el ancho con el aviso de «sin resultados» o «lista vacía»: la cabecera de la tabla sigue a la vista y el aviso
+// va centrado debajo, en el alto que deja la pantalla (el estado vacío que va dentro se ajusta solo).
+export function TableEmptyRow({ cols, children }: { cols: number; children: React.ReactNode }) {
+  return (
+    <TableRow className="hover:bg-transparent">
+      <TableCell colSpan={cols} className="p-0 whitespace-normal [&>div]:min-h-[calc(100svh-13rem)] [&>div]:justify-center [&>div]:py-8">
+        {children}
+      </TableCell>
+    </TableRow>
   );
 }

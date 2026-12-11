@@ -5,6 +5,7 @@ import { Cancel01Icon, Store01Icon } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
 import { Input } from "@/components/ui/input";
 import { searchQuoteSuppliers, type QuoteSupplier } from "@/lib/quotation-actions";
+import { isSearchable } from "@/lib/search";
 import { useDebouncedSearch } from "@/lib/use-debounced-search";
 
 // Nombre del proveedor con sugerencias del catálogo. Al elegir uno se completan su teléfono y correo; si se escribe otro
@@ -49,7 +50,7 @@ export function SupplierField({
           onChange={(e) => {
             onName(e.target.value);
             if (linked) onUnlink();
-            if (e.target.value.trim().length > 1) run(e.target.value);
+            if (isSearchable(e.target.value)) run(e.target.value);
             else clear();
           }}
           onKeyDown={(e) => e.key === "Escape" && clear()}

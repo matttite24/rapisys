@@ -44,10 +44,27 @@ type DetailRow = { delivery: string; dateIso: string; line: BillingExcelLine };
 export const calcOf = (l: BillingExcelLine) =>
   billingRow({ costCents: l.costCents, referenceCents: l.referenceCents, sources: l.sources, marginOverride: l.marginOverride, excluded: l.excluded });
 
-// Por qué no entran las líneas que no cuentan: omitidas en Revisión, sin nada asignado (sin costo) o sin precio referencial.
+// Resumen de una entrega: líneas que cuentan, con costo pero sin valor final, y omitidas (en Utilidad o sin nada asignado).
+// `cost` es todo lo asignado a las líneas no omitidas; `countedCost` solo el de las que cuentan (base del margen y la utilidad).
+export function summaryOf(lines: BillingExcelLine[]) {
+  const calcs = lines.map((l) => ({ l, calc: calcOf(l) }));
+  const counted = calcs.filter((x) => x.calc.counts);
+  const pending = calcs.filter((x) => !x.calc.counts && !x.l.excluded && x.l.sources > 0);
+  const countedCost = counted.reduce((a, x) => a + x.l.costCents, 0);
+  return {
+    counted: counted.length,
+    pending: pending.length,
+    omitted: lines.length - counted.length - pending.length,
+    cost: countedCost + pending.reduce((a, x) => a + x.l.costCents, 0),
+    countedCost,
+    final: counted.reduce((a, x) => a + (x.calc.finalCents ?? 0), 0),
+  };
+}
+
+// Por qué no entran las líneas que no cuentan: omitidas en Utilidad, sin nada asignado (sin costo) o sin precio referencial.
 export function omittedWhy(lines: BillingExcelLine[]): string {
   const parts = [
-    [lines.filter((l) => l.excluded).length, "omitidas en Revisión"],
+    [lines.filter((l) => l.excluded).length, "omitidas en Utilidad"],
     [lines.filter((l) => !l.excluded && l.sources === 0).length, "sin costo (nada asignado)"],
   ].filter(([n]) => (n as number) > 0).map(([n, t]) => `${n} ${t}`);
   return parts.length ? `: ${parts.join(", ")}` : "";
@@ -112,9 +129,9 @@ function addDetailSheet(
 
   // Se listan las líneas que cuentan (incluidas, con costo conocido y valor final) y, en gris, las que ya tienen costo pero todavía
   // no valor final (sin precio referencial ni margen ajustado). Estas últimas NO suman en los totales: se ven para que el detalle no
-  // salga vacío cuando falta el precio. Las omitidas en Revisión y las que no tienen nada asignado no se incluyen.
+  // salga vacío cuando falta el precio. Las omitidas en Utilidad y las que no tienen nada asignado no se incluyen.
   const listed = calcs.filter((x) => x.calc.counts || pending.includes(x));
-  // No se incluyen: las omitidas en Revisión y las que no tienen nada asignado.
+  // No se incluyen: las omitidas en Utilidad y las que no tienen nada asignado.
   const omitted = rows.length - listed.length;
 
   const first = headRow + 1;
@@ -132,8 +149,8 @@ function addDetailSheet(
     set("asset", l.assets && l.assets.length > 0 ? l.assets.join("; ") : "—");
     set("qty", l.quantity);
     set("unit", l.unit);
-    // Sin valor final todavía, el costo se muestra como texto («$ 115.00»): así la suma de la columna no lo incluye.
-    set("cost", waiting ? `$ ${dollars(l.costCents).toFixed(2)}` : dollars(l.costCents));
+    // Sin valor final todavía, el costo igual se muestra como número (en gris): suma en el costo total.
+    set("cost", dollars(l.costCents));
     // Margen: el ajustado o, si no se tocó, el real (utilidad ÷ costo).
     set("margin", waiting || calc.marginPct === null ? (waiting ? "—" : null) : calc.marginPct / 100);
     set("final", waiting ? "—" : dollars(calc.finalCents ?? 0));
@@ -144,7 +161,7 @@ function addDetailSheet(
     if (waiting) {
       if (COLS.some((c) => c.key === "obs")) {
         const o = row.getCell(COLS.length);
-        o.value = "Sin precio referencial: no suma";
+        o.value = "Sin precio referencial: no suma en valor final ni utilidad";
         o.alignment = { wrapText: true, vertical: "top", horizontal: "left" };
       }
       row.font = { italic: true, color: { argb: "FF888888" } };
@@ -157,23 +174,27 @@ function addDetailSheet(
   const last = first + listed.length - 1;
   const t = last + 1;
   const total = ws.getRow(t);
-  const sumCost = counted.reduce((s, x) => s + x.r.line.costCents, 0);
+  // Costo: todas las líneas de la hoja (también las que aún no tienen valor final). Valor final, utilidad y margen: solo las que lo tienen.
+  const sumCost = listed.reduce((s, x) => s + x.r.line.costCents, 0);
+  const sumCountedCost = counted.reduce((s, x) => s + x.r.line.costCents, 0);
   const sumFinal = counted.reduce((s, x) => s + (x.calc.finalCents ?? 0), 0);
   const label = pending.length > 0
-    ? `Total · ${counted.length} de ${listed.length} líneas`
-    : `Total · ${counted.length} ${counted.length === 1 ? "línea" : "líneas"}`;
+    ? `Total · ${listed.length} ${listed.length === 1 ? "línea" : "líneas"} (${pending.length} sin valor final)`
+    : `Total · ${listed.length} ${listed.length === 1 ? "línea" : "líneas"}`;
   if (has("desc")) total.getCell(idx("desc")).value = label;
   else if (["n", "delivery", "date", "part", "asset"].includes(COLS[0].key)) total.getCell(1).value = label;
-  if (has("cost")) total.getCell(idx("cost")).value = counted.length ? { formula: `SUM(${L("cost")}${first}:${L("cost")}${last})`, result: dollars(sumCost) } : 0;
+  if (has("cost")) total.getCell(idx("cost")).value = listed.length ? { formula: `SUM(${L("cost")}${first}:${L("cost")}${last})`, result: dollars(sumCost) } : 0;
   if (has("final")) total.getCell(idx("final")).value = counted.length ? { formula: `SUM(${L("final")}${first}:${L("final")}${last})`, result: dollars(sumFinal) } : 0;
+  // Utilidad y margen del total solo cuentan las líneas con valor final; si todas lo tienen, siguen siendo fórmulas.
+  const allCount = pending.length === 0;
   if (has("profit")) {
-    total.getCell(idx("profit")).value = has("cost") && has("final")
+    total.getCell(idx("profit")).value = allCount && has("cost") && has("final")
       ? { formula: `${L("final")}${t}-${L("cost")}${t}`, result: dollars(sumFinal - sumCost) }
-      : dollars(sumFinal - sumCost);
+      : dollars(sumFinal - sumCountedCost);
   }
   if (has("margin")) {
-    const result = sumCost > 0 ? (sumFinal - sumCost) / sumCost : 0;
-    total.getCell(idx("margin")).value = has("cost") && has("profit")
+    const result = sumCountedCost > 0 ? (sumFinal - sumCountedCost) / sumCountedCost : 0;
+    total.getCell(idx("margin")).value = allCount && has("cost") && has("profit")
       ? { formula: `IF(${L("cost")}${t}>0,${L("profit")}${t}/${L("cost")}${t},0)`, result }
       : result;
   }
@@ -191,9 +212,9 @@ function addDetailSheet(
     "Costo total = lo realmente pagado por lo asignado a la línea, con IVA. Margen aplicado = utilidad ÷ costo total. Utilidad generada = valor final − costo total.",
     "Activo = vehículo o maquinaria con el que se relaciona el producto de la línea (se define en el item de la bodega).",
     omitted > 0 ? `${omitted} ${omitted === 1 ? "línea no se incluye" : "líneas no se incluyen"} en este reporte${omittedWhy(rows.map((r) => r.line))}.` : "",
-    pending.length > 0 ? `${pending.length} ${pending.length === 1 ? "línea en gris tiene" : "líneas en gris tienen"} costo pero todavía no valor final (sin precio referencial ni margen ajustado): se listan pero no suman en los totales.` : "",
+    pending.length > 0 ? `${pending.length} ${pending.length === 1 ? "línea en gris tiene" : "líneas en gris tienen"} costo pero todavía no valor final (sin precio referencial ni margen ajustado): su costo suma en el costo total, pero no en valor final, utilidad ni margen.` : "",
     // Sin ninguna línea que cuente, la tabla queda vacía: se dice por qué para no parecer un error del archivo.
-    counted.length === 0 && rows.length > 0 ? "Ninguna línea tiene costo y valor final calculados todavía. Revisa las líneas en Revisión: asigna lo que falta y el precio referencial." : "",
+    counted.length === 0 && rows.length > 0 ? "Ninguna línea tiene costo y valor final calculados todavía. Revisa las líneas en Utilidad: asigna lo que falta y el precio referencial." : "",
     ...extraNotes,
   ].filter(Boolean);
   notes.forEach((text, i) => {
@@ -244,20 +265,20 @@ export async function buildConsolidatedWorkbook({ contract, deliveries, columns 
   // --- Resumen ---
   const ws = wb.addWorksheet("Resumen", { views: [{ state: "frozen", ySplit: 6 }], pageSetup: { orientation: "landscape", fitToPage: true, fitToWidth: 1, fitToHeight: 0 } });
   ws.columns = [
-    { width: 12 }, { width: 16 }, { width: 34 }, { width: 14 }, { width: 14 }, { width: 18 }, { width: 14 }, { width: 18 }, { width: 18 },
+    { width: 12 }, { width: 16 }, { width: 34 }, { width: 14 }, { width: 14 }, { width: 14 }, { width: 18 }, { width: 14 }, { width: 18 }, { width: 18 },
   ];
-  ws.mergeCells("A1:I1");
+  ws.mergeCells("A1:J1");
   ws.getCell("A1").value = "Reporte de cobro consolidado — todas las entregas";
   ws.getCell("A1").font = { bold: true, size: 14 };
   ws.getCell("A2").value = "Contrato";
   ws.getCell("A2").font = { bold: true };
-  ws.mergeCells("B2:I2");
+  ws.mergeCells("B2:J2");
   ws.getCell("B2").value = `${contract.name} (${contract.code})`;
   ws.getCell("A3").value = "Cliente";
   ws.getCell("A3").font = { bold: true };
-  ws.mergeCells("B3:I3");
+  ws.mergeCells("B3:J3");
   ws.getCell("B3").value = contract.client;
-  const headers = ["Entrega", "Fecha de entrega", "Lista", "Líneas incluidas", "Líneas omitidas", "Costo total (c/IVA)", "Margen aplicado", "Valor final", "Utilidad generada"];
+  const headers = ["Entrega", "Fecha de entrega", "Lista", "Líneas incluidas", "Sin valor final", "Líneas omitidas", "Costo total (c/IVA)", "Margen aplicado", "Valor final", "Utilidad generada"];
   const head = ws.getRow(6);
   headers.forEach((h, i) => {
     const c = head.getCell(i + 1);
@@ -268,15 +289,14 @@ export async function buildConsolidatedWorkbook({ contract, deliveries, columns 
     c.border = { bottom: { style: "thin" } };
   });
   let sumCost = 0;
+  let sumCounted = 0;
   let sumFinal = 0;
   let sumLines = 0;
+  let sumPending = 0;
   let sumOmitted = 0;
   deliveries.forEach((d, i) => {
-    const calcs = d.lines.map((l) => ({ l, calc: calcOf(l) }));
-    const counted = calcs.filter((x) => x.calc.counts);
-    const cost = counted.reduce((s, x) => s + x.l.costCents, 0);
-    const final = counted.reduce((s, x) => s + (x.calc.finalCents ?? 0), 0);
-    sumCost += cost; sumFinal += final; sumLines += counted.length; sumOmitted += d.lines.length - counted.length;
+    const s2 = summaryOf(d.lines);
+    sumCost += s2.cost; sumCounted += s2.countedCost; sumFinal += s2.final; sumLines += s2.counted; sumPending += s2.pending; sumOmitted += s2.omitted;
     const r = 7 + i;
     const row = ws.getRow(r);
     row.getCell(1).value = d.code;
@@ -284,28 +304,31 @@ export async function buildConsolidatedWorkbook({ contract, deliveries, columns 
     row.getCell(2).numFmt = "dd/mm/yyyy";
     row.getCell(2).alignment = { horizontal: "left" };
     row.getCell(3).value = d.list;
-    row.getCell(4).value = counted.length;
-    row.getCell(5).value = d.lines.length - counted.length;
-    row.getCell(6).value = dollars(cost);
-    row.getCell(7).value = { formula: `IF(F${r}>0,I${r}/F${r},0)`, result: cost > 0 ? (final - cost) / cost : 0 };
-    row.getCell(8).value = dollars(final);
-    row.getCell(9).value = { formula: `H${r}-F${r}`, result: dollars(final - cost) };
-    row.getCell(6).numFmt = USD; row.getCell(7).numFmt = "0.0%"; row.getCell(8).numFmt = USD; row.getCell(9).numFmt = USD;
+    row.getCell(4).value = s2.counted;
+    row.getCell(5).value = s2.pending;
+    row.getCell(6).value = s2.omitted;
+    row.getCell(7).value = dollars(s2.cost);
+    row.getCell(8).value = s2.countedCost > 0 ? (s2.final - s2.countedCost) / s2.countedCost : 0;
+    row.getCell(9).value = dollars(s2.final);
+    row.getCell(10).value = dollars(s2.final - s2.countedCost);
+    row.getCell(7).numFmt = USD; row.getCell(8).numFmt = "0.0%"; row.getCell(9).numFmt = USD; row.getCell(10).numFmt = USD;
   });
   const lastRow = 6 + deliveries.length;
   const t = lastRow + 1;
   const total = ws.getRow(t);
   total.getCell(1).value = `Total · ${deliveries.length} ${deliveries.length === 1 ? "entrega" : "entregas"}`;
-  total.getCell(4).value = deliveries.length ? { formula: `SUM(D7:D${lastRow})`, result: sumLines } : 0;
-  total.getCell(5).value = deliveries.length ? { formula: `SUM(E7:E${lastRow})`, result: sumOmitted } : 0;
-  total.getCell(6).value = deliveries.length ? { formula: `SUM(F7:F${lastRow})`, result: dollars(sumCost) } : 0;
-  total.getCell(8).value = deliveries.length ? { formula: `SUM(H7:H${lastRow})`, result: dollars(sumFinal) } : 0;
-  total.getCell(9).value = { formula: `H${t}-F${t}`, result: dollars(sumFinal - sumCost) };
-  total.getCell(7).value = { formula: `IF(F${t}>0,I${t}/F${t},0)`, result: sumCost > 0 ? (sumFinal - sumCost) / sumCost : 0 };
-  for (let c = 1; c <= 9; c++) { total.getCell(c).font = { bold: true }; total.getCell(c).border = { top: { style: "medium" } }; }
-  total.getCell(6).numFmt = USD; total.getCell(7).numFmt = "0.0%"; total.getCell(8).numFmt = USD; total.getCell(9).numFmt = USD;
-  ws.mergeCells(`A${t + 2}:I${t + 2}`);
-  ws.getCell(`A${t + 2}`).value = "Solo entregas vigentes (sin anuladas). Cada entrega suma sus líneas incluidas, con los márgenes ajustados en Revisión. El detalle de líneas está en la hoja «Detalle».";
+  const sumOf = (col: string, result: number) => (deliveries.length ? { formula: `SUM(${col}7:${col}${lastRow})`, result } : 0);
+  total.getCell(4).value = sumOf("D", sumLines);
+  total.getCell(5).value = sumOf("E", sumPending);
+  total.getCell(6).value = sumOf("F", sumOmitted);
+  total.getCell(7).value = sumOf("G", dollars(sumCost));
+  total.getCell(8).value = sumCounted > 0 ? (sumFinal - sumCounted) / sumCounted : 0;
+  total.getCell(9).value = sumOf("I", dollars(sumFinal));
+  total.getCell(10).value = sumOf("J", dollars(sumFinal - sumCounted));
+  for (let c = 1; c <= 10; c++) { total.getCell(c).font = { bold: true }; total.getCell(c).border = { top: { style: "medium" } }; }
+  total.getCell(7).numFmt = USD; total.getCell(8).numFmt = "0.0%"; total.getCell(9).numFmt = USD; total.getCell(10).numFmt = USD;
+  ws.mergeCells(`A${t + 2}:J${t + 2}`);
+  ws.getCell(`A${t + 2}`).value = "Solo entregas vigentes (sin anuladas). El costo total suma todo lo asignado a las líneas no omitidas. Valor final, margen y utilidad solo cuentan las líneas incluidas; las «sin valor final» tienen costo pero aún no precio referencial ni margen ajustado en Utilidad. El detalle de líneas está en la hoja «Detalle».";
   ws.getCell(`A${t + 2}`).font = { italic: true, color: { argb: "FF666666" } };
   ws.getCell(`A${t + 2}`).alignment = { wrapText: true };
 

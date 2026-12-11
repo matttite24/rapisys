@@ -12,6 +12,7 @@ import { NativeSelect } from "@/components/ui/native-select";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { AssetOptionInfo } from "@/components/asset-option-info";
 import { createList, quickCreateAsset, recentAssets, searchAssets, type AssetResult, type QuickAssetState } from "@/lib/contract-list-actions";
+import { isSearchable } from "@/lib/search";
 import { useDebouncedSearch } from "@/lib/use-debounced-search";
 import { ASSET_KIND_LABEL } from "@/lib/items";
 
@@ -64,13 +65,13 @@ export function NewListDialog({
     setSaving(false);
   }
 
-  const searching = q.trim().length >= 2;
+  const searching = isSearchable(q);
   const shown = searching ? results : recents;
   const queryError = searching ? searchError : recentError;
 
   function search(value: string) {
     setQ(value);
-    if (value.trim().length < 2) clear();
+    if (!isSearchable(value)) clear();
     else run(value);
 
   }

@@ -1,4 +1,5 @@
 import { Suspense } from "react";
+import { applySearchColumn } from "@/lib/search";
 import { connection } from "next/server";
 import { notFound } from "next/navigation";
 import { CreditNoteList } from "@/components/credit-note-list";
@@ -7,8 +8,7 @@ import { EmptyState, NO_RESULTS_IMAGE } from "@/components/empty-state";
 import { PageFigures } from "@/components/page-shortcuts";
 import { PageLoading } from "@/components/page-loading";
 import { PageSection } from "@/components/page-section";
-import { NavPending, PendingSwap } from "@/components/filter-pending";
-import { TableSkeleton } from "@/components/table-skeleton";
+import { NavPending } from "@/components/filter-pending";
 import { Pager } from "@/components/pager";
 import { SearchBar, UrlSearch } from "@/components/url-search";
 import { SCHEMA_MESSAGE, isSchemaError, logDbError } from "@/lib/db-error";
@@ -40,7 +40,7 @@ async function List({ params, searchParams }: { params: Params; searchParams: Se
     .order("issued_on", { ascending: false })
     .order("id")
     .range(...pageRange(page));
-  if (q) query = query.ilike("number", `%${q}%`);
+  query = applySearchColumn(query, "number", q);
   const [{ data, count, error }, role] = await Promise.all([query, getMyRole(orgId)]);
   if (error) {
     logDbError("notas de crédito: listado", error);
@@ -62,14 +62,13 @@ async function List({ params, searchParams }: { params: Params; searchParams: Se
       <SearchBar>
         <UrlSearch q={q} label="Buscar notas de crédito" placeholder="Buscar por número de nota" />
       </SearchBar>
-      <PendingSwap fallback={<PageSection className="p-0"><TableSkeleton rows={8} cols={6} /></PageSection>}>
       <PageSection className="p-0">
-        {rows.length === 0 ? (
-          <EmptyState fill image={q ? NO_RESULTS_IMAGE : "File Cabinet "}>
-            {q ? "Ninguna nota de crédito coincide con la búsqueda." : "Todavía no hay notas de crédito. Registra la primera con el botón de arriba."}
-          </EmptyState>
-        ) : (
           <CreditNoteList
+            empty={rows.length === 0 ? (
+              <EmptyState fill image={q ? NO_RESULTS_IMAGE : "File Cabinet "}>
+                            {q ? "Ninguna nota de crédito coincide con la búsqueda." : "Todavía no hay notas de crédito. Registra la primera con el botón de arriba."}
+                          </EmptyState>
+            ) : undefined}
             org={org}
             canManage={canManage}
             notes={rows.map((r) => ({
@@ -77,10 +76,8 @@ async function List({ params, searchParams }: { params: Params; searchParams: Se
               amountCents: Number(r.amount_cents), usedCents: used.get(r.id) ?? 0, purchaseNumber: first(r.purchases)?.number ?? null, notes: r.notes,
             }))}
           />
-        )}
         <Pager basePath={`/${org}/proveedores/notas-de-credito`} page={page} total={total} params={q ? { q } : {}} />
       </PageSection>
-      </PendingSwap>
       </NavPending>
     </>
   );

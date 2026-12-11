@@ -138,6 +138,9 @@ export function SupplyList({
   selectedId,
   onToggle,
   onSelect,
+  loading,
+  skeletonRows = 6,
+  empty,
 }: {
   org: string;
   contractId: string;
@@ -149,14 +152,23 @@ export function SupplyList({
   selectedId: string | null;
   onToggle: (id: string) => void;
   onSelect: (line: SupplyLine) => void;
+  // Llegan filas nuevas (otra lista, página o búsqueda): la cabecera se queda y solo el cuerpo muestra el relleno.
+  loading?: boolean;
+  skeletonRows?: number;
+  // Aviso cuando no hay líneas que mostrar; va centrado bajo la cabecera, que sigue a la vista.
+  empty?: React.ReactNode;
 }) {
   const tpl = { gridTemplateColumns: template(cols) };
   const flash = useCoverFlash(lines);
   return (
-    <Frame cols={cols} label="Líneas de la lista">
+    <Frame cols={cols} label="Líneas de la lista" busy={loading}>
       <Header cols={cols} columns={columns} />
       <div role="rowgroup" className={BODY}>
-        {lines.map((l) => {
+        {loading && <SkeletonLines rows={skeletonRows} cols={cols} />}
+        {!loading && lines.length === 0 && empty && (
+          <div role="row"><div role="cell" className="flex min-h-[calc(100svh-18rem)] items-center justify-center">{empty}</div></div>
+        )}
+        {!loading && lines.map((l) => {
           const lineTotal = l.assigned.reduce((sum, a) => sum + (a.costCents === null ? 0 : Math.round(a.costCents * a.quantity)), 0);
           const hasCost = l.assigned.some((a) => a.costCents !== null);
           const margin = hasCost && l.referenceCents !== null ? l.referenceCents - lineTotal : null;
@@ -373,31 +385,40 @@ export function SupplyList({
 
 const WIDTHS = ["w-4/5", "w-3/5", "w-11/12", "w-2/3", "w-3/4", "w-1/2"];
 
-// Misma forma que la lista real (cabecera, bloques, columnas y alto de fila), con barras en lugar de datos.
-export function SupplyListSkeleton({ rows = 6, cols }: { rows?: number; cols: Set<SupplyColumn> }) {
+// Filas de relleno con la misma forma que las reales (bloques, columnas y alto de fila), con barras en lugar de datos.
+function SkeletonLines({ rows, cols }: { rows: number; cols: Set<SupplyColumn> }) {
   const tpl = { gridTemplateColumns: template(cols) };
+  return (
+    <>
+      {Array.from({ length: rows }, (_, i) => (
+        <div key={i} role="rowgroup" className="overflow-hidden rounded-xl bg-foreground/[0.035]">
+          <div role="row" style={tpl} className={cn(ROW, "py-3")}>
+            <div role="cell"><span className="block size-7" /></div>
+            <div role="cell"><Skeleton className="ml-auto h-4 w-5" /></div>
+            <div role="cell">
+              <Skeleton className={cn("h-4", WIDTHS[(i + 2) % 6])} />
+              <Skeleton className="mt-1.5 h-3 w-28" />
+            </div>
+            {cols.has("asset") && <div role="cell"><Skeleton className="h-4 w-24" /></div>}
+            {cols.has("quantity") && <div role="cell"><Skeleton className="ml-auto h-4 w-14" /></div>}
+            {cols.has("reference") && <div role="cell"><Skeleton className="ml-auto h-4 w-16" /></div>}
+            {cols.has("cost") && <div role="cell"><Skeleton className="ml-auto h-4 w-16" /></div>}
+            {cols.has("margin") && <div role="cell"><Skeleton className="ml-auto h-4 w-14" /></div>}
+            {cols.has("state") && <div role="cell"><Skeleton className="h-4 w-40" /></div>}
+          </div>
+        </div>
+      ))}
+    </>
+  );
+}
+
+// Pantalla de carga completa (Suspense): cabecera de barras, porque aún no se sabe qué columnas tiene el usuario.
+export function SupplyListSkeleton({ rows = 6, cols }: { rows?: number; cols: Set<SupplyColumn> }) {
   return (
     <Frame cols={cols} label="Cargando líneas" busy>
       <Header cols={cols} loading />
       <div role="rowgroup" className={BODY}>
-        {Array.from({ length: rows }, (_, i) => (
-          <div key={i} role="rowgroup" className="overflow-hidden rounded-xl bg-foreground/[0.035]">
-            <div role="row" style={tpl} className={cn(ROW, "py-3")}>
-              <div role="cell"><span className="block size-7" /></div>
-              <div role="cell"><Skeleton className="ml-auto h-4 w-5" /></div>
-              <div role="cell">
-                <Skeleton className={cn("h-4", WIDTHS[(i + 2) % 6])} />
-                <Skeleton className="mt-1.5 h-3 w-28" />
-              </div>
-              {cols.has("asset") && <div role="cell"><Skeleton className="h-4 w-24" /></div>}
-              {cols.has("quantity") && <div role="cell"><Skeleton className="ml-auto h-4 w-14" /></div>}
-              {cols.has("reference") && <div role="cell"><Skeleton className="ml-auto h-4 w-16" /></div>}
-              {cols.has("cost") && <div role="cell"><Skeleton className="ml-auto h-4 w-16" /></div>}
-              {cols.has("margin") && <div role="cell"><Skeleton className="ml-auto h-4 w-14" /></div>}
-              {cols.has("state") && <div role="cell"><Skeleton className="h-4 w-40" /></div>}
-            </div>
-          </div>
-        ))}
+        <SkeletonLines rows={rows} cols={cols} />
       </div>
     </Frame>
   );

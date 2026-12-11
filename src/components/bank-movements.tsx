@@ -11,13 +11,13 @@ import { DateRangeFilter } from "@/components/date-range-filter";
 import { EmptyState, NO_RESULTS_IMAGE } from "@/components/empty-state";
 import { Download01Icon } from "@hugeicons/core-free-icons";
 import { HeaderAction, HeaderTitle } from "@/components/header-action";
-import { BankMovementsSkeleton, BankStatsSkeleton, BankTableSkeleton } from "@/components/bank-movements-skeleton";
-import { NavPending, PendingSwap } from "@/components/filter-pending";
+import { BankMovementsSkeleton, BankStatsSkeleton } from "@/components/bank-movements-skeleton";
+import { NavPending, PendingBody, PendingSwap } from "@/components/filter-pending";
 import { ReconcileAll, ReconcileBar, ReconcileCheck, ReconcileProvider, ReconcileTableRow, type ReconcileRow } from "@/components/reconcile-toggle";
 import { PageSection, STATS } from "@/components/page-section";
 import { PagePagination } from "@/components/page-shortcuts";
 import { PanelCard } from "@/components/panel-slots";
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { Table, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { SearchBar, UrlSearch } from "@/components/url-search";
 import { entryShort, entryTone } from "@/lib/bank-entries";
 import { TONE_DOT, TONE_TEXT, type Tone } from "@/lib/state-tone";
@@ -323,22 +323,10 @@ async function Movements({ params, searchParams }: Props) {
       <SearchBar>
         <UrlSearch q={q} label="Buscar movimientos" placeholder="Buscar por proveedor, factura, referencia, cuenta, proceso o monto" />
       </SearchBar>
-      <PendingSwap fallback={<BankTableSkeleton />}>
       <PageSection className="p-0">
-        {rows.length === 0 ? (
-          hasMovements ? (
-            <EmptyState fill image={NO_RESULTS_IMAGE}>
-              Ningún movimiento coincide con los filtros{defaulted ? ` del mes actual. Usa «Quitar fechas» para ver todo el historial` : ""}.
-            </EmptyState>
-          ) : (
-            <EmptyState fill image="File Cabinet ">
-              Esta cuenta todavía no tiene movimientos. Aparecen aquí los pagos de facturas, los anticipos, los gastos, los cobros de procesos, las transferencias y los movimientos que registres o importes del estado de cuenta.
-            </EmptyState>
-          )
-        ) : (
           <>
-            <Table containerClassName="xl:overflow-x-clip">
-              <TableHeader className="sticky top-0 z-10 shadow-[0_1px_0_0_var(--border)]">
+            <Table>
+              <TableHeader>
                 <TableRow>
                   <TableHead className="w-px"><ReconcileAll /></TableHead>
                   <TableHead className="w-px"><span className="sr-only">Eliminar</span></TableHead>
@@ -353,7 +341,17 @@ async function Movements({ params, searchParams }: Props) {
                   <TableHead className="text-right">Saldo</TableHead>
                 </TableRow>
               </TableHeader>
-              <TableBody>
+              <PendingBody cols={11} empty={rows.length === 0 ? (<>
+          {hasMovements ? (
+            <EmptyState fill image={NO_RESULTS_IMAGE}>
+              Ningún movimiento coincide con los filtros{defaulted ? ` del mes actual. Usa «Quitar fechas» para ver todo el historial` : ""}.
+            </EmptyState>
+          ) : (
+            <EmptyState fill image="File Cabinet ">
+              Esta cuenta todavía no tiene movimientos. Aparecen aquí los pagos de facturas, los anticipos, los gastos, los cobros de procesos, las transferencias y los movimientos que registres o importes del estado de cuenta.
+            </EmptyState>
+          )}
+</>) : undefined}>
                 {rows.map((r) => (
                   <ReconcileTableRow key={`${r.kind}:${r.id}`} rowKey={`${r.kind}:${r.id}`} className={cn("border-b align-top last:border-b-0 hover:bg-accent/60", r.reconciled_at && "bg-muted/30 text-muted-foreground")}>
                     <TableCell>
@@ -430,14 +428,12 @@ async function Movements({ params, searchParams }: Props) {
                     <TableCell className={cn("num whitespace-nowrap text-right", r.balance_cents < 0 && "text-destructive")}>{money(r.balance_cents)}</TableCell>
                   </ReconcileTableRow>
                 ))}
-              </TableBody>
+              </PendingBody>
             </Table>
           </>
-        )}
         {/* La paginación va en la barra inferior (y, en móvil, al final de la página). */}
         <PagePagination basePath={base} page={page} total={count} params={keep} size={MOVEMENTS_PAGE} />
       </PageSection>
-      </PendingSwap>
       <p className="max-w-4xl px-5 py-4 text-xs leading-relaxed text-muted-foreground">
         Marca los movimientos que ya cuadran con el banco y pulsa «Conciliar». El saldo parte del saldo inicial, suma cada entrada y resta cada salida en orden de fecha; no cambia al filtrar. «Sin conciliar» es el efecto neto de lo del
         rango que todavía no marcaste. Los pagos en efectivo o sin cuenta no aparecen aquí.

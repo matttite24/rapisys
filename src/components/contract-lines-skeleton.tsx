@@ -9,8 +9,28 @@ import { TD, TH } from "@/components/contract-lines-model";
 // Anchos de las barras de relleno, variados para que no parezca una rejilla repetida.
 export const SKELETON_WIDTHS = ["w-4/5", "w-3/5", "w-11/12", "w-2/3", "w-3/4", "w-1/2"];
 
-// La tabla vacía con sus títulos reales y filas de relleno: aparece al instante y los datos
-// llegan después. Sirve también al cambiar de lista, de página o al buscar.
+// Filas de relleno de la tabla de líneas; la cabecera real se queda y solo cambia el cuerpo.
+export function LineSkeletonRows({ rows = 6 }: { rows?: number }) {
+  return (
+    <>
+      {Array.from({ length: rows }, (_, i) => (
+        <TableRow key={i} className="hover:bg-transparent">
+          <TableCell className={`${TD} w-px`}><Skeleton className="ml-auto h-4 w-5" /></TableCell>
+          <TableCell className={TD}>
+            <Skeleton className={cn("h-4", SKELETON_WIDTHS[(i + 2) % 6])} />
+            <Skeleton className="mt-1.5 h-3 w-28" />
+          </TableCell>
+          <TableCell className={TD}><Skeleton className="ml-auto h-4 w-14" /></TableCell>
+          <TableCell className={TD}><Skeleton className="ml-auto h-4 w-16" /></TableCell>
+          <TableCell className={TD}><Skeleton className="ml-auto h-4 w-20" /></TableCell>
+          <TableCell className={cn(TD, "p-1")}><Skeleton className="size-7" /></TableCell>
+        </TableRow>
+      ))}
+    </>
+  );
+}
+
+// Pantalla de carga completa (Suspense): cabecera de barras, porque aún no hay datos de la lista.
 export function LinesTableSkeleton({ rows = 6 }: { rows?: number }) {
   return (
     <div role="status" aria-label="Cargando líneas">
@@ -25,19 +45,7 @@ export function LinesTableSkeleton({ rows = 6 }: { rows?: number }) {
           </TableRow>
         </TableHeader>
         <TableBody>
-          {Array.from({ length: rows }, (_, i) => (
-            <TableRow key={i} className="hover:bg-transparent">
-              <TableCell className={`${TD} w-px`}><Skeleton className="ml-auto h-4 w-5" /></TableCell>
-              <TableCell className={TD}>
-                <Skeleton className={cn("h-4", SKELETON_WIDTHS[(i + 2) % 6])} />
-                <Skeleton className="mt-1.5 h-3 w-28" />
-              </TableCell>
-              <TableCell className={TD}><Skeleton className="ml-auto h-4 w-14" /></TableCell>
-              <TableCell className={TD}><Skeleton className="ml-auto h-4 w-16" /></TableCell>
-              <TableCell className={TD}><Skeleton className="ml-auto h-4 w-20" /></TableCell>
-              <TableCell className={cn(TD, "p-1")}><Skeleton className="size-7" /></TableCell>
-            </TableRow>
-          ))}
+          <LineSkeletonRows rows={rows} />
         </TableBody>
       </Table>
     </div>

@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { applySearchColumn } from "@/lib/search";
 import { Suspense } from "react";
 import { connection } from "next/server";
 import { notFound } from "next/navigation";
@@ -6,10 +7,9 @@ import { EmptyState, NO_RESULTS_IMAGE } from "@/components/empty-state";
 import { PageFigures } from "@/components/page-shortcuts";
 import { PageLoading } from "@/components/page-loading";
 import { PageSection } from "@/components/page-section";
-import { NavPending, PendingSwap } from "@/components/filter-pending";
-import { TableSkeleton } from "@/components/table-skeleton";
+import { NavPending, PendingBody } from "@/components/filter-pending";
 import { Pager } from "@/components/pager";
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { Table, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { SearchBar, UrlSearch } from "@/components/url-search";
 import { SCHEMA_MESSAGE, isSchemaError, logDbError } from "@/lib/db-error";
 import { formatCents } from "@/lib/money";
@@ -43,7 +43,7 @@ async function List({ params, searchParams }: { params: Params; searchParams: Se
     .order("created_at", { ascending: false })
     .order("id")
     .range(...pageRange(page));
-  if (q) query = query.ilike("items.name", `%${q}%`);
+  query = applySearchColumn(query, "items.name", q);
   const { data, count, error } = await query;
   if (error) {
     logDbError("servicios: listado", error);
@@ -68,14 +68,8 @@ async function List({ params, searchParams }: { params: Params; searchParams: Se
       <SearchBar>
         <UrlSearch q={q} label="Buscar servicios" placeholder="Buscar por nombre del servicio" />
       </SearchBar>
-      <PendingSwap fallback={<PageSection className="p-0"><TableSkeleton rows={8} cols={8} /></PageSection>}>
       <PageSection className="p-0">
-        {rows.length === 0 ? (
-          <EmptyState fill image={q ? NO_RESULTS_IMAGE : "File Cabinet "}>
-            {q ? "Ningún servicio coincide con la búsqueda." : "Todavía no hay servicios. Marca una línea de la factura como servicio al cargar una compra."}
-          </EmptyState>
-        ) : (
-          <div className="overflow-x-auto">
+                  <div>
             <Table>
               <TableHeader>
                 <TableRow>
@@ -88,7 +82,11 @@ async function List({ params, searchParams }: { params: Params; searchParams: Se
                   <TableHead>Usado en (proceso · línea)</TableHead>
                 </TableRow>
               </TableHeader>
-              <TableBody>
+              <PendingBody cols={7} empty={rows.length === 0 ? (<>
+          <EmptyState fill image={q ? NO_RESULTS_IMAGE : "File Cabinet "}>
+            {q ? "Ningún servicio coincide con la búsqueda." : "Todavía no hay servicios. Marca una línea de la factura como servicio al cargar una compra."}
+          </EmptyState>
+</>) : undefined}>
                 {rows.map((r) => {
                   const used = uses.get(r.id) ?? [];
                   const left = Number(r.remaining_qty);
@@ -127,13 +125,11 @@ async function List({ params, searchParams }: { params: Params; searchParams: Se
                     </TableRow>
                   );
                 })}
-              </TableBody>
+              </PendingBody>
             </Table>
           </div>
-        )}
         <Pager basePath={`/${org}/bodega/servicios`} page={page} total={total} params={q ? { q } : {}} />
       </PageSection>
-      </PendingSwap>
       </NavPending>
     </>
   );

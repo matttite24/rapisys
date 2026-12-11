@@ -66,7 +66,7 @@ export const REPORTS: readonly ReportDef[] = [
     title: "Cobro de una entrega",
     description: "El reporte de cobro de una sola entrega: sus líneas con costo, margen aplicado, valor final y utilidad.",
     includes: [
-      "Las líneas incluidas en Revisión de la entrega elegida.",
+      "Las líneas incluidas en Utilidad de la entrega elegida.",
       "Totales de costo, valor final y utilidad.",
       "Las columnas que elijas.",
     ],

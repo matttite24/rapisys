@@ -1,6 +1,7 @@
 "use client";
 
 import { PanelLoading } from "@/components/panel-loading";
+import { matchesSearch } from "@/lib/search";
 import { startTransition, useContext, useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { createPortal } from "react-dom";
@@ -23,7 +24,6 @@ import { cn } from "@/lib/utils";
 // La fila de la línea llena «ítem» y «activo»; cada producto asignado, debajo, llena «producto», n.º de parte, SKU, proveedor y cantidad.
 const COLS = "2.25rem 2.5rem minmax(12rem, 1.4fr) minmax(14rem, 1.8fr) minmax(8rem, 1fr) minmax(8rem, 1fr) minmax(7rem, 1fr) minmax(8rem, 1fr) 6.5rem";
 const ROW = "grid gap-x-3";
-const normalize = (value: string) => value.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
 const same = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
 
 // Generar una entrega: botón discreto (ghost) en el encabezado, y el cajón donde se arma.
@@ -137,16 +137,10 @@ function DeliveryBody({
   const selected = useMemo(() => (rows ?? []).filter((r) => picked.has(r.id)), [rows, picked]);
   const units = selected.reduce((s, r) => s + r.quantity, 0);
   // Buscador: por n.º, ítem de la lista, n.º de parte, activo y por el producto a entregar (nombre, n.º de parte, SKU, proveedor).
-  const words = normalize(query).trim().split(/\s+/).filter(Boolean);
-  const visible = useMemo(() => (rows ?? []).filter((r) => {
-    if (words.length === 0) return true;
-    const text = normalize([
-      r.n, r.description, r.partNumber, ...r.assets,
-      ...r.products.flatMap((p) => [p.name, p.description, p.sku, p.supplier, ...p.partNumbers]),
-    ].join(" "));
-    return words.every((w) => text.includes(w));
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  }), [rows, query]);
+  const visible = useMemo(() => (rows ?? []).filter((r) => matchesSearch([
+    r.n, r.description, r.partNumber, ...r.assets,
+    ...r.products.flatMap((p) => [p.name, p.description, p.sku, p.supplier, ...p.partNumbers]),
+  ], query)), [rows, query]);
   // «Elegir todas» actúa sobre lo que se ve; lo elegido fuera del filtro se conserva.
   const allPicked = visible.length > 0 && visible.every((r) => picked.has(r.id));
   const toggleVisible = () => setPicked((p) => {

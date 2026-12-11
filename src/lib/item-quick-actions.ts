@@ -5,7 +5,7 @@ import { requireUser } from "@/lib/auth";
 import { diffFields, logActivity } from "@/lib/activity";
 import { SCHEMA_MESSAGE, isSchemaError, logDbError } from "@/lib/db-error";
 import { getOrgId } from "@/lib/orgs";
-import { cleanSearch } from "@/lib/search";
+import { applySearch, cleanSearch } from "@/lib/search";
 import { createClient } from "@/lib/supabase/server";
 
 // Edición rápida de un item (el cajón compartido): solo los datos de identificación. Los costos por proveedor, las especificaciones y
@@ -43,7 +43,7 @@ export async function searchAssetChoices(org: string, q: string): Promise<AssetC
   const term = cleanSearch(q).slice(0, 100);
   const supabase = await createClient();
   let query = supabase.from("assets").select("id, name, kind, brand, model, year, plate").eq("organization_id", orgId).order("name").order("id").limit(15);
-  if (term) query = query.or(`name.ilike.%${term}%,brand.ilike.%${term}%,model.ilike.%${term}%,serial.ilike.%${term}%,unit_number.ilike.%${term}%,identifier.ilike.%${term}%,plate.ilike.%${term}%`);
+  query = applySearch(query, ["name", "brand", "model", "serial", "unit_number", "identifier", "plate"], term);
   const { data, error } = await query;
   if (error) {
     logDbError("activos: búsqueda", error);

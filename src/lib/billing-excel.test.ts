@@ -90,12 +90,13 @@ describe("consolidado de entregas en Excel", () => {
     const rs = wb.getWorksheet("Resumen")!;
     expect(rs.getCell("A7").value).toBe("ENT-001");
     expect(rs.getCell("D7").value).toBe(1);
-    expect(rs.getCell("E7").value).toBe(1);
-    expect(rs.getCell("F7").value).toBe(115);
-    expect(rs.getCell("H7").value).toBeCloseTo(161);
+    expect(rs.getCell("E7").value).toBe(0);
+    expect(rs.getCell("F7").value).toBe(1);
+    expect(rs.getCell("G7").value).toBe(115);
+    expect(rs.getCell("I7").value).toBeCloseTo(161);
     expect(rs.getCell("A8").value).toBe("ENT-002");
     expect(rs.getCell("A9").value).toContain("Total · 2 entregas");
-    expect((rs.getCell("F9").value as { formula: string }).formula).toBe("SUM(F7:F8)");
+    expect((rs.getCell("G9").value as { formula: string }).formula).toBe("SUM(G7:G8)");
 
     const det = wb.getWorksheet("Detalle")!;
     // Columnas por defecto: N.º, Entrega, Fecha de entrega, …
@@ -106,6 +107,25 @@ describe("consolidado de entregas en Excel", () => {
     expect(det.autoFilter).toBeTruthy();
   });
 
+  it("el resumen muestra el costo de las líneas sin precio referencial y el texto del detalle usa coma decimal", async () => {
+    const wb = await load(await buildConsolidatedWorkbook({
+      contract: { code: "C-1", name: "Contrato", client: "Cliente" },
+      deliveries: [d("ENT-001", "2026-11-05", [line({ referenceCents: null, costCents: 123456 })])],
+    }));
+    const rs = wb.getWorksheet("Resumen")!;
+    expect([rs.getCell("D7").value, rs.getCell("E7").value, rs.getCell("F7").value]).toEqual([0, 1, 0]);
+    expect(rs.getCell("G7").value).toBeCloseTo(1234.56);
+    expect(rs.getCell("I7").value).toBe(0);
+    const det = wb.getWorksheet("Detalle")!;
+    const texts: string[] = [];
+    det.eachRow((row) => row.eachCell((c) => { if (typeof c.value === "string") texts.push(c.value); }));
+    // El costo de la línea sin valor final es un número en gris y suma en el total de la hoja Detalle.
+    const sums: number[] = [];
+    det.eachRow((row) => row.eachCell((c) => { const v = c.value as { formula?: string; result?: number } | null; if (v && typeof v === "object" && v.formula?.startsWith("SUM(")) sums.push(Number(v.result)); }));
+    expect(sums.some((n) => Math.abs(n - 1234.56) < 0.001)).toBe(true);
+    expect(texts.some((t) => /\d\.\d\d$/.test(t))).toBe(false);
+  });
+
   it("sin entregas no falla", async () => {
     const buf = await buildConsolidatedWorkbook({ contract: { code: "C-1", name: "Contrato", client: "Cliente" }, deliveries: [] });
     expect(buf.length).toBeGreaterThan(0);
@@ -113,7 +133,7 @@ describe("consolidado de entregas en Excel", () => {
 });
 
 describe("líneas con costo pero sin precio referencial", () => {
-  it("el detalle del consolidado no sale vacío: las lista en gris y no las suma en los totales", async () => {
+  it("el detalle del consolidado no sale vacío: las lista en gris y suma su costo, no su valor", async () => {
     const buf = await buildConsolidatedWorkbook({
       contract: { code: "C-1", name: "Contrato", client: "Cliente" },
       deliveries: [{ code: "ENT-001", date: "09 nov 2026", dateIso: "2026-11-09", list: "Lista", receivedBy: null, lines: [line({ description: "Sin precio", referenceCents: null }), line({ description: "Omitida", excluded: true }), line({ description: "Sin compra", sources: 0, costCents: 0 })] }],
@@ -129,11 +149,11 @@ describe("líneas con costo pero sin precio referencial", () => {
     expect(joined).not.toContain("Sin precio (sin precio referencial");
     expect(joined).toContain("Observación");
     expect(joined).toContain("Sin precio referencial: no suma");
-    // La omitida en Revisión y la que no tiene nada asignado siguen fuera.
+    // La omitida en Utilidad y la que no tiene nada asignado siguen fuera.
     expect(joined).not.toContain("Omitida");
     expect(joined).not.toContain("Sin compra");
-    expect(joined).toContain("Total · 0 de 1 línea");
-    expect(joined).toContain("2 líneas no se incluyen en este reporte: 1 omitidas en Revisión, 1 sin costo (nada asignado)");
+    expect(joined).toContain("Total · 1 línea (1 sin valor final)");
+    expect(joined).toContain("2 líneas no se incluyen en este reporte: 1 omitidas en Utilidad, 1 sin costo (nada asignado)");
     expect(joined).toContain("línea en gris tiene costo");
   });
 });

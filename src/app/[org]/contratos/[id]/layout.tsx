@@ -117,8 +117,11 @@ async function ContractChrome({ params }: { params: LayoutProps<"/[org]/contrato
       {/* El proceso abierto en la columna de opciones: tipo y monto en la fila del encabezado, y debajo la tarjeta con el resto. */}
       <PanelCard
         icon={<ProcessIcon kind={c.kind} />}
-        head={<ProcessHead kind={c.kind} total={amount} />}
-        tail={<ProcessTail status={c.status} kind={c.kind} deliveries={deliveries} delivery={summary.delivery} daysLeft={credit || (c.status !== "new" && c.status !== "in_progress") ? null : daysLeft(c.start_date, Number(c.term_days))} />}
+        head={
+          <ProcessHead kind={c.kind} total={amount}>
+            <ProcessTail status={c.status} kind={c.kind} deliveries={deliveries} delivery={summary.delivery} daysLeft={credit || (c.status !== "new" && c.status !== "in_progress") ? null : daysLeft(c.start_date, Number(c.term_days))} />
+          </ProcessHead>
+        }
         body={<ProcessCard code={c.code as string} name={c.name as string} client={client?.name} status={c.status} kind={c.kind} deliveries={deliveries} delivery={summary.delivery} daysLeft={credit || (c.status !== "new" && c.status !== "in_progress") ? null : daysLeft(c.start_date, Number(c.term_days))} />}
       />
       {/* Solo el menú móvil: en escritorio el estado y la fecha están en el encabezado. */}

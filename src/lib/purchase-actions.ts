@@ -1,11 +1,12 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { freightKindOf, type FreightKind } from "@/lib/freight";
 import { MAX_CENTS, parseDecimal } from "@/lib/money";
 import { getOrgId } from "@/lib/orgs";
 import { findItems } from "@/lib/item-search";
 import { codesInText } from "@/lib/sri-xml";
-import { cleanSearch } from "@/lib/search";
+import { applySearch, cleanSearch } from "@/lib/search";
 import { requireUser } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import { SCHEMA_MESSAGE, fetchAll, fetchIn, isSchemaError, logDbError, type DbError } from "@/lib/db-error";
@@ -100,7 +101,7 @@ export async function searchSuppliers(org: string, q: string): Promise<SupplierO
   const term = cleanSearch(q).slice(0, 100);
   const supabase = await createClient();
   let query = supabase.from("suppliers").select("id, name, ruc").eq("organization_id", orgId).order("name").order("id").limit(15);
-  if (term) query = query.or(`name.ilike.%${term}%,ruc.ilike.%${term}%`);
+  query = applySearch(query, ["name", "ruc"], term);
   const { data, error } = await query;
   if (error) {
     logDbError("búsqueda de proveedores", error);
@@ -442,7 +443,7 @@ export async function voidPurchaseReceipt(org: string, contractId: string, purch
 
 // Además del número y el proveedor: cuántos productos tiene, cuántas unidades ya se asignaron a líneas del proceso y
 // cuántas siguen disponibles (llegadas y libres en la bodega, o por llegar sin reservar). Misma cuenta que la lista de la factura.
-export type ContractInvoice = { id: string; number: string; supplier: string; items: number; assigned: number; available: number };
+export type ContractInvoice = { id: string; number: string; supplier: string; items: number; assigned: number; available: number; freight: FreightKind | null };
 
 // Facturas completas del proceso, para filtrar la búsqueda de abastecimiento por una de ellas.
 export async function listContractInvoices(contractId: string): Promise<ContractInvoice[]> {
@@ -450,13 +451,13 @@ export async function listContractInvoices(contractId: string): Promise<Contract
   const supabase = await createClient();
   const { data, error } = await supabase
     .from("purchases")
-    .select("id, number, supplier_id")
+    .select("id, number, supplier_id, freight_cents")
     .eq("contract_id", contractId)
     .eq("status", "complete")
     .order("purchased_on", { ascending: false })
     .limit(200);
   if (error) throw new Error(friendly(error));
-  const ps = (data ?? []) as { id: string; number: string; supplier_id: string }[];
+  const ps = (data ?? []) as { id: string; number: string; supplier_id: string; freight_cents: number }[];
   if (!ps.length) return [];
   const { data: sups, error: supplierError } = await supabase.from("suppliers").select("id, name").in("id", [...new Set(ps.map((p) => p.supplier_id))]);
   if (supplierError) throw new Error(friendly(supplierError));
@@ -471,6 +472,10 @@ export async function listContractInvoices(contractId: string): Promise<Contract
     .limit(5000);
   if (lineError) throw new Error(friendly(lineError));
   const lines = (lineRows ?? []) as { id: string; purchase_id: string; quantity: number; received_qty: number }[];
+  // Facturas con una línea de transporte: ese valor se reparte en el costo final de sus productos.
+  const { data: freightRows, error: freightError } = await supabase.from("purchase_lines").select("purchase_id").in("purchase_id", ids).eq("is_freight", true).limit(5000);
+  if (freightError) throw new Error(friendly(freightError));
+  const withFreightLine = new Set(((freightRows ?? []) as { purchase_id: string }[]).map((r) => r.purchase_id));
   const lineIds = lines.map((l) => l.id);
   const [sourceResult, lotResult] = lineIds.length
     ? await Promise.all([
@@ -504,6 +509,7 @@ export async function listContractInvoices(contractId: string): Promise<Contract
     number: p.number,
     supplier: name.get(p.supplier_id) ?? "",
     ...(totals.get(p.id) ?? { items: 0, assigned: 0, available: 0 }),
+    freight: freightKindOf(withFreightLine.has(p.id), Number(p.freight_cents) > 0),
   }));
 }
 

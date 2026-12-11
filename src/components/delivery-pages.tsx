@@ -1,4 +1,6 @@
 import { DeliveryList } from "@/components/delivery-list";
+import { DeliveredItems } from "@/components/delivered-items";
+import { DeliveryTabs } from "@/components/delivery-tabs";
 import { queryDate } from "@/lib/date-params";
 import { fetchAll, ok, fetchAllRes } from "@/lib/db-error";
 import { PageLoading } from "@/components/page-loading";
@@ -20,6 +22,9 @@ import { ASSET_KIND_LABEL, type AssetKind } from "@/lib/items";
 import { assetsForLines } from "@/lib/line-assets";
 import { unitLabel } from "@/lib/units";
 import { loadLineProducts, type DeliveryProduct } from "@/lib/line-products";
+import { loadDeliveryLinesView } from "@/lib/delivery-lines-view";
+import { lineCostCents } from "@/components/delivery-lines";
+import { formatCents } from "@/lib/money";
 import { createClient } from "@/lib/supabase/server";
 
 type IdParams = Promise<{ org: string; id: string }>;
@@ -46,6 +51,11 @@ async function List({ params, searchParams }: { params: IdParams; searchParams: 
   // Filtro de fechas de la lista (`?desde=&hasta=`); sin él se ven todas las entregas.
   const from = queryDate(sp.desde);
   const to = queryDate(sp.hasta);
+  // Vista: la lista de entregas (por defecto) o la lista completa de items entregados (?vista=completa).
+  if (sp.vista === "completa") {
+    if (!(await getContract(org, id))) notFound();
+    return <DeliveryTabs active="completa"><DeliveredItems org={org} id={id} sp={sp} /></DeliveryTabs>;
+  }
 
   const [found, delRes, listRes, costRes] = await Promise.all([
     getContract(org, id),
@@ -92,7 +102,7 @@ async function List({ params, searchParams }: { params: IdParams; searchParams: 
     totals.set(l.delivery_id, t);
   }
 
-  return <DeliveryList org={org} contractId={id} from={from} to={to} rows={deliveries.map((delivery) => ({
+  return <DeliveryTabs active="lista"><DeliveryList org={org} contractId={id} from={from} to={to} rows={deliveries.map((delivery) => ({
     id: delivery.id, number: delivery.number, delivered_on: delivery.delivered_on, received_by: delivery.received_by,
     listName: listName.get(delivery.list_id) ?? "—",
     voided: delivery.voided_at !== null,
@@ -101,7 +111,7 @@ async function List({ params, searchParams }: { params: IdParams; searchParams: 
     // Una anulada ya no tiene líneas entregadas: se muestran las que llevaba.
     lines: delivery.voided_at ? (delivery.voided_lines?.length ?? 0) : (totals.get(delivery.id)?.lines ?? 0),
     units: delivery.voided_at ? (delivery.voided_lines ?? []).reduce((s, l) => s + Number(l.quantity), 0) : (totals.get(delivery.id)?.units ?? 0),
-  }))} />;
+  }))} /></DeliveryTabs>;
 }
 
 export function DeliveryListPage({ params, searchParams }: { params: IdParams; searchParams: Promise<Record<string, string | string[] | undefined>> }) {
@@ -112,13 +122,14 @@ export function DeliveryListPage({ params, searchParams }: { params: IdParams; s
   );
 }
 
-// Todo lo de una entrega que muestran la vista y el documento.
-async function loadDelivery(params: DeliveryParams) {
+// Todo lo de una entrega que muestran la vista y el documento. Las consultas van en el menor número de rondas posible (antes eran unas
+// quince una tras otra): el proceso, la entrega y sus líneas salen a la vez; luego la lista, sus items, los productos asignados y los
+// datos del documento, también a la vez. `full` (el documento) pide además los activos de cada línea; la vista no los usa.
+async function loadDelivery(params: DeliveryParams, { full = false }: { full?: boolean } = {}) {
   await connection();
   const { org, id, deliveryId } = await params;
   const supabase = await createClient();
-  // El proceso y la entrega no dependen uno del otro: se piden a la vez.
-  const [found, { data: delivery }] = await Promise.all([
+  const [found, { data: delivery }, linesRes] = await Promise.all([
     getContract(org, id),
     supabase
       .from("deliveries")
@@ -127,23 +138,25 @@ async function loadDelivery(params: DeliveryParams) {
       .eq("contract_id", id)
       .maybeSingle()
       .then((res) => ok("entrega", res)),
+    supabase.from("delivery_lines").select("contract_item_id, quantity").eq("delivery_id", deliveryId),
   ]);
   if (!found) notFound();
   const { c } = found;
   if (!delivery) notFound();
   const d = delivery as DeliveryRow;
-
-  const [linesRes, listRes, clientRes, managerRes, orgRes] = await Promise.all([
-    supabase.from("delivery_lines").select("contract_item_id, quantity").eq("delivery_id", deliveryId),
-    supabase.from("contract_lists").select("id, name, asset_id").eq("id", d.list_id).maybeSingle(),
-    supabase.from("clients").select("name, ruc, address").eq("id", c.client_id).maybeSingle(),
-    supabase.from("contract_managers").select("name").eq("id", c.manager_id).maybeSingle(),
-    supabase.from("organizations").select("name").eq("id", c.organization_id).maybeSingle(),
-  ]);
+  const voided = d.voided_at !== null;
   const dl = (linesRes.data ?? []) as { contract_item_id: string; quantity: number }[];
-  const list = listRes.data as { id: string; name: string; asset_id: string | null } | null;
+  const lineIds = dl.map((l) => l.contract_item_id);
 
-  const [itemsRes, assetRes] = await Promise.all([
+  const [listAndAsset, itemsRes, clientRes, managerRes, orgRes, linesView, loadedAssets] = await Promise.all([
+    // La lista y, encadenado dentro de la misma ronda, su activo.
+    supabase.from("contract_lists").select("id, name, asset_id").eq("id", d.list_id).maybeSingle().then(async (listRes) => {
+      const l = listRes.data as { id: string; name: string; asset_id: string | null } | null;
+      const assetRes = l?.asset_id
+        ? await supabase.from("assets").select("name, kind, unit_number, brand, model, serial, engine, identifier, year, other").eq("id", l.asset_id).maybeSingle()
+        : { data: null };
+      return { list: l, assetRes };
+    }),
     // Las líneas de la lista directo de su tabla (máx. 1.000): la vista de abastecimiento calcula estados de todo el
     // proceso antes de filtrar, y era lo que hacía lenta esta pantalla. El n.º es la posición en la lista.
     dl.length
@@ -156,10 +169,16 @@ async function loadDelivery(params: DeliveryParams) {
           .order("id")
           .limit(1000)
       : { data: [] },
-    list?.asset_id
-      ? supabase.from("assets").select("name, kind, unit_number, brand, model, serial, engine, identifier, year, other").eq("id", list.asset_id).maybeSingle()
-      : { data: null },
+    supabase.from("clients").select("name, ruc, address").eq("id", c.client_id).maybeSingle(),
+    supabase.from("contract_managers").select("name").eq("id", c.manager_id).maybeSingle(),
+    supabase.from("organizations").select("name").eq("id", c.organization_id).maybeSingle(),
+    // Productos de la bodega que cubrieron cada línea. En una anulada las líneas volvieron a la bodega: ya no están asignadas.
+    // Con los activos de cada línea, en una sola llamada a la base.
+    voided || !dl.length ? null : loadDeliveryLinesView(supabase, deliveryId),
+    // Activos relacionados con cada línea: solo el documento los muestra.
+    full && !voided && dl.length ? assetsForLines(supabase, lineIds) : new Map<string, string[]>(),
   ]);
+  const { list, assetRes } = listAndAsset;
   const qtyByItem = new Map(dl.map((l) => [l.contract_item_id, Number(l.quantity)]));
   const delivered = new Set(dl.map((l) => l.contract_item_id));
   const liveItems = ((itemsRes.data ?? []) as {
@@ -172,7 +191,6 @@ async function loadDelivery(params: DeliveryParams) {
     .map((it, i) => ({ ...it, n: i + 1 }))
     .filter((it) => delivered.has(it.id));
   // Una entrega anulada muestra lo que llevaba (copia guardada al anular).
-  const voided = d.voided_at !== null;
   const items = voided
     ? (d.voided_lines ?? []).map((l, i) => ({ id: `v${i}`, n: i + 1, part_number: l.part_number, description: l.description, unit: l.unit, quantity: Number(l.quantity) }))
     : liveItems;
@@ -190,10 +208,11 @@ async function loadDelivery(params: DeliveryParams) {
     other: string | null;
   } | null;
   const totalUnits = items.reduce((s, i) => s + (qtyByItem.get(i.id) ?? 0), 0);
-  // Productos de la bodega que cubrieron cada línea. En una anulada las líneas volvieron a la bodega: ya no están asignadas.
-  const productsByLine = voided
-    ? new Map<string, DeliveryProduct[]>()
-    : await loadLineProducts(supabase, items.map((i) => i.id), () => new Error("No se pudieron cargar los productos de la entrega."));
+  // Si la llamada única falla (migración sin aplicar), se piden los productos por el camino largo y la columna Activo queda vacía.
+  const productsByLine = voided || !dl.length ? new Map<string, DeliveryProduct[]>()
+    : linesView?.products ?? await loadLineProducts(supabase, lineIds, () => new Error("No se pudieron cargar los productos de la entrega."));
+  const assetsOfLine = linesView?.assets ?? new Map<string, string[]>();
+  const byLine = loadedAssets;
 
   const info: [string, string | null | undefined][] = asset
     ? [
@@ -210,7 +229,6 @@ async function loadDelivery(params: DeliveryParams) {
     : [];
 
   // Activos relacionados con los productos de cada línea (en una anulada ya no hay productos asignados).
-  const byLine = !voided && dl.length ? await assetsForLines(supabase, dl.map((l) => l.contract_item_id)) : new Map<string, string[]>();
   // Activo de la entrega: el de la lista; si la lista no tiene, los activos relacionados con los productos de sus líneas.
   let assetNames: string[] = [];
   if (asset?.name) {
@@ -222,12 +240,12 @@ async function loadDelivery(params: DeliveryParams) {
   // Activo de cada línea: los de sus productos o, si no tiene, el de la lista.
   const assetByLine = new Map<string, string[]>(items.map((i) => [i.id, byLine.get(i.id)?.length ? byLine.get(i.id)! : asset?.name ? assetNames : []]));
 
-  return { org, id, deliveryId, found, c, d, list, voided, items, qtyByItem, productsByLine, totalUnits, info, assetNames, assetByLine, clientRes, managerRes, orgRes };
+  return { org, id, deliveryId, found, c, d, list, voided, items, qtyByItem, productsByLine, assetsOfLine, totalUnits, info, assetNames, assetByLine, clientRes, managerRes, orgRes };
 }
 
 // Documento de la entrega, listo para imprimir o guardar como PDF.
 async function Report({ params }: { params: DeliveryParams }) {
-  const { org, id, deliveryId, d, voided, items, qtyByItem, totalUnits, info, assetNames, assetByLine, clientRes, managerRes, orgRes } = await loadDelivery(params);
+  const { org, id, deliveryId, d, voided, items, qtyByItem, totalUnits, info, assetNames, assetByLine, clientRes, managerRes, orgRes } = await loadDelivery(params, { full: true });
   return (
     <>
       {/* El encabezado lleva el nombre del documento y las acciones: volver a la entrega e imprimir. */}
@@ -378,8 +396,11 @@ async function View({ params }: { params: DeliveryParams }) {
   // Los datos de la entrega y sus fotos se piden a la vez.
   const { id: contractParam, deliveryId: deliveryParam } = await params;
   const [loaded, photos] = await Promise.all([loadDelivery(params), loadPhotos(contractParam, deliveryParam)]);
-  const { org, id, deliveryId, found, d, list, voided, items, qtyByItem, productsByLine, totalUnits, info } = loaded;
+  const { org, id, deliveryId, found, d, list, voided, items, qtyByItem, productsByLine, assetsOfLine, totalUnits, info } = loaded;
   const base = `/${org}/contratos/${id}`;
+  const lineCosts = items.map((i) => lineCostCents(productsByLine.get(i.id) ?? []));
+  const costTotal = lineCosts.reduce<number>((sum, c) => sum + (c ?? 0), 0);
+  const costUnknown = lineCosts.filter((c) => c === null).length;
 
   return (
     <>
@@ -391,6 +412,8 @@ async function View({ params }: { params: DeliveryParams }) {
       <PageFigures figures={[
         { label: items.length === 1 ? "Línea" : "Líneas", value: String(items.length) },
         { label: totalUnits === 1 ? "Unidad" : "Unidades", value: String(totalUnits) },
+        // Costo final de lo entregado (con IVA, transporte y descuento); las líneas sin costo conocido no suman.
+        ...(voided ? [] : [{ label: "Costo total", value: formatCents(costTotal), ...(costUnknown > 0 ? { tone: "warn" as const, note: `${costUnknown} ${costUnknown === 1 ? "línea sin costo" : "líneas sin costo"}` } : {}) }]),
       ]} />
       {voided && (
         <div role="status" className="border-b border-destructive/30 bg-destructive/5 px-6 py-3 text-sm text-destructive">
@@ -410,7 +433,7 @@ async function View({ params }: { params: DeliveryParams }) {
         receivedBy={d.received_by ?? ""}
         notes={d.notes ?? ""}
         facts={info.filter((f): f is [string, string] => Boolean(f[1]))}
-        lines={items.map((i) => ({ id: i.id, n: i.n, part_number: i.part_number, description: i.description, unit: i.unit, quantity: qtyByItem.get(i.id) ?? 0, products: productsByLine.get(i.id) ?? [] }))}
+        lines={items.map((i) => ({ id: i.id, n: i.n, part_number: i.part_number, description: i.description, unit: i.unit, quantity: qtyByItem.get(i.id) ?? 0, products: productsByLine.get(i.id) ?? [], assets: assetsOfLine.get(i.id) ?? [] }))}
         photos={photos}
       />
     </>

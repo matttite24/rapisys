@@ -1,6 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { applySearch, cleanSearch, isSearchable } from "@/lib/search";
 import { createClient } from "@/lib/supabase/server";
 import { getOrgId } from "@/lib/orgs";
 import { isSchemaError, logDbError, SCHEMA_MESSAGE, type DbError } from "@/lib/db-error";
@@ -64,11 +65,11 @@ export async function listQuotations(org: string, contractId: string, lineId: st
 export async function searchQuoteSuppliers(org: string, q: string): Promise<QuoteSupplier[]> {
   await requireUser();
   const orgId = await getOrgId(org);
-  const term = q.replace(/[%,()*\\]/g, " ").trim().slice(0, 100);
-  if (!orgId || !term) return [];
+  const term = cleanSearch(q).slice(0, 100);
+  if (!orgId || !isSearchable(term)) return [];
   const supabase = await createClient();
-  const { data, error } = await supabase.from("suppliers").select("id, name, ruc, phone, email")
-    .eq("organization_id", orgId).or(`name.ilike.%${term}%,ruc.ilike.%${term}%`).order("name").limit(8);
+  const { data, error } = await applySearch(supabase.from("suppliers").select("id, name, ruc, phone, email")
+    .eq("organization_id", orgId), ["name", "ruc"], term).order("name").limit(8);
   if (error) {
     logDbError("proveedores de cotización", error);
     return [];

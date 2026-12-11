@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { applySearch } from "@/lib/search";
 import { Suspense } from "react";
 import { connection } from "next/server";
 import { notFound } from "next/navigation";
@@ -8,12 +9,11 @@ import { HeaderAction } from "@/components/header-action";
 import { PageFigures } from "@/components/page-shortcuts";
 import { PageLoading } from "@/components/page-loading";
 import { PageSection } from "@/components/page-section";
-import { NavPending, PendingSwap } from "@/components/filter-pending";
-import { TableSkeleton } from "@/components/table-skeleton";
+import { NavPending, PendingBody } from "@/components/filter-pending";
 import { Pager } from "@/components/pager";
 import { SupplierImport } from "@/components/supplier-import";
 import { buttonVariants } from "@/components/ui/button";
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { Table, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { SearchBar, UrlSearch } from "@/components/url-search";
 import { SCHEMA_MESSAGE, isSchemaError, logDbError } from "@/lib/db-error";
 import { getOrgId } from "@/lib/orgs";
@@ -44,7 +44,7 @@ async function List({ params, searchParams }: { params: Params; searchParams: Se
     .order("name")
     .order("id")
     .range(...pageRange(page));
-  if (q) query = query.or(`name.ilike.%${q}%,ruc.ilike.%${q}%,city.ilike.%${q}%,address.ilike.%${q}%,company_contact.ilike.%${q}%,seller_contact.ilike.%${q}%`);
+  query = applySearch(query, ["name", "ruc", "city", "address", "company_contact", "seller_contact"], q);
   const { data, count, error } = await query;
   if (error) {
     logDbError("proveedores: listado", error);
@@ -63,18 +63,8 @@ async function List({ params, searchParams }: { params: Params; searchParams: Se
       <SearchBar>
         <UrlSearch q={q} label="Buscar proveedores" placeholder="Buscar por nombre, RUC, ciudad, dirección o contacto" />
       </SearchBar>
-      <PendingSwap fallback={<PageSection className="p-0"><TableSkeleton rows={8} cols={8} /></PageSection>}>
       <PageSection className="p-0">
-        {rows.length === 0 ? (
-          q ? (
-            <EmptyState fill image={NO_RESULTS_IMAGE}>Ningún proveedor coincide con la búsqueda.</EmptyState>
-          ) : (
-            <EmptyState fill image="File Cabinet " action={<Link href={newHref} className={buttonVariants({ variant: "brand" })}>Crear el primero</Link>}>
-              Todavía no hay proveedores.
-            </EmptyState>
-          )
-        ) : (
-          <div className="overflow-x-auto">
+                  <div>
             <Table>
               <TableHeader>
                 <TableRow>
@@ -86,7 +76,15 @@ async function List({ params, searchParams }: { params: Params; searchParams: Se
                   <TableHead>Contacto de vendedor</TableHead>
                 </TableRow>
               </TableHeader>
-              <TableBody>
+              <PendingBody cols={6} empty={rows.length === 0 ? (<>
+          q ? (
+            <EmptyState fill image={NO_RESULTS_IMAGE}>Ningún proveedor coincide con la búsqueda.</EmptyState>
+          ) : (
+            <EmptyState fill image="File Cabinet " action={<Link href={newHref} className={buttonVariants({ variant: "brand" })}>Crear el primero</Link>}>
+              Todavía no hay proveedores.
+            </EmptyState>
+          )
+</>) : undefined}>
                 {rows.map((r) => (
                   <TableRow key={r.id} className="border-b last:border-b-0 hover:bg-accent/60">
                     <TableCell className="p-0">
@@ -99,13 +97,11 @@ async function List({ params, searchParams }: { params: Params; searchParams: Se
                     <TableCell>{r.seller_contact ?? "—"}</TableCell>
                   </TableRow>
                 ))}
-              </TableBody>
+              </PendingBody>
             </Table>
           </div>
-        )}
         <Pager basePath={`/${org}/proveedores`} page={page} total={total} params={q ? { q } : {}} />
       </PageSection>
-      </PendingSwap>
       </NavPending>
     </>
   );

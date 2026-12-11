@@ -13,6 +13,7 @@ import { AttachFiles } from "@/components/attach-files";
 import { ItemEditButton } from "@/components/item-edit-drawer";
 import { DeletePurchase, VoidReceipt } from "@/components/purchase-actions-ui";
 import { PurchaseFreight } from "@/components/purchase-freight";
+import { freightKindOf } from "@/lib/freight";
 import { EditPurchaseInfo } from "@/components/purchase-info-edit";
 import { NewPurchaseForm, PurchaseForm } from "@/components/purchase-form";
 import type { DraftData } from "@/components/purchase-form-model";
@@ -28,6 +29,10 @@ import { buttonVariants } from "@/components/ui/button";
 import { ArrowLeft01Icon, ArrowRight01Icon, Upload01Icon } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
 import { HeaderAction } from "@/components/header-action";
+import { PurchasesExport } from "@/components/purchases-export";
+import { RemnantsView, ServicesView } from "@/components/purchase-views";
+import { ViewTabs } from "@/components/view-tabs";
+import { readPage } from "@/lib/pagination";
 import { getContract } from "@/lib/contract-data";
 import { formatIso, todayEcuador } from "@/lib/dates";
 import { centsToInput, formatCents, lineAmounts, vatOf } from "@/lib/money";
@@ -37,6 +42,7 @@ import { cn } from "@/lib/utils";
 import { finalUnitCost } from "@/lib/vat-cost";
 
 type IdParams = Promise<{ org: string; id: string }>;
+type Search = Promise<Record<string, string | string[] | undefined>>;
 type PurchaseParams = Promise<{ org: string; id: string; purchaseId: string }>;
 
 const NEW_BTN = (org: string, id: string) => (
@@ -55,7 +61,7 @@ async function List({ params }: { params: IdParams }) {
     fetchAllRes<Record<string, unknown>>("facturas", (from, to) =>
       supabase
         .from("purchases")
-        .select("id, seq, number, supplier_id, purchased_on, status")
+        .select("id, seq, number, supplier_id, purchased_on, status, freight_cents, freight_vat_rate")
         .eq("contract_id", id)
         .order("purchased_on", { ascending: false })
         .order("created_at", { ascending: false })
@@ -78,8 +84,26 @@ async function List({ params }: { params: IdParams }) {
     supplier_id: string | null;
     purchased_on: string;
     status: "draft" | "complete";
+    freight_cents: number;
+    freight_vat_rate: number;
   }[];
   ok("totales de facturas", totRes);
+
+  // Transporte que viene como línea de la factura (con su IVA), por factura. El de «Añadir transporte» ya está en la factura.
+  const freightRes = await fetchAllRes<Record<string, unknown>>("transporte de facturas", (from, to) =>
+    supabase
+      .from("purchase_lines")
+      .select("purchase_id, quantity, unit_cost_cents, line_total_cents, vat_rate, purchases!inner(contract_id)")
+      .eq("is_freight", true)
+      .eq("purchases.contract_id", id)
+      .order("id")
+      .range(from, to));
+  ok("transporte de facturas", freightRes);
+  const lineFreight = new Map<string, number>();
+  for (const l of (freightRes.data ?? []) as { purchase_id: string; quantity: number; unit_cost_cents: number; line_total_cents: number | null; vat_rate: number }[]) {
+    const base = l.line_total_cents ?? Number(l.quantity) * Number(l.unit_cost_cents);
+    lineFreight.set(l.purchase_id, (lineFreight.get(l.purchase_id) ?? 0) + (base * (100 + Number(l.vat_rate))) / 100);
+  }
   const totals = new Map(
     ((totRes.data ?? []) as {
       purchase_id: string;
@@ -111,7 +135,12 @@ async function List({ params }: { params: IdParams }) {
     const total = t ? Number(t.payable_cents) : null;
     const pay = draft || !t ? null : paymentState(total ?? 0, byPurchase.get(p.id) ?? [], today);
     const reception = purchaseState(p.status, t);
+    // Transporte que afecta el costo final: línea de transporte en la factura y/o valor aparte.
+    const inInvoice = lineFreight.has(p.id);
+    const apartCents = (Number(p.freight_cents) * (100 + Number(p.freight_vat_rate))) / 100;
     return {
+      freight: freightKindOf(inInvoice, apartCents > 0),
+      freightCents: Math.round((lineFreight.get(p.id) ?? 0) + apartCents),
       id: p.id,
       href: `/${org}/contratos/${id}/compras/${p.id}${draft ? "/editar" : ""}`,
       code: purchaseCode(p.seq),
@@ -138,6 +167,7 @@ async function List({ params }: { params: IdParams }) {
   return (
     <PageSection className="p-0">
       {canAct && <HeaderAction icon={Upload01Icon} label="Subir factura" href={`/${org}/contratos/${id}/compras/nueva`} />}
+      {purchases.length > 0 && <PurchasesExport base={`/${org}/contratos/${id}`} />}
       {purchases.length === 0 ? (
         <div className="flex flex-col items-start gap-4 p-6">
           <p className="max-w-xl text-muted-foreground">
@@ -153,10 +183,38 @@ async function List({ params }: { params: IdParams }) {
   );
 }
 
-export function PurchaseListPage({ params }: { params: IdParams }) {
+type PurchaseView = "facturas" | "servicios" | "remanentes";
+
+// Compras en tres vistas: las facturas, los servicios cargados con ellas y lo comprado que no se asignó a ninguna línea (remanentes).
+// La vista viaja en la dirección (?vista=); el servidor entrega solo la activa.
+async function Purchases({ params, searchParams }: { params: IdParams; searchParams: Search }) {
+  await connection();
+  const [{ org, id }, sp, supabase] = await Promise.all([params, searchParams, createClient()]);
+  const raw = Array.isArray(sp.vista) ? sp.vista[0] : sp.vista;
+  const view: PurchaseView = raw === "servicios" || raw === "remanentes" ? raw : "facturas";
+  // Conteos de las pestañas: baratos. El de remanentes se calcula al abrir esa vista.
+  const [{ count: invoices }, { count: services }] = await Promise.all([
+    supabase.from("purchases").select("id", { count: "exact", head: true }).eq("contract_id", id),
+    supabase.from("purchase_lines").select("id, purchases!inner(contract_id)", { count: "exact", head: true }).eq("purchases.contract_id", id).eq("is_service", true),
+  ]);
+  const views = [
+    { key: "facturas", label: "Facturas", count: invoices ?? 0 },
+    { key: "servicios", label: "Servicios", count: services ?? 0 },
+    { key: "remanentes", label: "Remanentes" },
+  ];
+  return (
+    <ViewTabs label="Vistas de compras" views={views} active={view}>
+      {view === "servicios" ? <ServicesView supabase={supabase} org={org} id={id} />
+        : view === "remanentes" ? <RemnantsView supabase={supabase} org={org} id={id} page={readPage(sp)} />
+        : <List params={params} />}
+    </ViewTabs>
+  );
+}
+
+export function PurchaseListPage({ params, searchParams }: { params: IdParams; searchParams: Search }) {
   return (
     <Suspense fallback={<PageLoading />}>
-      <List params={params} />
+      <Purchases params={params} searchParams={searchParams} />
     </Suspense>
   );
 }

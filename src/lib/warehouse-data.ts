@@ -6,7 +6,7 @@ import { VAT_RATE } from "@/lib/contracts";
 import { requireUser } from "@/lib/auth";
 import { getOrgId } from "@/lib/orgs";
 import { createClient } from "@/lib/supabase/server";
-import { cleanSearch } from "@/lib/search";
+import { applySearch, cleanSearch } from "@/lib/search";
 import { pageRange } from "@/lib/pagination";
 import { isSchemaError, logDbError, SCHEMA_MESSAGE, type DbError } from "@/lib/db-error";
 import { stockFilter, warehouseKind, type WarehouseView, type WarehouseItem, type WarehouseAsset } from "@/lib/warehouse";
@@ -22,19 +22,27 @@ export async function loadWarehouse(org: string, selected: string, search: strin
   if (kind === "activos") {
     let query = db.from("assets").select("id, kind, name, unit_number, brand, model, year, plate, serial, identifier", { count: "exact" })
       .eq("organization_id", orgId).order("kind").order("name").order("id").range(...pageRange(page));
-    if (q) query = query.or(`name.ilike.%${q}%,unit_number.ilike.%${q}%,brand.ilike.%${q}%,model.ilike.%${q}%,plate.ilike.%${q}%,serial.ilike.%${q}%,identifier.ilike.%${q}%`);
+    query = applySearch(query, ["name", "unit_number", "brand", "model", "plate", "serial", "identifier"], q);
     const { data, count, error } = await query;
     if (error) return { error: message(error) };
     return { view: { kind, q, page, total: count ?? 0, rows: (data ?? []) as WarehouseAsset[] } };
   }
   // Con filtro de existencias se lee la vista que trae las unidades de cada item; sin filtro, la tabla de siempre.
   const stockMode = stockFilter(stockSelected);
-  let query = db.from(stockMode ? "items_with_stock" : "items").select("id, sku, name, line, category_id, part_numbers, margin_percent, is_active", { count: "exact" })
-    .eq("organization_id", orgId).eq("is_service", false).order("name").order("id").range(...pageRange(page));
-  if (stockMode === "con") query = query.gt("on_hand", 0);
-  else if (stockMode === "sin") query = query.lte("on_hand", 0);
-  if (q) query = query.or(`name.ilike.%${q}%,tdr_name.ilike.%${q}%,internal_code.ilike.%${q}%,barcode.ilike.%${q}%,sku.ilike.%${q}%,part_numbers.cs.{${q}}`);
-  const [items, categories] = await Promise.all([query, db.from("item_categories").select("id, name").eq("organization_id", orgId)]);
+  // La búsqueda va sobre `search_text` (nombre, SKU, códigos y todos los números de parte, buscando un pedazo de cualquiera). Si la
+  // migración que lo crea aún no se aplicó, se busca como antes: los números de parte solo completos.
+  const build = (withText: boolean) => {
+    let query = db.from(stockMode ? "items_with_stock" : "items").select("id, sku, name, line, category_id, part_numbers, margin_percent, is_active", { count: "exact" })
+      .eq("organization_id", orgId).eq("is_service", false).order("name").order("id").range(...pageRange(page));
+    if (stockMode === "con") query = query.gt("on_hand", 0);
+    else if (stockMode === "sin") query = query.lte("on_hand", 0);
+    return withText
+      ? applySearch(query, ["search_text"], q)
+      : applySearch(query, ["name", "tdr_name", "internal_code", "barcode", "sku"], q, (w) => [`part_numbers.cs.{${w}}`]);
+  };
+  const categoriesQuery = db.from("item_categories").select("id, name").eq("organization_id", orgId);
+  const [first, categories] = await Promise.all([build(true), categoriesQuery]);
+  const items = q && first.error && isSchemaError(first.error) ? await build(false) : first;
   if (items.error) return { error: message(items.error) };
   if (categories.error) return { error: message(categories.error) };
   const rows = (items.data ?? []) as { id: string; sku: string | null; name: string; line: string | null; category_id: string | null; part_numbers: string[]; margin_percent: number; is_active: boolean }[];

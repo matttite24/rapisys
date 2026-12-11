@@ -166,7 +166,7 @@ export const CONTRACT_SECTIONS = [
   { slug: "abastecimiento", title: "Abastecimiento", icon: PackageProcessIcon },
   { slug: "entregas", title: "Entregas", icon: DeliveryTruck01Icon },
   { slug: "pagos", title: "Pagos", icon: Wallet01Icon },
-  { slug: "revision", title: "Revisión", icon: Analytics01Icon },
+  { slug: "revision", title: "Utilidad", icon: Analytics01Icon },
   { slug: "reportes", title: "Reportes", icon: ChartAnalysisIcon },
   { slug: "archivos", title: "Archivos", icon: Folder01Icon },
   { slug: "historial", title: "Historial", icon: Clock01Icon },
