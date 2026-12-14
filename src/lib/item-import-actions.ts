@@ -31,7 +31,7 @@ export async function matchItems(org: string, keys: MatchKey[]): Promise<{ match
   return { matches };
 }
 
-export type ImportOutcome = { i: number; status: "created" | "updated" | "error"; id?: string; error?: string };
+export type ImportOutcome = { i: number; status: "created" | "updated" | "error"; id?: string; error?: string; warning?: string };
 
 // Guarda las filas elegidas en tandas de 500. Cada fila va por su cuenta: una con problema no frena a las demás, y vuelve con su
 // motivo. Si una tanda entera falla (sin conexión, sin permiso), se detiene y se informa lo que alcanzó a guardarse.
@@ -48,7 +48,7 @@ export async function importItems(org: string, rows: ImportPayload[]): Promise<{
     const { data, error: e } = await supabase.rpc("import_items", { p_org: orgId, p_rows: rows.slice(k, k + CHUNK) });
     if (e) {
       logDbError("importItems", e);
-      error = e.code === "42501" ? "No tienes permiso para importar items." : isSchemaError(e) ? SCHEMA_MESSAGE : "Se cortó la importación. Lo guardado hasta aquí quedó en la bodega; vuelve a importar el resto.";
+      error = e.code === "42501" ? "No tienes permiso para importar items." : isSchemaError(e) ? SCHEMA_MESSAGE : `Se cortó la importación (${[e.code, e.message].filter(Boolean).join(": ").slice(0, 200)}). Lo guardado hasta aquí quedó en la bodega; vuelve a importar el resto.`;
       break;
     }
     outcomes.push(...((data ?? []) as ImportOutcome[]));

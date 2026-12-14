@@ -234,6 +234,7 @@ export function ItemImport({ org }: { org: string }) {
   const created = outcomes.filter((o) => o.status === "created").length;
   const updated = outcomes.filter((o) => o.status === "updated").length;
   const failed = outcomes.filter((o) => o.status === "error");
+  const warned = outcomes.filter((o) => o.status !== "error" && o.warning);
   const sentCount = actions.filter((a) => a !== "skip").length;
   const notReached = Math.max(0, sentCount - outcomes.length);
 
@@ -242,7 +243,7 @@ export function ItemImport({ org }: { org: string }) {
       const o = outcomeOf.get(i);
       const a = actions[i];
       const result = o ? (o.status === "created" ? "Creado" : o.status === "updated" ? "Actualizado" : "Con problema") : a === "skip" ? "Omitido" : "No se procesó";
-      const detail = o?.error ?? (a === "skip" ? (r.error ?? (repeats[i] !== null ? `Repetido de la fila ${rows[repeats[i]!].line}` : matches[i] ? `Ya existe (${MATCH_LABEL[matches[i].by]}): ${matches[i].name}` : "Omitido a mano")) : "");
+      const detail = o?.error ?? o?.warning ?? (a === "skip" ? (r.error ?? (repeats[i] !== null ? `Repetido de la fila ${rows[repeats[i]!].line}` : matches[i] ? `Ya existe (${MATCH_LABEL[matches[i].by]}): ${matches[i].name}` : "Omitido a mano")) : cutError);
       return { line: r.line, name: r.name, sku: r.sku, result, detail };
     });
     const url = URL.createObjectURL(new Blob(["﻿" + resultCsv(lines)], { type: "text/csv;charset=utf-8" }));
@@ -459,7 +460,7 @@ export function ItemImport({ org }: { org: string }) {
                           const rep = repeats[i];
                           const opts = optionsOf(i);
                           const codes = [r.sku && `SKU ${r.sku}`, r.internalCode && `Cód. ${r.internalCode}`, r.barcode && `Barras ${r.barcode}`, ...r.parts.map((p) => `N.º ${p}`)].filter(Boolean) as string[];
-                          const extra = [r.unit, r.line_, r.category, r.retailCents !== null ? formatCents(r.retailCents) : "", r.margin !== null ? `${r.margin} %` : ""].filter(Boolean);
+                          const extra = [r.unit, r.line_, r.category, r.retailCents !== null ? formatCents(r.retailCents) : "", r.quantity !== null ? `${r.quantity} u.` : "", r.costCents !== null ? `Costo ${formatCents(r.costCents)}` : "", r.margin !== null ? `${r.margin} %` : ""].filter(Boolean);
                           return (
                             <tr key={i} className={cn("border-b align-top", a === "skip" && "text-muted-foreground", r.error && "bg-destructive/5")}>
                               <td className="px-3 py-2">
@@ -517,6 +518,20 @@ export function ItemImport({ org }: { org: string }) {
                   ))}
                 </div>
                 {cutError && <FieldError>{cutError}{notReached ? ` Quedaron ${notReached} filas sin procesar.` : ""}</FieldError>}
+                {warned.length > 0 && (
+                  <section className="flex max-w-3xl flex-col gap-2">
+                    <h3 className="text-sm font-semibold">Guardados con aviso</h3>
+                    <ul className="divide-y rounded-lg border text-sm">
+                      {warned.slice(0, 50).map((o) => (
+                        <li key={o.i} className="flex gap-3 px-3 py-2">
+                          <span className="num w-14 shrink-0 text-muted-foreground">Fila {rows[o.i]?.line}</span>
+                          <span className="min-w-0 flex-1 truncate">{rows[o.i]?.name}</span>
+                          <span className="shrink-0 text-state-partial">{o.warning}</span>
+                        </li>
+                      ))}
+                    </ul>
+                  </section>
+                )}
                 {failed.length > 0 && (
                   <section className="flex max-w-3xl flex-col gap-2">
                     <h3 className="text-sm font-semibold">Filas que no se guardaron</h3>

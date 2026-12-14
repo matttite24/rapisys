@@ -9,9 +9,9 @@ export type Grid = string[][];
 
 export type Target =
   | "name" | "tdrName" | "sku" | "internalCode" | "part1" | "part2" | "part3" | "barcode"
-  | "description" | "unit" | "retail" | "line" | "category" | "margin";
+  | "description" | "unit" | "retail" | "line" | "category" | "margin" | "quantity" | "cost";
 
-type Kind = "text" | "code" | "money" | "percent";
+type Kind = "text" | "code" | "money" | "percent" | "quantity";
 
 // Campos de un item que se pueden cargar, en el orden en que se ofrecen.
 export const TARGETS: { key: Target; label: string; kind: Kind; max?: number; required?: boolean; hint?: string; aliases: string[] }[] = [
@@ -29,6 +29,8 @@ export const TARGETS: { key: Target; label: string; kind: Kind; max?: number; re
   { key: "line", label: "Línea", kind: "text", max: 100, aliases: ["linea", "linea de producto", "marca"] },
   { key: "category", label: "Categoría", kind: "text", max: 100, hint: "Se crea si no existe", aliases: ["categoria", "grupo", "familia"] },
   { key: "margin", label: "Margen %", kind: "percent", hint: "0 a 1000", aliases: ["margen", "margen %", "margen de utilidad", "utilidad %"] },
+  { key: "quantity", label: "Cantidad", kind: "quantity", hint: "Inventario inicial", aliases: ["cantidad", "existencia", "existencias", "stock", "stock inicial", "inventario", "inventario inicial"] },
+  { key: "cost", label: "Costo de compra", kind: "money", hint: "Dólares, por unidad, sin IVA", aliases: ["costo de compra", "precio de compra", "costo", "costo unitario", "precio compra", "costo compra", "p compra"] },
 ];
 export const TARGET_BY_KEY = Object.fromEntries(TARGETS.map((t) => [t.key, t])) as Record<Target, (typeof TARGETS)[number]>;
 
@@ -113,12 +115,29 @@ export function parsePercent(text: string): number | null {
   return v > 1000 ? NaN : Math.round(v * 100) / 100;
 }
 
+// Cantidad: «12», «12,5», «1.250,5». null = vacío o cero (no hay nada que cargar); NaN = no es una cantidad válida.
+export function parseQuantity(text: string): number | null {
+  let s = text.replace(/\s/g, "");
+  if (!s) return null;
+  const lastComma = s.lastIndexOf(",");
+  const lastDot = s.lastIndexOf(".");
+  if (lastComma > -1 && lastDot > -1) s = lastComma > lastDot ? s.replace(/\./g, "").replace(",", ".") : s.replace(/,/g, "");
+  else if (lastComma > -1) s = /,\d{1,2}$/.test(s) && s.split(",").length === 2 ? s.replace(",", ".") : s.replace(/,/g, "");
+  else if (s.split(".").length > 2) s = s.replace(/\./g, "");
+  if (!/^-?\d+(\.\d+)?$/.test(s)) return NaN;
+  const v = Math.round(Number(s) * 100) / 100;
+  if (v < 0 || v >= 1e10) return NaN;
+  return v === 0 ? null : v;
+}
+
 // Fila lista para revisar y enviar. `line` = número de fila en el archivo (1 = la primera), para que el usuario la encuentre.
 export type ItemRow = {
   line: number;
   name: string; tdrName: string; sku: string; internalCode: string; parts: string[]; barcode: string;
   description: string; unit: string; line_: string; category: string;
   retailCents: number | null; margin: number | null;
+  // Inventario inicial: unidades y costo por unidad (centavos). Solo se cargan si hay cantidad.
+  quantity: number | null; costCents: number | null;
   // Campos que trae la fila (no vacíos): al actualizar un item que ya existe, solo estos se tocan.
   filled: Target[];
   error?: string;
@@ -139,17 +158,23 @@ export function buildRows(grid: Grid, headerRow: number | null, mapping: Mapping
     const parts = [...new Set([txt("part1"), txt("part2"), txt("part3")].filter(Boolean))];
     const retail = parseMoney(raw("retail"));
     const margin = parsePercent(raw("margin"));
+    const quantity = parseQuantity(raw("quantity"));
+    const cost = parseMoney(raw("cost"));
     const row: ItemRow = {
       line: r + 1,
       name: txt("name"), tdrName: txt("tdrName"), sku: txt("sku"), internalCode: txt("internalCode"), parts, barcode: txt("barcode"),
       description: txt("description"), unit: txt("unit"), line_: txt("line"), category: txt("category"),
       retailCents: Number.isNaN(retail) ? null : retail, margin: Number.isNaN(margin) ? null : margin,
+      quantity: quantity === null || Number.isNaN(quantity) ? null : quantity, costCents: cost === null || Number.isNaN(cost) ? null : cost,
       filled: TARGETS.filter((t) => col.has(t.key) && raw(t.key) !== "").map((t) => t.key),
     };
     const tooLong = TARGETS.find((t) => t.max && raw(t.key).length > t.max);
     if (!row.name) row.error = "Falta el nombre.";
     else if (tooLong) row.error = `«${tooLong.label}» pasa de ${tooLong.max} caracteres.`;
     else if (Number.isNaN(retail) || (retail !== null && retail > MONEY_MAX)) row.error = `El precio «${raw("retail")}» no es un monto válido.`;
+    else if (Number.isNaN(quantity)) row.error = `La cantidad «${raw("quantity")}» no es válida.`;
+    else if (Number.isNaN(cost) || (cost !== null && cost > MONEY_MAX)) row.error = `El costo «${raw("cost")}» no es un monto válido.`;
+    else if (cost !== null && cost > 0 && quantity === null) row.error = "Trae costo pero no cantidad: sin cantidad no hay inventario al que ponerle costo.";
     else if (Number.isNaN(margin)) row.error = `El margen «${raw("margin")}» no es válido (0 a 1000 %).`;
     rows.push(row);
   }
@@ -194,6 +219,7 @@ export type ImportPayload = {
   name: string; tdr_name: string | null; sku: string | null; internal_code: string | null; barcode: string | null;
   part_numbers: string[] | null; description: string | null; unit: string | null; line: string | null; category: string | null;
   retail_price_cents: number | null; margin_percent: number | null;
+  stock_qty: number | null; stock_cost_cents: number | null;
 };
 
 export function payloadOf(i: number, r: ItemRow, action: Exclude<RowAction, "skip">, existingId: string | null): ImportPayload {
@@ -206,6 +232,7 @@ export function payloadOf(i: number, r: ItemRow, action: Exclude<RowAction, "ski
     part_numbers: r.parts.length ? r.parts.slice(0, 3) : null,
     description: or("description", r.description), unit: or("unit", r.unit), line: or("line", r.line_), category: or("category", r.category),
     retail_price_cents: has("retail") ? r.retailCents : null, margin_percent: has("margin") ? r.margin : null,
+    stock_qty: r.quantity, stock_cost_cents: r.quantity !== null ? r.costCents : null,
   };
 }
 

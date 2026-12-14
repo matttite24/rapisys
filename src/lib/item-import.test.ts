@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildRows, findRepeats, guessHeaderRow, guessMapping, headersOf, normalizeGrid, parseMoney, parsePercent, payloadOf, resultCsv, TEMPLATE } from "./item-import";
+import { parseQuantity, buildRows, findRepeats, guessHeaderRow, guessMapping, headersOf, normalizeGrid, parseMoney, parsePercent, payloadOf, resultCsv, TEMPLATE } from "./item-import";
 import { splitCsv } from "./item-csv";
 
 describe("encabezados y conciliación de columnas", () => {
@@ -70,5 +70,30 @@ describe("filas", () => {
 describe("reporte", () => {
   it("escapa punto y coma y comillas", () => {
     expect(resultCsv([{ line: 2, name: 'A; "B"', sku: "", result: "Creado", detail: "" }])).toBe('Fila;Nombre;SKU;Resultado;Detalle\n2;"A; ""B""";;Creado;\n');
+  });
+});
+
+describe("inventario inicial: cantidad y costo de compra", () => {
+  const grid = [["Nombre", "Cantidad", "Costo de compra"], ["Filtro", "12,5", "$ 3,40"], ["Aceite", "0", ""], ["Bujía", "", "2"], ["Banda", "-1", ""]];
+  it("lee cantidades", () => {
+    expect(parseQuantity("12,5")).toBe(12.5);
+    expect(parseQuantity("1.250,5")).toBe(1250.5);
+    expect(parseQuantity("0")).toBeNull();
+    expect(parseQuantity("")).toBeNull();
+    expect(parseQuantity("-1")).toBeNaN();
+    expect(parseQuantity("abc")).toBeNaN();
+  });
+  it("arma cantidad y costo, y avisa si hay costo sin cantidad", () => {
+    const rows = buildRows(grid, 0, guessMapping(grid[0]));
+    expect(rows[0]).toMatchObject({ quantity: 12.5, costCents: 340 });
+    expect(rows[1].quantity).toBeNull();
+    expect(rows[1].error).toBeUndefined();
+    expect(rows[2].error).toMatch(/costo pero no cantidad/);
+    expect(rows[3].error).toMatch(/cantidad/);
+  });
+  it("va al servidor solo con cantidad", () => {
+    const rows = buildRows(grid, 0, guessMapping(grid[0]));
+    expect(payloadOf(0, rows[0], "create", null)).toMatchObject({ stock_qty: 12.5, stock_cost_cents: 340 });
+    expect(payloadOf(1, rows[1], "create", null)).toMatchObject({ stock_qty: null, stock_cost_cents: null });
   });
 });
