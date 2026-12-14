@@ -188,6 +188,9 @@ export function ItemImport({ org }: { org: string }) {
     counts[kindOf(i)]++;
     if (actions[i] === "skip") counts.skip++;
   });
+  // Filas con cantidad en el archivo cuyo item ya existe: con inventario no se les suma (se avisa); sin él, solo se carga si se actualiza.
+  const stockKept = rows.flatMap((r, i) => (r.quantity !== null && !r.error && matches[i]?.hasStock && actions[i] !== "skip" && actions[i] !== "create" ? [i] : []));
+  const stockLost = rows.flatMap((r, i) => (r.quantity !== null && !r.error && matches[i] && !matches[i].hasStock && actions[i] === "skip" && repeats[i] === null ? [i] : []));
   const toCreate = actions.filter((a) => a === "create").length;
   const toUpdate = actions.filter((a) => a === "fill" || a === "replace").length;
 
@@ -430,6 +433,12 @@ export function ItemImport({ org }: { org: string }) {
                 <div className="flex h-12 items-stretch border-b bg-popover">
                   <SearchInput label="Buscar en el archivo" placeholder="Buscar por fila, nombre, SKU o código" value={query} onChange={(v) => { setQuery(v); setLimit(PAGE); }} />
                 </div>
+                {!matching && (stockKept.length > 0 || stockLost.length > 0) && (
+                  <div role="status" className="m-4 flex flex-col gap-1 rounded-lg border border-state-partial/40 bg-state-partial/5 p-3 text-sm">
+                    {stockKept.length > 0 && <p><strong>{stockKept.length}</strong> {stockKept.length === 1 ? "fila trae" : "filas traen"} cantidad pero el item ya tiene inventario: <strong>no se sumará</strong> (se guardan solo sus otros datos).</p>}
+                    {stockLost.length > 0 && <p><strong>{stockLost.length}</strong> {stockLost.length === 1 ? "item existe" : "items existen"} sin inventario y {stockLost.length === 1 ? "está" : "están"} en «Omitir»: su cantidad <strong>no se cargará</strong>. Cámbialos a «Completar vacíos» si quieres cargarla.</p>}
+                  </div>
+                )}
                 {error && <div className="p-4"><FieldError>{error} Puedes importar igual: lo que ya exista y choque por SKU aparecerá como problema.</FieldError></div>}
                 {matching ? (
                   <p role="status" className="p-6 text-sm text-muted-foreground">Revisando qué items ya están en la bodega…</p>
@@ -476,7 +485,7 @@ export function ItemImport({ org }: { org: string }) {
                               <td className="px-2 py-2 text-xs">
                                 {r.error ? <span className="text-destructive">{r.error}</span>
                                   : rep !== null ? <span className="text-state-partial">Repetida de la fila {rows[rep].line}</span>
-                                  : m ? <span><span className="text-state-quoted">Ya existe</span> <span className="text-muted-foreground">({MATCH_LABEL[m.by]}): {m.name}{m.sku ? ` · ${m.sku}` : ""}</span></span>
+                                  : m ? <span><span className="text-state-quoted">Ya existe</span> <span className="text-muted-foreground">({MATCH_LABEL[m.by]}): {m.name}{m.sku ? ` · ${m.sku}` : ""}</span>{r.quantity !== null && <span className={cn("block", m.hasStock ? "text-state-partial" : "text-muted-foreground")}>{m.hasStock ? "Ya tiene inventario: no se suma la cantidad" : "Sin inventario: se carga la cantidad si se actualiza"}</span>}</span>
                                   : <span className="text-state-delivered">Nueva</span>}
                               </td>
                               <td className="px-3 py-2">

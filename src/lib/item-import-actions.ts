@@ -26,7 +26,7 @@ export async function matchItems(org: string, keys: MatchKey[]): Promise<{ match
       logDbError("matchItems", error);
       return { error: isSchemaError(error) ? SCHEMA_MESSAGE : "No se pudo revisar qué items ya existen. Inténtalo de nuevo." };
     }
-    for (const m of (data ?? []) as (Existing & { i: number })[]) matches[m.i] = { id: m.id, name: m.name, sku: m.sku, by: m.by };
+    for (const m of (data ?? []) as (Existing & { i: number; has_stock?: boolean })[]) matches[m.i] = { id: m.id, name: m.name, sku: m.sku, by: m.by, hasStock: m.has_stock };
   }
   return { matches };
 }
