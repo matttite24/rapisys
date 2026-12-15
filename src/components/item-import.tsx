@@ -24,19 +24,21 @@ import { cn } from "@/lib/utils";
 
 type Step = "file" | "columns" | "review" | "done";
 type Filter = "all" | "create" | "existing" | "repeat" | "error" | "skip";
-type ExistingMode = "skip" | "fill" | "replace";
+type ExistingMode = "stock" | "fill" | "replace" | "skip";
 
 const STEPS: { key: Exclude<Step, "done">; label: string }[] = [
   { key: "file", label: "Archivo" },
   { key: "columns", label: "Columnas" },
   { key: "review", label: "Revisión" },
 ];
-const ACTION_LABEL: Record<RowAction, string> = { create: "Crear", fill: "Completar vacíos", replace: "Reemplazar datos", skip: "Omitir" };
-const EXISTING_HELP: Record<ExistingMode, string> = {
-  skip: "No se tocan: quedan como están en la bodega.",
-  fill: "Se completan solo los datos que el item tiene vacíos.",
-  replace: "Se ponen los datos del archivo; lo que la fila no trae no se borra.",
-};
+// Qué se hace con un item que ya existe. En todos los casos, si la fila trae cantidad se crea un lote adicional con su costo.
+const EXISTING_OPTIONS: { key: ExistingMode; label: string; help: string }[] = [
+  { key: "stock", label: "Agregar existencias como lote nuevo", help: "El item no cambia: si la fila trae cantidad, se crea un lote adicional con su costo." },
+  { key: "fill", label: "Agregar existencias y completar datos vacíos", help: "Lote adicional con la cantidad y, además, se llenan los datos que el item tiene vacíos." },
+  { key: "replace", label: "Agregar existencias y reemplazar datos", help: "Lote adicional con la cantidad y los datos del archivo pisan los del item (lo que la fila no trae no se borra)." },
+  { key: "skip", label: "No tocar los items que ya existen", help: "Quedan como están: no se agrega nada." },
+];
+const EXISTING_HELP = Object.fromEntries(EXISTING_OPTIONS.map((o) => [o.key, o.help])) as Record<ExistingMode, string>;
 const PAGE = 150;
 
 // Lee el CSV como UTF-8 y, si trae caracteres rotos (archivos de Excel viejo en Windows), como Windows-1252.
@@ -66,8 +68,7 @@ export function ItemImport({ org }: { org: string }) {
   // Revisión.
   const [matches, setMatches] = useState<Record<number, Existing>>({});
   const [matching, setMatching] = useState(false);
-  const [existingMode, setExistingMode] = useState<ExistingMode>("skip");
-  const [addToStocked, setAddToStocked] = useState(false);
+  const [existingMode, setExistingMode] = useState<ExistingMode>("stock");
   const [overrides, setOverrides] = useState<Record<number, RowAction>>({});
   const [filter, setFilter] = useState<Filter>("all");
   const [query, setQuery] = useState("");
@@ -79,7 +80,7 @@ export function ItemImport({ org }: { org: string }) {
 
   function reset() {
     setStep("file"); setFileName(""); setReading(false); setGrid([]); setHeaderRow(0); setMapping([]); setError("");
-    setMatches({}); setMatching(false); setAddToStocked(false); setExistingMode("skip"); setOverrides({}); setFilter("all"); setQuery(""); setLimit(PAGE);
+    setMatches({}); setMatching(false); setExistingMode("stock"); setOverrides({}); setFilter("all"); setQuery(""); setLimit(PAGE);
     setSaving(false); setOutcomes([]); setCutError("");
     if (input.current) input.current.value = "";
   }
@@ -170,15 +171,18 @@ export function ItemImport({ org }: { org: string }) {
     if (rows[i].error) return "skip";
     if (overrides[i]) return overrides[i];
     if (repeats[i] !== null) return "skip";
-    if (matches[i]) return existingMode;
+    if (matches[i]) return existingMode === "stock" && rows[i].quantity === null ? "skip" : existingMode;
     return "create";
   };
-  const optionsOf = (i: number): RowAction[] => {
-    if (rows[i].error) return [];
-    const m = matches[i];
-    // Un mismo nombre o n.º de parte no garantiza que sea el mismo item: también se puede crear aparte.
-    if (m) return m.by === "name" || m.by === "part" ? ["skip", "fill", "replace", "create"] : ["skip", "fill", "replace"];
-    return ["create", "skip"];
+  // Un mismo nombre o n.º de parte no garantiza que sea el mismo item: esas filas permiten crearlo aparte.
+  const ambiguous = (i: number) => !rows[i].error && (matches[i]?.by === "name" || matches[i]?.by === "part");
+  const labelOf = (i: number, a: RowAction): string => {
+    const qty = rows[i].quantity !== null;
+    if (a === "create") return "Crear item nuevo";
+    if (a === "stock") return "Agregar existencias";
+    if (a === "fill") return qty ? "Agregar existencias y completar datos" : "Completar datos vacíos";
+    if (a === "replace") return qty ? "Agregar existencias y reemplazar datos" : "Reemplazar datos";
+    return "Omitida";
   };
   const kindOf = (i: number): Exclude<Filter, "all" | "skip"> =>
     rows[i].error ? "error" : repeats[i] !== null ? "repeat" : matches[i] ? "existing" : "create";
@@ -189,12 +193,8 @@ export function ItemImport({ org }: { org: string }) {
     counts[kindOf(i)]++;
     if (actions[i] === "skip") counts.skip++;
   });
-  // Filas con cantidad en el archivo cuyo item ya existe: con inventario no se les suma (se avisa); sin él, solo se carga si se actualiza.
-  const stockKept = rows.flatMap((r, i) => (r.quantity !== null && !r.error && matches[i]?.hasStock && !addToStocked && actions[i] !== "skip" && actions[i] !== "create" ? [i] : []));
-  const stockedWithQty = rows.filter((r, i) => r.quantity !== null && !r.error && matches[i]?.hasStock && actions[i] !== "skip" && actions[i] !== "create").length;
-  const stockLost = rows.flatMap((r, i) => (r.quantity !== null && !r.error && matches[i] && !matches[i].hasStock && actions[i] === "skip" && repeats[i] === null ? [i] : []));
   const toCreate = actions.filter((a) => a === "create").length;
-  const toUpdate = actions.filter((a) => a === "fill" || a === "replace").length;
+  const toUpdate = actions.filter((a) => a === "stock" || a === "fill" || a === "replace").length;
 
   const visible = rows.flatMap((r, i) => {
     if (filter === "skip" ? actions[i] !== "skip" : filter !== "all" && kindOf(i) !== filter) return [];
@@ -206,9 +206,11 @@ export function ItemImport({ org }: { org: string }) {
 
   // Incluir una fila: su acción por defecto si no es «omitir»; si lo es, la primera que la importa.
   const includeAction = (i: number): RowAction => {
-    const opts = optionsOf(i).filter((a) => a !== "skip");
-    if (matches[i]) return existingMode !== "skip" ? existingMode : "fill";
-    return opts[0] ?? "create";
+    if (matches[i]) {
+      const m = existingMode === "skip" ? "stock" : existingMode;
+      return m === "stock" && rows[i].quantity === null ? "fill" : m;
+    }
+    return "create";
   };
   function setIncluded(ids: number[], on: boolean) {
     setOverrides((cur) => {
@@ -221,7 +223,7 @@ export function ItemImport({ org }: { org: string }) {
   async function run() {
     const payload = rows.flatMap((r, i) => {
       const a = actions[i];
-      return a === "skip" ? [] : [{ ...payloadOf(i, r, a, matches[i]?.id ?? null), stock_add_existing: addToStocked, stock_note: `Importación: ${fileName}` }];
+      return a === "skip" ? [] : [{ ...payloadOf(i, r, a, matches[i]?.id ?? null), stock_add_existing: true, stock_note: `Importación: ${fileName}` }];
     });
     if (!payload.length || saving) return;
     setSaving(true);
@@ -415,9 +417,7 @@ export function ItemImport({ org }: { org: string }) {
                     <label className="flex items-center gap-2 text-sm">
                       <span className="font-medium">Si el item ya existe en la bodega:</span>
                       <NativeSelect value={existingMode} onChange={(e) => setExistingMode(e.target.value as ExistingMode)} aria-label="Qué hacer con los items que ya existen">
-                        <option value="skip">Omitir</option>
-                        <option value="fill">Completar datos vacíos</option>
-                        <option value="replace">Reemplazar con el archivo</option>
+                        {EXISTING_OPTIONS.map((o) => <option key={o.key} value={o.key}>{o.label}</option>)}
                       </NativeSelect>
                     </label>
                     <span className="text-xs text-muted-foreground">{EXISTING_HELP[existingMode]} Las repetidas en el archivo se omiten (queda la primera).</span>
@@ -435,21 +435,6 @@ export function ItemImport({ org }: { org: string }) {
                 <div className="flex h-12 items-stretch border-b bg-popover">
                   <SearchInput label="Buscar en el archivo" placeholder="Buscar por fila, nombre, SKU o código" value={query} onChange={(v) => { setQuery(v); setLimit(PAGE); }} />
                 </div>
-                {!matching && stockedWithQty > 0 && (
-                  <label className="m-4 flex max-w-3xl items-start gap-2 rounded-lg border p-3 text-sm">
-                    <input type="checkbox" className="mt-0.5 size-4" checked={addToStocked} onChange={(e) => setAddToStocked(e.target.checked)} />
-                    <span>
-                      <strong>Sumar la cantidad como lote nuevo</strong> en los {stockedWithQty} items que ya tienen inventario (se guarda con su propio costo y la nota «Importación: {fileName}»).
-                      <span className="block text-xs text-muted-foreground">Si importas este mismo archivo otra vez, no se vuelve a sumar a un item que ya recibió ese lote.</span>
-                    </span>
-                  </label>
-                )}
-                {!matching && (stockKept.length > 0 || stockLost.length > 0) && (
-                  <div role="status" className="m-4 flex flex-col gap-1 rounded-lg border border-state-partial/40 bg-state-partial/5 p-3 text-sm">
-                    {stockKept.length > 0 && <p><strong>{stockKept.length}</strong> {stockKept.length === 1 ? "fila trae" : "filas traen"} cantidad pero el item ya tiene inventario: <strong>no se sumará</strong> (se guardan solo sus otros datos).</p>}
-                    {stockLost.length > 0 && <p><strong>{stockLost.length}</strong> {stockLost.length === 1 ? "item existe" : "items existen"} sin inventario y {stockLost.length === 1 ? "está" : "están"} en «Omitir»: su cantidad <strong>no se cargará</strong>. Cámbialos a «Completar vacíos» si quieres cargarla.</p>}
-                  </div>
-                )}
                 {error && <div className="p-4"><FieldError>{error} Puedes importar igual: lo que ya exista y choque por SKU aparecerá como problema.</FieldError></div>}
                 {matching ? (
                   <p role="status" className="p-6 text-sm text-muted-foreground">Revisando qué items ya están en la bodega…</p>
@@ -478,7 +463,6 @@ export function ItemImport({ org }: { org: string }) {
                           const a = actions[i];
                           const m = matches[i];
                           const rep = repeats[i];
-                          const opts = optionsOf(i);
                           const codes = [r.sku && `SKU ${r.sku}`, r.internalCode && `Cód. ${r.internalCode}`, r.barcode && `Barras ${r.barcode}`, ...r.parts.map((p) => `N.º ${p}`)].filter(Boolean) as string[];
                           const extra = [r.unit, r.line_, r.category, r.retailCents !== null ? formatCents(r.retailCents) : "", r.quantity !== null ? `${r.quantity} u.` : "", r.costCents !== null ? `Costo ${formatCents(r.costCents)}` : "", r.margin !== null ? `${r.margin} %` : ""].filter(Boolean);
                           return (
@@ -496,15 +480,23 @@ export function ItemImport({ org }: { org: string }) {
                               <td className="px-2 py-2 text-xs">
                                 {r.error ? <span className="text-destructive">{r.error}</span>
                                   : rep !== null ? <span className="text-state-partial">Repetida de la fila {rows[rep].line}</span>
-                                  : m ? <span><span className="text-state-quoted">Ya existe</span> <span className="text-muted-foreground">({MATCH_LABEL[m.by]}): {m.name}{m.sku ? ` · ${m.sku}` : ""}</span>{r.quantity !== null && <span className={cn("block", m.hasStock ? "text-state-partial" : "text-muted-foreground")}>{m.hasStock ? (addToStocked && a !== "skip" && a !== "create" ? "Ya tiene inventario: se suma como lote nuevo" : "Ya tiene inventario: no se suma la cantidad") : "Sin inventario: se carga la cantidad si se actualiza"}</span>}</span>
+                                  : m ? <span><span className="text-state-quoted">Ya existe</span> <span className="text-muted-foreground">({MATCH_LABEL[m.by]}): {m.name}{m.sku ? ` · ${m.sku}` : ""}</span>{r.quantity !== null && a !== "skip" && a !== "create" && <span className="block text-muted-foreground">Se agrega un lote de {r.quantity} u.{m.hasStock ? "" : " (el item no tenía inventario)"}</span>}</span>
                                   : <span className="text-state-delivered">Nueva</span>}
                               </td>
                               <td className="px-3 py-2">
-                                {opts.length > 0 ? (
-                                  <NativeSelect className="w-full" size="sm" value={a} onChange={(e) => setOverrides((cur) => ({ ...cur, [i]: e.target.value as RowAction }))} aria-label={`Acción para la fila ${r.line}`}>
-                                    {opts.map((o) => <option key={o} value={o}>{ACTION_LABEL[o]}</option>)}
-                                  </NativeSelect>
-                                ) : <span className="text-xs text-muted-foreground">No se importa</span>}
+                                {r.error ? <span className="text-muted-foreground">No se importa</span>
+                                  : a === "skip" ? <span className="text-muted-foreground">{rep !== null ? "Repetida: se omite" : m && existingMode !== "skip" && r.quantity === null && !overrides[i] ? "Sin cantidad: nada que agregar" : "Omitida"}</span>
+                                  : ambiguous(i) ? (
+                                    <NativeSelect className="w-full" size="sm" value={a === "create" ? "create" : "same"} aria-label={`Qué hacer con la fila ${r.line}`}
+                                      onChange={(e) => setOverrides((cur) => {
+                                        const next = { ...cur };
+                                        if (e.target.value === "create") next[i] = "create"; else delete next[i];
+                                        return next;
+                                      })}>
+                                      <option value="same">{labelOf(i, existingMode === "skip" ? "stock" : existingMode === "stock" && r.quantity === null ? "fill" : existingMode)} (mismo item)</option>
+                                      <option value="create">Crear item nuevo</option>
+                                    </NativeSelect>
+                                  ) : <span>{labelOf(i, a)}</span>}
                               </td>
                             </tr>
                           );

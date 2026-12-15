@@ -97,3 +97,9 @@ describe("inventario inicial: cantidad y costo de compra", () => {
     expect(payloadOf(1, rows[1], "create", null)).toMatchObject({ stock_qty: null, stock_cost_cents: null });
   });
 });
+
+it("«solo agregar existencias» manda el modo stock con la cantidad y el costo", () => {
+  const grid = [["Nombre", "Cantidad", "Costo de compra"], ["Filtro", "4", "2,5"]];
+  const rows = buildRows(grid, 0, guessMapping(grid[0]));
+  expect(payloadOf(0, rows[0], "stock", "item-1")).toMatchObject({ mode: "stock", id: "item-1", stock_qty: 4, stock_cost_cents: 250 });
+});

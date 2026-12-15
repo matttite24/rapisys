@@ -206,9 +206,10 @@ export function findRepeats(rows: ItemRow[]): (number | null)[] {
   });
 }
 
-// Qué hacer con una fila. create = item nuevo; fill = completar los datos vacíos del item que ya existe; replace = reemplazar sus
+// Qué hacer con una fila. create = item nuevo; stock = solo agregar un lote al item que ya existe; fill = además completar sus datos
+// vacíos; replace = reemplazar sus
 // datos con los del archivo (las celdas vacías no borran nada); skip = no importar.
-export type RowAction = "create" | "fill" | "replace" | "skip";
+export type RowAction = "create" | "stock" | "fill" | "replace" | "skip";
 export type Existing = { id: string; name: string; sku: string | null; hasStock?: boolean; by: "sku" | "internal_code" | "barcode" | "part" | "name" };
 export const MATCH_LABEL: Record<Existing["by"], string> = {
   sku: "mismo SKU", internal_code: "mismo código interno", barcode: "mismo código de barras", part: "mismo n.º de parte", name: "mismo nombre",
@@ -216,7 +217,7 @@ export const MATCH_LABEL: Record<Existing["by"], string> = {
 
 // Lo que va al servidor por cada fila (solo los campos que trae la fila; null = no tocar).
 export type ImportPayload = {
-  i: number; mode: "create" | "fill" | "replace"; id: string | null;
+  i: number; mode: "create" | "stock" | "fill" | "replace"; id: string | null;
   name: string; tdr_name: string | null; sku: string | null; internal_code: string | null; barcode: string | null;
   part_numbers: string[] | null; description: string | null; unit: string | null; line: string | null; category: string | null;
   retail_price_cents: number | null; margin_percent: number | null;
