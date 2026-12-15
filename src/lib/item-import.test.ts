@@ -58,7 +58,8 @@ describe("filas", () => {
     expect(rows[2].error).toMatch(/precio/);
   });
   it("detecta repetidos por SKU (sin distinguir mayúsculas) y por nombre cuando no hay códigos", () => {
-    expect(findRepeats(rows)).toEqual([null, null, null, 0, 2]);
+    // La fila 3 («bujía») tiene un problema: no se importa, así que la fila 5 («Bujía») ya no es una repetida suya.
+    expect(findRepeats(rows)).toEqual([null, null, null, 0, null]);
   });
   it("al actualizar solo manda lo que trae la fila", () => {
     const p = payloadOf(4, rows[4], "replace", "item-1");
@@ -102,4 +103,12 @@ it("«solo agregar existencias» manda el modo stock con la cantidad y el costo"
   const grid = [["Nombre", "Cantidad", "Costo de compra"], ["Filtro", "4", "2,5"]];
   const rows = buildRows(grid, 0, guessMapping(grid[0]));
   expect(payloadOf(0, rows[0], "stock", "item-1")).toMatchObject({ mode: "stock", id: "item-1", stock_qty: 4, stock_cost_cents: 250 });
+});
+
+it("una fila con problema no cuenta como la primera: la válida con el mismo SKU no se marca repetida", () => {
+  const grid = [["Nombre", "SKU", "Precio al por menor"], ["Filtro", "F-1", "abc"], ["Filtro bueno", "F-1", "5"]];
+  const rows = buildRows(grid, 0, guessMapping(grid[0]));
+  expect(rows[0].error).toBeTruthy();
+  expect(rows[1].error).toBeUndefined();
+  expect(findRepeats(rows)).toEqual([null, null]);
 });

@@ -435,7 +435,12 @@ export function ItemImport({ org }: { org: string }) {
                 <div className="flex h-12 items-stretch border-b bg-popover">
                   <SearchInput label="Buscar en el archivo" placeholder="Buscar por fila, nombre, SKU o código" value={query} onChange={(v) => { setQuery(v); setLimit(PAGE); }} />
                 </div>
-                {error && <div className="p-4"><FieldError>{error} Puedes importar igual: lo que ya exista y choque por SKU aparecerá como problema.</FieldError></div>}
+                {error && (
+                  <div className="flex flex-wrap items-center gap-3 p-4">
+                    <FieldError>{error} No se puede importar sin saber qué items ya existen: se duplicarían.</FieldError>
+                    <Button type="button" variant="outline" size="sm" disabled={matching} onClick={() => void toReview()}>Reintentar</Button>
+                  </div>
+                )}
                 {matching ? (
                   <p role="status" className="p-6 text-sm text-muted-foreground">Revisando qué items ya están en la bodega…</p>
                 ) : (
@@ -584,7 +589,7 @@ export function ItemImport({ org }: { org: string }) {
                 {step === "file" && <Button type="button" disabled={grid.length - dataStart <= 0} onClick={() => setStep("columns")}>Continuar</Button>}
                 {step === "columns" && <Button type="button" disabled={!nameMapped || dupTargets.length > 0} onClick={() => void toReview()}>Revisar filas</Button>}
                 {step === "review" && (
-                  <Button type="button" variant="brand" disabled={matching || saving || toCreate + toUpdate === 0} onClick={() => void run()}>
+                  <Button type="button" variant="brand" disabled={matching || saving || !!error || toCreate + toUpdate === 0} onClick={() => void run()}>
                     {saving ? "Importando…" : `Importar ${toCreate + toUpdate} ${toCreate + toUpdate === 1 ? "item" : "items"}`}
                   </Button>
                 )}

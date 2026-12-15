@@ -80,4 +80,16 @@ describe("importar items", () => {
     expect((screen.getByRole("button", { name: "Revisar filas" }) as HTMLButtonElement).disabled).toBe(true);
     expect(within(document.body).getByText("Falta elegir la columna del nombre.")).toBeTruthy();
   });
+
+  it("si falla la revisión de qué items existen, no deja importar hasta reintentar", async () => {
+    vi.mocked(matchItems).mockResolvedValueOnce({ error: "No se pudo revisar." });
+    vi.mocked(matchItems).mockResolvedValueOnce({ matches: {} });
+    await upload();
+    fireEvent.click(screen.getByRole("button", { name: "Continuar" }));
+    fireEvent.click(screen.getByRole("button", { name: "Revisar filas" }));
+    expect(await screen.findByText(/No se pudo revisar/)).toBeTruthy();
+    expect((screen.getByRole("button", { name: /^Importar \d/ }) as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.click(screen.getByRole("button", { name: "Reintentar" }));
+    await waitFor(() => expect((screen.getByRole("button", { name: /^Importar \d/ }) as HTMLButtonElement).disabled).toBe(false));
+  });
 });

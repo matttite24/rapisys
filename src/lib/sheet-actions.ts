@@ -4,7 +4,8 @@ import ExcelJS from "exceljs";
 import { requireUser } from "@/lib/auth";
 
 const MAX_BYTES = 4 * 1024 * 1024;
-const MAX_ROWS = 2000;
+// Filas que se leen como máximo (incluye títulos y encabezados). Si el archivo trae más, se rechaza en vez de cortarlo sin avisar.
+const MAX_ROWS = 2100;
 
 // Texto de una celda de Excel: valor, resultado de fórmula, texto con formato o fecha.
 function cellText(v: ExcelJS.CellValue): string {
@@ -31,12 +32,14 @@ export async function readSheet(formData: FormData): Promise<{ rows?: string[][]
     const ws = wb.worksheets[0];
     if (!ws) return { error: "El archivo no tiene hojas." };
     const rows: string[][] = [];
+    let tooMany = false;
     ws.eachRow({ includeEmpty: false }, (row) => {
-      if (rows.length >= MAX_ROWS) return;
+      if (rows.length >= MAX_ROWS) { tooMany = true; return; }
       const cells: string[] = [];
       for (let c = 1; c <= row.cellCount; c++) cells.push(cellText(row.getCell(c).value));
       rows.push(cells);
     });
+    if (tooMany) return { error: `El archivo tiene más de ${MAX_ROWS.toLocaleString("es-EC")} filas: divídelo en partes.` };
     return { rows };
   } catch {
     return { error: "No se pudo leer el archivo. Verifica que sea un Excel (.xlsx)." };

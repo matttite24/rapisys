@@ -197,7 +197,8 @@ export function findRepeats(rows: ItemRow[]): (number | null)[] {
   const first = new Map<string, number>();
   const bySku = new Map<string, number>();
   return rows.map((r, i) => {
-    if (!r.name) return null;
+    // Una fila con problema no se importa: no puede ser «la primera» de la que otras sean repetidas.
+    if (!r.name || r.error) return null;
     const k = rowKey(r);
     const prev = first.get(k) ?? (r.sku ? bySku.get(keyNorm(r.sku)) : undefined);
     if (!first.has(k)) first.set(k, i);
