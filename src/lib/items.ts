@@ -1,5 +1,8 @@
 import { VAT_RATE } from "@/lib/contracts";
 
+// Nombres de los tres números de parte de un item, en orden.
+export const PART_LABELS = ["Número de parte original", "Número de parte alterno", "Número de parte adicional"] as const;
+
 export const MARGIN_PRESETS = [40, 50, 70, 100] as const;
 
 export const ASSET_KIND_LABEL = {

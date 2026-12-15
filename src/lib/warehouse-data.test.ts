@@ -50,3 +50,8 @@ it("si falta la migración de search_text, busca como antes en vez de fallar", a
   expect(tries[0].or).toEqual(["search_text.ilike.%1r%"]);
   expect(tries[1].or[0]).toContain("part_numbers.cs.{1r}");
 });
+it("cada palabra de la búsqueda también encuentra los items de las categorías que la contienen", async () => {
+  state.results = { items: { data: [], count: 0, error: null }, item_categories: { data: [{ id: "c1", name: "Motor diésel" }, { id: "c2", name: "Frenos" }], error: null } };
+  await loadWarehouse("org", "items", "motor");
+  expect(state.calls.find((c) => c.table === "items")?.or).toEqual(["search_text.ilike.%m_t_r%,category_id.in.(c1)"]);
+});

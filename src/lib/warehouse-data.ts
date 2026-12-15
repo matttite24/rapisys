@@ -31,20 +31,26 @@ export async function loadWarehouse(org: string, selected: string, search: strin
   const stockMode = stockFilter(stockSelected);
   // La búsqueda va sobre `search_text` (nombre, SKU, códigos y todos los números de parte, buscando un pedazo de cualquiera). Si la
   // migración que lo crea aún no se aplicó, se busca como antes: los números de parte solo completos.
+  const categoriesQuery = db.from("item_categories").select("id, name").eq("organization_id", orgId);
+  const categories = await categoriesQuery;
+  if (categories.error) return { error: message(categories.error) };
+  // La categoría está en otra tabla: cada palabra de la búsqueda también coincide con los items de las categorías cuyo nombre la contiene.
+  const byCategory = (w: string) => {
+    const ids = (categories.data ?? []).filter((c) => c.name.toLowerCase().includes(w.toLowerCase())).map((c) => c.id);
+    return ids.length ? [`category_id.in.(${ids.join(",")})`] : [];
+  };
   const build = (withText: boolean) => {
     let query = db.from(stockMode ? "items_with_stock" : "items").select("id, sku, name, line, category_id, part_numbers, margin_percent, is_active", { count: "exact" })
       .eq("organization_id", orgId).eq("is_service", false).order("name").order("id").range(...pageRange(page));
     if (stockMode === "con") query = query.gt("on_hand", 0);
     else if (stockMode === "sin") query = query.lte("on_hand", 0);
     return withText
-      ? applySearch(query, ["search_text"], q)
-      : applySearch(query, ["name", "tdr_name", "internal_code", "barcode", "sku"], q, (w) => [`part_numbers.cs.{${w}}`]);
+      ? applySearch(query, ["search_text"], q, byCategory)
+      : applySearch(query, ["name", "tdr_name", "internal_code", "barcode", "sku"], q, (w) => [`part_numbers.cs.{${w}}`, ...byCategory(w)]);
   };
-  const categoriesQuery = db.from("item_categories").select("id, name").eq("organization_id", orgId);
-  const [first, categories] = await Promise.all([build(true), categoriesQuery]);
+  const first = await build(true);
   const items = q && first.error && isSchemaError(first.error) ? await build(false) : first;
   if (items.error) return { error: message(items.error) };
-  if (categories.error) return { error: message(categories.error) };
   const rows = (items.data ?? []) as { id: string; sku: string | null; name: string; line: string | null; category_id: string | null; part_numbers: string[]; margin_percent: number; is_active: boolean }[];
   const ids = rows.map((row) => row.id);
   // Costos y existencias son independientes; se cargan juntos para la página visible.

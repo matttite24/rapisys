@@ -22,7 +22,7 @@ import { useSlow } from "@/components/filter-pending";
 
 // Textos de cada catálogo de la bodega.
 const COPY = {
-  items: { search: "Buscar items", placeholder: "Buscar por nombre, SKU o número de parte", noun: "item", plural: "items", title: "Items de bodega", newLabel: "Nuevo item", newPath: "nuevo", image: "Dolly", empty: "Todavía no hay items en la bodega.", figure: ["Item", "Items"] },
+  items: { search: "Buscar items", placeholder: "Buscar por nombre, códigos, números de parte, descripción, línea o categoría", noun: "item", plural: "items", title: "Items de bodega", newLabel: "Nuevo item", newPath: "nuevo", image: "Dolly", empty: "Todavía no hay items en la bodega.", figure: ["Item", "Items"] },
   activos: { search: "Buscar activos", placeholder: "Buscar por nombre, marca, modelo, serie, placa o identificación", noun: "activo", plural: "activos", title: "Activos", newLabel: "Nuevo activo", newPath: "activos/nuevo", image: "Forklift", empty: "Todavía no hay activos. Registra los vehículos y la maquinaria a los que sirven tus items.", figure: ["Activo", "Activos"] },
 } as const;
 

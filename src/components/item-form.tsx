@@ -24,6 +24,7 @@ import {
   ASSET_KIND_LABEL,
   DEFAULT_VAT,
   MARGIN_PRESETS,
+  PART_LABELS,
   type AssetKind,
   type PriceRow,
   type SpecRow,
@@ -218,7 +219,7 @@ export function ItemForm({
             {(a11y) => <Input {...a11y} maxLength={30} defaultValue={item?.unit ?? ""} />}
           </FormField>
           {[1, 2, 3].map((n) => (
-            <FormField key={n} name={`part_${n}`} label={`Número de parte ${n}`} className="md:col-span-4">
+            <FormField key={n} name={`part_${n}`} label={PART_LABELS[n - 1]} className="md:col-span-4">
               {(a11y) => (
                 <Input {...a11y} className="font-mono" defaultValue={item?.part_numbers[n - 1] ?? (n === 1 ? (defaults?.part ?? "") : "")} />
               )}

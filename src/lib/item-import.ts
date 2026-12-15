@@ -3,6 +3,7 @@
 // cada fila, y se detectan los repetidos dentro del mismo archivo. Lo que ya existe en la bodega lo decide el servidor
 // (items_import_match) y lo que se guarda, import_items.
 
+import { PART_LABELS } from "@/lib/items";
 import { upperText } from "@/lib/upper";
 
 export type Grid = string[][];
@@ -19,9 +20,9 @@ export const TARGETS: { key: Target; label: string; kind: Kind; max?: number; re
   { key: "tdrName", label: "Nombre TDR", kind: "text", max: 300, aliases: ["nombre tdr", "tdr", "nombre segun tdr"] },
   { key: "sku", label: "SKU", kind: "code", max: 60, hint: "Único en la bodega", aliases: ["sku"] },
   { key: "internalCode", label: "Código interno", kind: "code", max: 60, aliases: ["codigo interno", "codigo", "cod interno", "cod"] },
-  { key: "part1", label: "N.º de parte 1", kind: "code", max: 60, aliases: ["numero de parte", "no de parte", "n de parte", "part number", "parte", "numero de parte 1", "referencia del fabricante", "referencia", "ref", "oem"] },
-  { key: "part2", label: "N.º de parte 2", kind: "code", max: 60, aliases: ["numero de parte 2", "n de parte 2", "referencia 2"] },
-  { key: "part3", label: "N.º de parte 3", kind: "code", max: 60, aliases: ["numero de parte 3", "n de parte 3", "referencia 3"] },
+  { key: "part1", label: PART_LABELS[0], kind: "code", max: 60, aliases: ["numero de parte", "no de parte", "n de parte", "part number", "parte", "numero de parte 1", "n de parte 1", "original", "parte original", "referencia del fabricante", "referencia", "ref", "oem"] },
+  { key: "part2", label: PART_LABELS[1], kind: "code", max: 60, aliases: ["numero de parte 2", "n de parte 2", "referencia 2", "alterno", "parte alterna"] },
+  { key: "part3", label: PART_LABELS[2], kind: "code", max: 60, aliases: ["numero de parte 3", "n de parte 3", "referencia 3", "adicional", "parte adicional"] },
   { key: "barcode", label: "Código de barras", kind: "code", max: 60, aliases: ["codigo de barras", "barras", "ean", "upc"] },
   { key: "description", label: "Descripción", kind: "text", max: 2000, aliases: ["descripcion", "detalle", "especificaciones"] },
   { key: "unit", label: "Unidad", kind: "text", max: 30, aliases: ["unidad de medida", "unidad", "um", "u m", "medida"] },

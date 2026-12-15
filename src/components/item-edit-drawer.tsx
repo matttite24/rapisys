@@ -14,6 +14,7 @@ import { Input } from "@/components/ui/input";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { Textarea } from "@/components/ui/textarea";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
+import { PART_LABELS } from "@/lib/items";
 import { getQuickItem, updateQuickItem, type QuickItem } from "@/lib/item-quick-actions";
 
 // Cajón compartido para corregir los datos de un item de la bodega (nombre, códigos, números de parte…) desde cualquier pantalla,
@@ -144,7 +145,7 @@ function Body({ org, itemId, onClose, onSaved }: { org: string; itemId: string; 
         <fieldset className="flex flex-col gap-2">
           <legend className="mb-1 text-sm font-medium">Números de parte</legend>
           {v.partNumbers.map((p, i) => (
-            <Input key={i} aria-label={`Número de parte ${i + 1}`} className="font-mono" placeholder={i === 0 ? "Principal" : "Alterno"} value={p} maxLength={60} onChange={(e) => setPart(i, e.target.value)} />
+            <Input key={i} aria-label={PART_LABELS[i] ?? `Número de parte ${i + 1}`} className="font-mono" placeholder={PART_LABELS[i]} value={p} maxLength={60} onChange={(e) => setPart(i, e.target.value)} />
           ))}
           {fields.partNumbers && <FieldError>{fields.partNumbers}</FieldError>}
         </fieldset>
