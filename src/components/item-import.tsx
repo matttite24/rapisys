@@ -67,6 +67,7 @@ export function ItemImport({ org }: { org: string }) {
   const [matches, setMatches] = useState<Record<number, Existing>>({});
   const [matching, setMatching] = useState(false);
   const [existingMode, setExistingMode] = useState<ExistingMode>("skip");
+  const [addToStocked, setAddToStocked] = useState(false);
   const [overrides, setOverrides] = useState<Record<number, RowAction>>({});
   const [filter, setFilter] = useState<Filter>("all");
   const [query, setQuery] = useState("");
@@ -78,7 +79,7 @@ export function ItemImport({ org }: { org: string }) {
 
   function reset() {
     setStep("file"); setFileName(""); setReading(false); setGrid([]); setHeaderRow(0); setMapping([]); setError("");
-    setMatches({}); setMatching(false); setExistingMode("skip"); setOverrides({}); setFilter("all"); setQuery(""); setLimit(PAGE);
+    setMatches({}); setMatching(false); setAddToStocked(false); setExistingMode("skip"); setOverrides({}); setFilter("all"); setQuery(""); setLimit(PAGE);
     setSaving(false); setOutcomes([]); setCutError("");
     if (input.current) input.current.value = "";
   }
@@ -189,7 +190,8 @@ export function ItemImport({ org }: { org: string }) {
     if (actions[i] === "skip") counts.skip++;
   });
   // Filas con cantidad en el archivo cuyo item ya existe: con inventario no se les suma (se avisa); sin él, solo se carga si se actualiza.
-  const stockKept = rows.flatMap((r, i) => (r.quantity !== null && !r.error && matches[i]?.hasStock && actions[i] !== "skip" && actions[i] !== "create" ? [i] : []));
+  const stockKept = rows.flatMap((r, i) => (r.quantity !== null && !r.error && matches[i]?.hasStock && !addToStocked && actions[i] !== "skip" && actions[i] !== "create" ? [i] : []));
+  const stockedWithQty = rows.filter((r, i) => r.quantity !== null && !r.error && matches[i]?.hasStock && actions[i] !== "skip" && actions[i] !== "create").length;
   const stockLost = rows.flatMap((r, i) => (r.quantity !== null && !r.error && matches[i] && !matches[i].hasStock && actions[i] === "skip" && repeats[i] === null ? [i] : []));
   const toCreate = actions.filter((a) => a === "create").length;
   const toUpdate = actions.filter((a) => a === "fill" || a === "replace").length;
@@ -219,7 +221,7 @@ export function ItemImport({ org }: { org: string }) {
   async function run() {
     const payload = rows.flatMap((r, i) => {
       const a = actions[i];
-      return a === "skip" ? [] : [payloadOf(i, r, a, matches[i]?.id ?? null)];
+      return a === "skip" ? [] : [{ ...payloadOf(i, r, a, matches[i]?.id ?? null), stock_add_existing: addToStocked, stock_note: `Importación: ${fileName}` }];
     });
     if (!payload.length || saving) return;
     setSaving(true);
@@ -433,6 +435,15 @@ export function ItemImport({ org }: { org: string }) {
                 <div className="flex h-12 items-stretch border-b bg-popover">
                   <SearchInput label="Buscar en el archivo" placeholder="Buscar por fila, nombre, SKU o código" value={query} onChange={(v) => { setQuery(v); setLimit(PAGE); }} />
                 </div>
+                {!matching && stockedWithQty > 0 && (
+                  <label className="m-4 flex max-w-3xl items-start gap-2 rounded-lg border p-3 text-sm">
+                    <input type="checkbox" className="mt-0.5 size-4" checked={addToStocked} onChange={(e) => setAddToStocked(e.target.checked)} />
+                    <span>
+                      <strong>Sumar la cantidad como lote nuevo</strong> en los {stockedWithQty} items que ya tienen inventario (se guarda con su propio costo y la nota «Importación: {fileName}»).
+                      <span className="block text-xs text-muted-foreground">Si importas este mismo archivo otra vez, no se vuelve a sumar a un item que ya recibió ese lote.</span>
+                    </span>
+                  </label>
+                )}
                 {!matching && (stockKept.length > 0 || stockLost.length > 0) && (
                   <div role="status" className="m-4 flex flex-col gap-1 rounded-lg border border-state-partial/40 bg-state-partial/5 p-3 text-sm">
                     {stockKept.length > 0 && <p><strong>{stockKept.length}</strong> {stockKept.length === 1 ? "fila trae" : "filas traen"} cantidad pero el item ya tiene inventario: <strong>no se sumará</strong> (se guardan solo sus otros datos).</p>}
@@ -485,7 +496,7 @@ export function ItemImport({ org }: { org: string }) {
                               <td className="px-2 py-2 text-xs">
                                 {r.error ? <span className="text-destructive">{r.error}</span>
                                   : rep !== null ? <span className="text-state-partial">Repetida de la fila {rows[rep].line}</span>
-                                  : m ? <span><span className="text-state-quoted">Ya existe</span> <span className="text-muted-foreground">({MATCH_LABEL[m.by]}): {m.name}{m.sku ? ` · ${m.sku}` : ""}</span>{r.quantity !== null && <span className={cn("block", m.hasStock ? "text-state-partial" : "text-muted-foreground")}>{m.hasStock ? "Ya tiene inventario: no se suma la cantidad" : "Sin inventario: se carga la cantidad si se actualiza"}</span>}</span>
+                                  : m ? <span><span className="text-state-quoted">Ya existe</span> <span className="text-muted-foreground">({MATCH_LABEL[m.by]}): {m.name}{m.sku ? ` · ${m.sku}` : ""}</span>{r.quantity !== null && <span className={cn("block", m.hasStock ? "text-state-partial" : "text-muted-foreground")}>{m.hasStock ? (addToStocked && a !== "skip" && a !== "create" ? "Ya tiene inventario: se suma como lote nuevo" : "Ya tiene inventario: no se suma la cantidad") : "Sin inventario: se carga la cantidad si se actualiza"}</span>}</span>
                                   : <span className="text-state-delivered">Nueva</span>}
                               </td>
                               <td className="px-3 py-2">

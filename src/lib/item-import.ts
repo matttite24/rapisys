@@ -220,6 +220,8 @@ export type ImportPayload = {
   part_numbers: string[] | null; description: string | null; unit: string | null; line: string | null; category: string | null;
   retail_price_cents: number | null; margin_percent: number | null;
   stock_qty: number | null; stock_cost_cents: number | null;
+  // Opción de toda la importación: sumar la cantidad como lote nuevo aunque el item ya tenga inventario; la nota identifica el archivo.
+  stock_add_existing?: boolean; stock_note?: string;
 };
 
 export function payloadOf(i: number, r: ItemRow, action: Exclude<RowAction, "skip">, existingId: string | null): ImportPayload {
