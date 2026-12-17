@@ -31,6 +31,7 @@ export async function saveParty(
   const address = text(formData, "address");
   const clientType = text(formData, "client_type");
   const city = text(formData, "city");
+  const tradeName = text(formData, "trade_name");
   const companyContact = text(formData, "company_contact");
   const sellerContact = text(formData, "seller_contact");
 
@@ -48,7 +49,7 @@ export async function saveParty(
   const values = {
     name, ruc: ruc || null, address: address || null,
     ...(kind === "clients" ? { client_type: clientType } : {}),
-    ...(kind === "suppliers" ? { city: city || null, company_contact: companyContact || null, seller_contact: sellerContact || null } : {}),
+    ...(kind === "suppliers" ? { trade_name: tradeName || null, city: city || null, company_contact: companyContact || null, seller_contact: sellerContact || null } : {}),
   };
 
   if (id) {

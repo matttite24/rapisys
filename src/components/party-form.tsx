@@ -50,6 +50,11 @@ function PartyFields({
         {(a11y) => <NumericInput {...a11y} maxLength={13} className="font-mono" defaultValue={party?.ruc ?? ""} />}
       </FormField>
       {kind === "suppliers" && (
+        <FormField name="trade_name" label="Nombre comercial (opcional)" error={errors.trade_name}>
+          {(a11y) => <Input {...a11y} defaultValue={party?.trade_name ?? ""} />}
+        </FormField>
+      )}
+      {kind === "suppliers" && (
         <FormField name="city" label="Ciudad (opcional)" error={errors.city}>
           {(a11y) => <Input {...a11y} defaultValue={party?.city ?? ""} />}
         </FormField>

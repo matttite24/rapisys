@@ -24,7 +24,7 @@ import { createClient } from "@/lib/supabase/server";
 type Params = Promise<{ org: string }>;
 type Search = Promise<Record<string, string | string[] | undefined>>;
 
-type Row = { id: string; name: string; ruc: string | null; city: string | null; address: string | null; company_contact: string | null; seller_contact: string | null };
+type Row = { id: string; name: string; trade_name: string | null; ruc: string | null; city: string | null; address: string | null; company_contact: string | null; seller_contact: string | null };
 
 // Lista de proveedores: razón social, RUC, ciudad, dirección y contactos.
 async function List({ params, searchParams }: { params: Params; searchParams: Search }) {
@@ -39,12 +39,12 @@ async function List({ params, searchParams }: { params: Params; searchParams: Se
   const supabase = await createClient();
   let query = supabase
     .from("suppliers")
-    .select("id, name, ruc, city, address, company_contact, seller_contact", { count: "exact" })
+    .select("id, name, trade_name, ruc, city, address, company_contact, seller_contact", { count: "exact" })
     .eq("organization_id", orgId)
     .order("name")
     .order("id")
     .range(...pageRange(page));
-  query = applySearch(query, ["name", "ruc", "city", "address", "company_contact", "seller_contact"], q);
+  query = applySearch(query, ["name", "trade_name", "ruc", "city", "address", "company_contact", "seller_contact"], q);
   const { data, count, error } = await query;
   if (error) {
     logDbError("proveedores: listado", error);
@@ -61,7 +61,7 @@ async function List({ params, searchParams }: { params: Params; searchParams: Se
       <PageFigures figures={[{ label: total === 1 ? "Proveedor" : "Proveedores", value: String(total), ...(q ? { note: "Resultados de búsqueda" } : {}) }]} />
       <NavPending>
       <SearchBar>
-        <UrlSearch q={q} label="Buscar proveedores" placeholder="Buscar por nombre, RUC, ciudad, dirección o contacto" />
+        <UrlSearch q={q} label="Buscar proveedores" placeholder="Buscar por razón social, nombre comercial, RUC, ciudad, dirección o contacto" />
       </SearchBar>
       <PageSection className="p-0">
                   <div>
@@ -69,6 +69,7 @@ async function List({ params, searchParams }: { params: Params; searchParams: Se
               <TableHeader>
                 <TableRow>
                   <TableHead>Razón social</TableHead>
+                  <TableHead>Nombre comercial</TableHead>
                   <TableHead>RUC</TableHead>
                   <TableHead>Ciudad</TableHead>
                   <TableHead>Dirección</TableHead>
@@ -76,7 +77,7 @@ async function List({ params, searchParams }: { params: Params; searchParams: Se
                   <TableHead>Contacto de vendedor</TableHead>
                 </TableRow>
               </TableHeader>
-              <PendingBody cols={6} empty={rows.length === 0 ? (<>
+              <PendingBody cols={7} empty={rows.length === 0 ? (<>
           q ? (
             <EmptyState fill image={NO_RESULTS_IMAGE}>Ningún proveedor coincide con la búsqueda.</EmptyState>
           ) : (
@@ -90,6 +91,7 @@ async function List({ params, searchParams }: { params: Params; searchParams: Se
                     <TableCell className="p-0">
                       <Link href={`/${org}/proveedores/${r.id}`} className="block px-4 py-3 font-medium underline-offset-4 hover:underline">{r.name}</Link>
                     </TableCell>
+                    <TableCell>{r.trade_name ?? "—"}</TableCell>
                     <TableCell className="num">{r.ruc ?? "—"}</TableCell>
                     <TableCell>{r.city ?? "—"}</TableCell>
                     <TableCell>{r.address ?? "—"}</TableCell>
