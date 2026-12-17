@@ -153,7 +153,7 @@ export function DeliveryList({ org, contractId: id, rows, costs, from = "", to =
       </div>
         <div>
           <Table>
-            <TableHeader>
+            <TableHeader className="top-12">
               <TableRow>
                 <TableHead className="w-10 pr-0">
                   <input type="checkbox" className="size-4 align-middle" checked={allShown} onChange={toggleShown} disabled={shown.length === 0} aria-label="Elegir todas las entregas de la lista para exportar" />

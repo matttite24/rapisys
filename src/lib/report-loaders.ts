@@ -55,6 +55,16 @@ async function billingLinesOf(supabase: SupabaseClient, deliveryId: string): Pro
   }
 }
 
+// Proveedor de cada línea de cobro: el de los productos de la bodega que la cubrieron. Un producto sin proveedor viene de la carga inicial.
+async function suppliersForLines(supabase: SupabaseClient, lineIds: string[]): Promise<Map<string, string> | null> {
+  try {
+    const products = await loadLineProducts(supabase, lineIds, (e) => new Error(e.message));
+    return new Map([...products].map(([id, ps]) => [id, [...new Set(ps.map((p) => p.supplier || "Carga inicial"))].join("; ")]));
+  } catch {
+    return null;
+  }
+}
+
 // Cobro consolidado: entregas vigentes (o las de ?entregas=, o las del rango ?desde=&hasta=) con todas sus líneas y activos.
 export async function loadConsolidated(supabase: SupabaseClient, c: ContractRef, params: URLSearchParams): Promise<ConsolidatedInput | null> {
   const from = queryDate(params.get("desde") ?? undefined);
@@ -94,8 +104,12 @@ export async function loadConsolidated(supabase: SupabaseClient, c: ContractRef,
       list: (listName.get(d.list_id) ?? "—").split(" · ")[0], receivedBy: d.received_by, lines,
     });
   });
-  const assets = await assetsForLines(supabase, refs.map((r) => r.lineId));
-  for (const { lineId, line } of refs) line.assets = assets.get(lineId) ?? [];
+  const [assets, suppliers] = await Promise.all([assetsForLines(supabase, refs.map((r) => r.lineId)), suppliersForLines(supabase, refs.map((r) => r.lineId))]);
+  if (!suppliers) return null;
+  for (const { lineId, line } of refs) {
+    line.assets = assets.get(lineId) ?? [];
+    line.suppliers = suppliers.get(lineId) ?? "";
+  }
   return { contract, deliveries, columns: parseBillingColumns(params.get("cols"), true) };
 }
 
@@ -111,8 +125,12 @@ export async function loadDeliveryBilling(supabase: SupabaseClient, c: ContractR
   ]);
   if (!raw) return null;
   const lines = raw.map(toLine);
-  const assets = await assetsForLines(supabase, raw.map((r) => r.id));
-  lines.forEach((line, i) => { line.assets = assets.get(raw[i].id) ?? []; });
+  const [assets, suppliers] = await Promise.all([assetsForLines(supabase, raw.map((r) => r.id)), suppliersForLines(supabase, raw.map((r) => r.id))]);
+  if (!suppliers) return null;
+  lines.forEach((line, i) => {
+    line.assets = assets.get(raw[i].id) ?? [];
+    line.suppliers = suppliers.get(raw[i].id) ?? "";
+  });
   return {
     contract,
     delivery: {

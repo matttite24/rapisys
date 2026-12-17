@@ -59,6 +59,7 @@ export function billingDetailSheet(name: string, title: string, rows: DetailRow[
         case "part": return l.part_number ?? "";
         case "desc": return l.description;
         case "asset": return l.assets?.length ? l.assets.join("; ") : "—";
+        case "supplier": return l.suppliers || "—";
         case "qty": return l.quantity;
         case "unit": return unitLabel(l.unit);
         case "cost": return l.costCents;

@@ -25,7 +25,7 @@ const formula = (v: ExcelJS.CellValue) => (v as { formula: string }).formula;
 
 describe("reporte de cobro en Excel", () => {
   it("incluye solo las líneas que cuentan, con margen ajustado, y totales con fórmulas", async () => {
-    const ws = await billing({ lines: [line({ marginOverride: 40, assets: ["Excavadora CAT (Caterpillar 320)", "Cargadora"] }), line({ description: "Omitida", excluded: true }), line({ description: "Sin compra", sources: 0, costCents: 0 })] });
+    const ws = await billing({ lines: [line({ marginOverride: 40, assets: ["Excavadora CAT (Caterpillar 320)", "Cargadora"], suppliers: "Ferretería Sur; Carga inicial" }), line({ description: "Omitida", excluded: true }), line({ description: "Sin compra", sources: 0, costCents: 0 })] });
     // Cada fila lleva la fecha de entrega, como fecha real de Excel.
     expect(ws.getCell("B9").value).toBe("Fecha de entrega");
     expect((ws.getCell("B10").value as Date).toISOString().slice(0, 10)).toBe("2026-11-09");
@@ -34,16 +34,19 @@ describe("reporte de cobro en Excel", () => {
     // Activos relacionados con el producto de la línea.
     expect(ws.getCell("E9").value).toBe("Activo");
     expect(ws.getCell("E10").value).toBe("Excavadora CAT (Caterpillar 320); Cargadora");
-    expect(ws.getCell("H10").value).toBe(115);
+    // Proveedor de lo que cubrió la línea.
+    expect(ws.getCell("F9").value).toBe("Proveedor");
+    expect(ws.getCell("F10").value).toBe("Ferretería Sur; Carga inicial");
+    expect(ws.getCell("I10").value).toBe(115);
     // Margen en porcentaje (0–100), con su formato.
-    expect(ws.getCell("I10").value).toBeCloseTo(40);
-    expect(ws.getCell("J10").value).toBeCloseTo(161);
+    expect(ws.getCell("J10").value).toBeCloseTo(40);
+    expect(ws.getCell("K10").value).toBeCloseTo(161);
     // Utilidad de la fila: fórmula valor final − costo, con su resultado.
-    expect(formula(ws.getCell("K10").value)).toBe("J10-H10");
+    expect(formula(ws.getCell("L10").value)).toBe("K10-I10");
     expect(ws.getCell("D11").value).toContain("Total · 1 línea");
-    expect(formula(ws.getCell("H11").value)).toBe("SUM(H10:H10)");
-    expect(formula(ws.getCell("K11").value)).toBe("J11-H11");
-    expect(formula(ws.getCell("I11").value)).toBe("IF(H11>0,K11/H11*100,0)");
+    expect(formula(ws.getCell("I11").value)).toBe("SUM(I10:I10)");
+    expect(formula(ws.getCell("L11").value)).toBe("K11-I11");
+    expect(formula(ws.getCell("J11").value)).toBe("IF(I11>0,L11/I11*100,0)");
   });
 
   it("exporta solo las columnas elegidas y mantiene los totales", async () => {
@@ -120,7 +123,7 @@ describe("consolidado de entregas en Excel", () => {
     expect(sums.some((n) => Math.abs(n - 1234.56) < 0.001)).toBe(true);
     expect(texts.some((t) => /\d\.\d\d$/.test(t))).toBe(false);
     // Con líneas sin valor final, la utilidad del total no es una fórmula (no sería «valor final − costo» de la hoja).
-    const profitTotal = det.getRow(8).getCell(12).value;
+    const profitTotal = det.getRow(8).getCell(13).value;
     expect(typeof profitTotal).toBe("number");
   });
 

@@ -12,6 +12,7 @@ export type BillingExcelLine = {
   costCents: number;
   sources: number;
   unknown: number;
+  suppliers?: string;
   marginOverride: number | null;
   excluded: boolean;
   // Activos (vehículos o maquinaria) con los que se relaciona el producto de la línea; vacío si ninguno.

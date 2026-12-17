@@ -71,7 +71,7 @@ export async function DeliveredItems({ org, id, sp }: { org: string; id: string;
         </div>
         <div>
           <Table>
-            <TableHeader>
+            <TableHeader className="top-12">
               <TableRow>
                 <TableHead>Fecha</TableHead>
                 <TableHead>Entrega</TableHead>

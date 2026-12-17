@@ -7,6 +7,8 @@ export const BILLING_COLUMNS = [
   { key: "part", title: "N.º de parte", width: 20, right: false },
   { key: "desc", title: "Descripción", width: 48, right: false },
   { key: "asset", title: "Activo", width: 34, right: false },
+  // Proveedor de lo que cubrió la línea; si salió de la carga inicial de la bodega (sin proveedor), lo dice.
+  { key: "supplier", title: "Proveedor", width: 28, right: false },
   { key: "qty", title: "Cantidad", width: 11, right: true },
   { key: "unit", title: "Unidad", width: 11, right: true },
   { key: "cost", title: "Costo total (c/IVA)", width: 16, right: true },
