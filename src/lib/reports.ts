@@ -45,6 +45,19 @@ function query(pairs: Record<string, string | undefined>) {
 
 export const REPORTS: readonly ReportDef[] = [
   {
+    id: "adquisicion-pagos",
+    title: "Adquisición y pagos",
+    description: "Cada factura del proceso con sus pagos (fecha real del banco, banco y cuenta), lo comprado, lo entregado, lo que queda en bodega y los servicios.",
+    includes: [
+      "Una fila por pago de cada factura, con la fecha del movimiento del estado de cuenta, el banco y la cuenta.",
+      "Comprado, entregado, remanente en bodega y servicios (comprados y entregados) de cada factura.",
+      "Lo entregado al proceso sin factura aparece como «Carga inicial»; el remanente en dinero del stock de cada proveedor.",
+    ],
+    fields: { dates: true },
+    filename: "adquisicion-y-pagos.xlsx",
+    url: (base, v) => `${base}/reportes/adquisicion-pagos/excel${query({ desde: v.from, hasta: v.to })}`,
+  },
+  {
     id: "cobro-entregas",
     title: "Reporte de todas las entregas",
     description: "El consolidado para cobrar: una fila por entrega y el detalle de cada línea con su costo, margen, valor final y utilidad.",

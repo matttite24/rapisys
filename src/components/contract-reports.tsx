@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { toast } from "sonner";
-import { Analytics01Icon, Cancel01Icon, Car01Icon, ChartAnalysisIcon, CheckListIcon, CreditCardIcon, DeliveryTruck01Icon, ShoppingCart01Icon, Download01Icon, Pdf01Icon, File01Icon, Invoice01Icon, Money03Icon, Package01Icon, Wallet01Icon } from "@hugeicons/core-free-icons";
+import { Analytics01Icon, Coins01Icon, Cancel01Icon, Car01Icon, ChartAnalysisIcon, CheckListIcon, CreditCardIcon, DeliveryTruck01Icon, ShoppingCart01Icon, Download01Icon, Pdf01Icon, File01Icon, Invoice01Icon, Money03Icon, Package01Icon, Wallet01Icon } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon, type IconSvgElement } from "@hugeicons/react";
 import { Button } from "@/components/ui/button";
 import { DatePicker } from "@/components/date-picker";
@@ -39,6 +39,7 @@ function savedColumns(set: ColumnSet): string[] {
 }
 
 const ICONS: Record<string, IconSvgElement> = {
+  "adquisicion-pagos": Coins01Icon,
   "cobro-entregas": Wallet01Icon,
   "cobro-entrega": Analytics01Icon,
   "hoja-entrega": DeliveryTruck01Icon,
@@ -75,7 +76,7 @@ export function ContractReports({ base, deliveries }: { base: string; deliveries
           return (
             <li key={r.id} className="flex">
               <button type="button" onClick={() => setOpenId(r.id)} className="group/report flex w-full flex-col gap-4 rounded-xl border bg-card p-5 text-left transition-colors hover:border-foreground/30 hover:bg-accent/40 focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/30 focus-visible:outline-none">
-                <span className="flex size-10 items-center justify-center rounded-lg bg-primary/10 text-primary">
+                <span className={`flex size-10 items-center justify-center rounded-lg ${r.id === "adquisicion-pagos" ? "bg-amber-400/20 text-amber-600 dark:text-amber-400" : "bg-primary/10 text-primary"}`}>
                   <HugeiconsIcon icon={ICONS[r.id] ?? File01Icon} className="size-5" />
                 </span>
                 <span className="flex-1">

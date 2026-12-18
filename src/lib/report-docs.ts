@@ -3,6 +3,7 @@
 // Los datos salen de los mismos cargadores que el Excel (report-loaders, invoice-data, report-builders), así ambos dicen lo mismo.
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { BILLING_COLUMNS, type BillingColumnKey } from "@/lib/billing-columns";
+import { loadAcquisition } from "@/lib/acquisition-report";
 import { calcOf, omittedWhy, summaryOf, type BillingExcelInput, type BillingExcelLine, type ConsolidatedInput, type ItemsExcelRow } from "@/lib/billing-excel";
 import { queryDate } from "@/lib/date-params";
 import { formatIso } from "@/lib/dates";
@@ -245,6 +246,16 @@ async function invoicesDoc({ supabase, c, orgId, params }: DocContext): Promise<
   return invoicesDocOf({ contract, filters, invoices, payments });
 }
 
+// Adquisición y pagos del proceso: lo calcula la base (acquisition_report) y se arma en acquisition-report.
+async function acquisitionDocOf({ supabase, c, orgId, params }: DocContext): Promise<Loaded<ReportDoc>> {
+  const [doc, contract] = await Promise.all([
+    loadAcquisition(supabase, orgId, c.id, { from: queryDate(params.get("desde") ?? undefined), to: queryDate(params.get("hasta") ?? undefined) }),
+    contractInfo(supabase, c),
+  ]);
+  if (!doc) return null;
+  return { title: doc.title, info: [...contractRows(contract), ...doc.info], sheets: doc.sheets };
+}
+
 // ---------------------------------------------------------------- Registro
 const TITLES: Record<string, string> = {
   ...Object.fromEntries(REPORTS.map((r) => [r.id, r.title])),
@@ -278,6 +289,7 @@ export const REPORT_DOCS: Record<string, DocBuilder> = {
   "hoja-entrega": wrap(({ supabase, c, params }) => loadDeliverySheet(supabase, c, params.get("entrega") ?? "", params), deliveryDoc),
   "items-entregados": wrap(({ supabase, c }) => loadItems(supabase, c), itemsDoc),
   "facturas-pagos": invoicesDoc,
+  "adquisicion-pagos": acquisitionDocOf,
 };
 
 export const reportTitle = (key: string) => TITLES[key] ?? "Reporte";
