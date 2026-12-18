@@ -1,6 +1,6 @@
 import ExcelJS from "exceljs";
 import { describe, expect, it } from "vitest";
-import { acquisitionDoc, type AcqData } from "@/lib/acquisition-report";
+import { acquisitionDoc, filterByPaymentDate, type AcqData } from "@/lib/acquisition-report";
 import { buildTableWorkbook } from "@/lib/table-excel";
 
 const names = new Map([["s1", "Ferretería Sur"], ["s2", "Aceros Norte"]]);
@@ -32,8 +32,8 @@ describe("reporte de adquisición y pagos", () => {
     expect(inv.rows[0].slice(0, 4)).toEqual(["2026-11-10", "Estado de cuenta", "Pichincha", "2200123"]);
     expect(inv.rows[1].slice(0, 2)).toEqual(["2026-11-20", "Registro del pago"]);
     // Montos de la factura solo en su primera fila.
-    expect(inv.rows[0].slice(8)).toEqual([40000, 100000, 60000, 30000, 10000, 5000, 30000]);
-    expect(inv.rows[1].slice(8)).toEqual([50000, null, null, null, null, null, null]);
+    expect(inv.rows[0].slice(9)).toEqual([40000, 100000, 60000, 30000, 10000, 5000, 30000]);
+    expect(inv.rows[1].slice(9)).toEqual([50000, null, null, null, null, null, null]);
     // Factura sin pagos: una fila que lo dice.
     expect(inv.rows[3][4]).toBe("Sin pago registrado");
     // Lo que no tiene factura.
@@ -41,13 +41,23 @@ describe("reporte de adquisición y pagos", () => {
     expect(inv.rows[0][4]).toBe("Transferencia");
     // Nota de crédito aplicada: una fila más, sin banco.
     expect(inv.rows[2].slice(1, 5)).toEqual(["Aplicación de la nota", "Sin banco", "—", "Nota de crédito N.º NC-7"]);
-    expect(inv.rows[2][8]).toBe(10000);
-    expect(inv.rows[4][10]).toBe(1500);
+    expect(inv.rows[2][9]).toBe(10000);
+    expect(inv.rows[4][11]).toBe(1500);
     // Remanente del proveedor: una vez por proveedor; el total cuadra con la bodega (30000 + 20000 + 8000).
-    expect(inv.rows[3][14]).toBe(20000);
-    expect(inv.rows[4][14]).toBe(8000);
-    const col = inv.rows.reduce((t, r) => t + Number(r[14] ?? 0), 0);
+    expect(inv.rows[3][15]).toBe(20000);
+    expect(inv.rows[4][15]).toBe(8000);
+    const col = inv.rows.reduce((t, r) => t + Number(r[15] ?? 0), 0);
     expect(col).toBe(58000);
+  });
+
+  it("trae la fecha de compra y el corte por movimiento bancario deja solo los pagos del período", () => {
+    const [inv] = acquisitionDoc(data, names, banks, []).sheets;
+    expect(inv.cols[7].title).toBe("Fecha de compra");
+    expect(inv.rows[0][7]).toBe("2026-11-05");
+    // Corte por banco: del 15 al 30 de nov. quedan el pago del 20 y la nota del 22; el del 10 y la factura sin pagos salen.
+    const cut = filterByPaymentDate(data.invoices, { from: "2026-11-15", to: "2026-11-30" });
+    expect(cut).toHaveLength(1);
+    expect(cut[0].payments.map((p) => p.id)).toEqual(["y2", "y3"]);
   });
 
   it("sale como Excel con totales", async () => {

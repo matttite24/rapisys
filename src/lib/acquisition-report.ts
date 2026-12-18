@@ -40,7 +40,7 @@ export function acquisitionDoc(
     const head = (i: number): Cell[] => i === 0
       ? [n(inv.payable_cents), n(inv.delivered_cents), n(inv.stock_cents), n(inv.services_cents), n(inv.delivered_services_cents), remnant(inv.supplier_id)]
       : [null, null, null, null, null, null];
-    const who: Cell[] = [supplier(inv.supplier_id), [purchaseCode(inv.seq), inv.number].filter(Boolean).join(" · "), inv.contract_code];
+    const who: Cell[] = [supplier(inv.supplier_id), [purchaseCode(inv.seq), inv.number].filter(Boolean).join(" · "), inv.purchased_on, inv.contract_code];
     if (inv.payments.length === 0) {
       rows.push([null, "", "", "", "Sin pago registrado", ...who, null, ...head(0)]);
       continue;
@@ -53,13 +53,13 @@ export function acquisitionDoc(
   }
   // Lo que no tiene factura (carga inicial y ajustes), por proveedor del lote.
   for (const x of data.initial) {
-    rows.push([null, "", "", "", "—", supplier(x.supplier_id), INITIAL, "", null, null, n(x.delivered_cents), null, null, n(x.delivered_services_cents), remnant(x.supplier_id)]);
+    rows.push([null, "", "", "", "—", supplier(x.supplier_id), INITIAL, null, "", null, null, n(x.delivered_cents), null, null, n(x.delivered_services_cents), remnant(x.supplier_id)]);
   }
   const invoices: TableSheet = {
     name: "Adquisición y pagos", title: "Adquisición y pagos", totalLabel: "Total",
     cols: [
       { title: "Fecha del movimiento bancario", width: 16, fmt: "date" }, { title: "Fecha según", width: 16 }, { title: "Banco", width: 20 }, { title: "Cuenta", width: 18, fmt: "text" },
-      { title: "Movimiento", width: 18 }, { title: "Proveedor", width: 30 }, { title: "Factura", width: 24 }, { title: "Proceso", width: 14 },
+      { title: "Movimiento", width: 18 }, { title: "Proveedor", width: 30 }, { title: "Factura", width: 24 }, { title: "Fecha de compra", width: 14, fmt: "date" }, { title: "Proceso", width: 14 },
       { title: "Monto del pago", width: 14, fmt: "usd", total: true }, { title: "Monto de la factura (comprado)", width: 18, fmt: "usd", total: true },
       { title: "Entregado", width: 14, fmt: "usd", total: true }, { title: "Remanente en bodega", width: 16, fmt: "usd", total: true },
       { title: "Servicios comprados", width: 16, fmt: "usd", total: true }, { title: "Servicios entregados", width: 16, fmt: "usd", total: true },
@@ -78,15 +78,26 @@ export function acquisitionDoc(
   return { title: "Adquisición y pagos", info: [["Facturas", filters.length ? filters.join(" · ") : "Todas"]], sheets: [invoices] };
 }
 
+export function filterByPaymentDate(invoices: AcqInvoice[], range: { from?: string; to?: string }): AcqInvoice[] {
+  const inRange = (iso: string) => (!range.from || iso >= range.from) && (!range.to || iso <= range.to);
+  return invoices
+    .map((inv) => ({ ...inv, payments: inv.payments.filter((p) => inRange(p.bank_on ?? p.recorded_on)) }))
+    .filter((inv) => inv.payments.length > 0);
+}
+
 const chunks = <T,>(xs: T[], size = 100) => Array.from({ length: Math.ceil(xs.length / size) }, (_, i) => xs.slice(i * size, (i + 1) * size));
 
-export async function loadAcquisition(supabase: SupabaseClient, orgId: string, contractId: string, range: { from?: string; to?: string }): Promise<AcqDoc | null> {
-  const { data, error } = await supabase.rpc("acquisition_report", { p_contract: contractId, p_from: range.from || null, p_to: range.to || null });
+// cut = "purchase": las facturas cuya fecha de compra cae en el rango (con todos sus pagos). cut = "bank": todas las facturas, pero solo
+// los pagos cuya fecha (la del banco, o la del registro si aún no está enlazado) cae en el rango; sin pagos en el rango, la factura no sale.
+export async function loadAcquisition(supabase: SupabaseClient, orgId: string, contractId: string, range: { from?: string; to?: string }, cut: "purchase" | "bank" = "purchase"): Promise<AcqDoc | null> {
+  const byBank = cut === "bank" && Boolean(range.from || range.to);
+  const { data, error } = await supabase.rpc("acquisition_report", { p_contract: contractId, p_from: byBank ? null : range.from || null, p_to: byBank ? null : range.to || null });
   if (error || !data) {
     console.error("reporte de adquisición:", error);
     return null;
   }
   const d = data as AcqData;
+  if (byBank) d.invoices = filterByPaymentDate(d.invoices, range);
   const supplierIds = [...new Set([...d.invoices.map((i) => i.supplier_id), ...d.initial.map((i) => i.supplier_id), ...d.suppliers.map((s) => s.supplier_id)].filter((v): v is string => !!v))];
   const [sup, banks] = await Promise.all([
     Promise.all(chunks(supplierIds).map((ids) => supabase.from("suppliers").select("id, name").in("id", ids))),
@@ -95,6 +106,7 @@ export async function loadAcquisition(supabase: SupabaseClient, orgId: string, c
   if (sup.some((r) => r.error) || banks.error) return null;
   const names = new Map(sup.flatMap((r) => (r.data ?? []) as { id: string; name: string }[]).map((s) => [s.id, s.name]));
   const bankMap = new Map(((banks.data ?? []) as { id: string; bank: string; account_number: string }[]).map((b) => [b.id, { bank: b.bank, number: b.account_number }]));
-  const filters = [range.from ? `Desde ${formatIso(range.from)}` : "", range.to ? `Hasta ${formatIso(range.to)}` : ""].filter(Boolean);
+  const filters = [byBank ? "Pagos" : "Facturas", ...(range.from || range.to ? [`${byBank ? "con movimiento bancario" : "con fecha de compra"} del ${range.from ? formatIso(range.from) : "…"} al ${range.to ? formatIso(range.to) : "…"}`] : [])];
+  if (!range.from && !range.to) filters.splice(0, filters.length, "Todas las facturas");
   return acquisitionDoc(d, names, bankMap, filters);
 }

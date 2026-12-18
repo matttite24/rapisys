@@ -60,6 +60,7 @@ function optionTags(def: ReportDef): string[] {
     f.deliveries === "one" ? "Una entrega" : f.deliveries === "many" ? "Entregas" : "",
     f.dates ? "Fechas" : "",
     f.payState ? "Estado de pago" : "",
+    f.cut ? "Corte por fecha" : "",
     f.columns ? "Columnas" : "",
   ].filter(Boolean);
 }
@@ -134,6 +135,7 @@ function ReportPanel({ def, base, deliveries, onClose }: { def: ReportDef; base:
   const [picked, setPicked] = useState<string[]>([]);
   const [one, setOne] = useState("");
   const [payState, setPayState] = useState<"" | "pending" | "paid">("");
+  const [cut, setCut] = useState<"purchase" | "bank">("purchase");
   const [cols, setCols] = useState<string[]>(() => (f.columns ? savedColumns(f.columns) : []));
   const [busy, setBusy] = useState<"" | "excel" | "pdf">("");
   const [error, setError] = useState("");
@@ -144,6 +146,7 @@ function ReportPanel({ def, base, deliveries, onClose }: { def: ReportDef; base:
     deliveries: f.deliveries === "one" ? (one ? [one] : []) : picked,
     cols: f.columns ? cols : undefined,
     payState: payState || undefined,
+    cut: f.cut && cut === "bank" ? "bank" : undefined,
   };
   const problem = missingField(def, values);
   const set = f.columns ? COLUMN_SETS[f.columns] : null;
@@ -184,6 +187,7 @@ function ReportPanel({ def, base, deliveries, onClose }: { def: ReportDef; base:
     f.deliveries === "one" ? (one ? deliveryName(deliveries.find((d) => d.id === one) ?? { id: "", number: 0, date: "" }) : "") : "",
     f.deliveries === "many" ? (picked.length ? `${picked.length} ${picked.length === 1 ? "entrega" : "entregas"}` : "Todas las entregas") : "",
     f.payState && payState ? (payState === "pending" ? "Con saldo" : "Pagadas") : "",
+    f.cut && cut === "bank" ? "Por movimiento bancario" : "",
     f.dates && (from || to) ? `${from ? formatIso(from) : "…"} – ${to ? formatIso(to) : "…"}` : "",
     set ? `${cols.length} de ${set.columns.length} columnas` : "",
   ].filter(Boolean).join(" · ");
@@ -213,7 +217,7 @@ function ReportPanel({ def, base, deliveries, onClose }: { def: ReportDef; base:
             )}
             {f.dates && (
               <fieldset className="grid gap-3 sm:grid-cols-2">
-                <legend className="sr-only">{f.payState ? "Fecha de factura" : "Fecha de entrega"}</legend>
+                <legend className="sr-only">{f.cut ? (cut === "bank" ? "Fecha del movimiento bancario" : "Fecha de compra") : f.payState ? "Fecha de factura" : "Fecha de entrega"}</legend>
                 {([["desde", "Desde (opcional)", from, setFrom], ["hasta", "Hasta (opcional)", to, setTo]] as const).map(([key, label, value, setValue]) => (
                   <div key={key} className="flex flex-col gap-1.5 text-sm">
                     <label htmlFor={`report-${key}`} className="text-muted-foreground">{label}</label>
@@ -235,6 +239,20 @@ function ReportPanel({ def, base, deliveries, onClose }: { def: ReportDef; base:
                 ))}
               </fieldset>
             )}
+          </Block>
+        )}
+
+        {f.cut && (
+          <Block title="Cortar por">
+            <NativeSelect className="w-full" aria-label="Cortar por" value={cut} onChange={(e) => setCut(e.target.value as typeof cut)}>
+              <option value="purchase">Fecha de compra de la factura</option>
+              <option value="bank">Fecha del movimiento bancario del pago</option>
+            </NativeSelect>
+            <p className="text-xs text-muted-foreground">
+              {cut === "bank"
+                ? "Solo salen los pagos hechos dentro del período, con su factura."
+                : "Salen las facturas compradas dentro del período, con todos sus pagos."}
+            </p>
           </Block>
         )}
 

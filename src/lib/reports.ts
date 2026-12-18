@@ -13,6 +13,8 @@ export type ReportFields = {
   columns?: ColumnSet;
   // Estado de pago de las facturas: todas, con saldo o pagadas.
   payState?: boolean;
+  // Qué fecha corta el reporte de adquisición: la de compra de la factura o la del movimiento bancario.
+  cut?: boolean;
 };
 
 export type ReportValues = {
@@ -22,6 +24,7 @@ export type ReportValues = {
   deliveries?: string[];
   cols?: string[];
   payState?: "pending" | "paid";
+  cut?: "purchase" | "bank";
 };
 
 export type ReportDef = {
@@ -53,9 +56,9 @@ export const REPORTS: readonly ReportDef[] = [
       "Comprado, entregado, remanente en bodega y servicios (comprados y entregados) de cada factura.",
       "Lo entregado al proceso sin factura aparece como «Carga inicial»; el remanente en dinero del stock de cada proveedor.",
     ],
-    fields: { dates: true },
+    fields: { dates: true, cut: true },
     filename: "adquisicion-y-pagos.xlsx",
-    url: (base, v) => `${base}/reportes/adquisicion-pagos/excel${query({ desde: v.from, hasta: v.to })}`,
+    url: (base, v) => `${base}/reportes/adquisicion-pagos/excel${query({ desde: v.from, hasta: v.to, corte: v.cut === "bank" ? "banco" : undefined })}`,
   },
   {
     id: "cobro-entregas",
@@ -208,6 +211,7 @@ export function reportPdfUrl(def: ReportDef, base: string, v: ReportValues, page
     entrega: def.fields.deliveries === "one" ? v.deliveries?.[0] : undefined,
     cols: v.cols?.join(","),
     estado: v.payState,
+    corte: v.cut === "bank" ? "banco" : undefined,
   })}`;
 }
 
