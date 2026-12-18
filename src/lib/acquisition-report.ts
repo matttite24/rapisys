@@ -89,9 +89,11 @@ const chunks = <T,>(xs: T[], size = 100) => Array.from({ length: Math.ceil(xs.le
 
 // cut = "purchase": las facturas cuya fecha de compra cae en el rango (con todos sus pagos). cut = "bank": todas las facturas, pero solo
 // los pagos cuya fecha (la del banco, o la del registro si aún no está enlazado) cae en el rango; sin pagos en el rango, la factura no sale.
-export async function loadAcquisition(supabase: SupabaseClient, orgId: string, contractId: string, range: { from?: string; to?: string }, cut: "purchase" | "bank" = "purchase"): Promise<AcqDoc | null> {
-  const byBank = cut === "bank" && Boolean(range.from || range.to);
-  const { data, error } = await supabase.rpc("acquisition_report", { p_contract: contractId, p_from: byBank ? null : range.from || null, p_to: byBank ? null : range.to || null });
+export async function loadAcquisition(supabase: SupabaseClient, orgId: string, contractId: string, range: { from?: string; to?: string }, cut: "purchase" | "bank" | "delivery" = "purchase"): Promise<AcqDoc | null> {
+  const ranged = Boolean(range.from || range.to);
+  const byBank = cut === "bank" && ranged;
+  const byDelivery = cut === "delivery" && ranged;
+  const { data, error } = await supabase.rpc("acquisition_report", { p_contract: contractId, p_from: byBank ? null : range.from || null, p_to: byBank ? null : range.to || null, p_cut: byDelivery ? "delivery" : "purchase" });
   if (error || !data) {
     console.error("reporte de adquisición:", error);
     return null;
@@ -106,7 +108,7 @@ export async function loadAcquisition(supabase: SupabaseClient, orgId: string, c
   if (sup.some((r) => r.error) || banks.error) return null;
   const names = new Map(sup.flatMap((r) => (r.data ?? []) as { id: string; name: string }[]).map((s) => [s.id, s.name]));
   const bankMap = new Map(((banks.data ?? []) as { id: string; bank: string; account_number: string }[]).map((b) => [b.id, { bank: b.bank, number: b.account_number }]));
-  const filters = [byBank ? "Pagos" : "Facturas", ...(range.from || range.to ? [`${byBank ? "con movimiento bancario" : "con fecha de compra"} del ${range.from ? formatIso(range.from) : "…"} al ${range.to ? formatIso(range.to) : "…"}`] : [])];
+  const filters = [byBank ? "Pagos" : "Facturas", ...(range.from || range.to ? [`${byBank ? "con movimiento bancario" : byDelivery ? "con entregas" : "con fecha de compra"} del ${range.from ? formatIso(range.from) : "…"} al ${range.to ? formatIso(range.to) : "…"}`] : [])];
   if (!range.from && !range.to) filters.splice(0, filters.length, "Todas las facturas");
   return acquisitionDoc(d, names, bankMap, filters);
 }

@@ -13,7 +13,7 @@ export type ReportFields = {
   columns?: ColumnSet;
   // Estado de pago de las facturas: todas, con saldo o pagadas.
   payState?: boolean;
-  // Qué fecha corta el reporte de adquisición: la de compra de la factura o la del movimiento bancario.
+  // Qué fecha corta el reporte de adquisición: la de compra de la factura, la del movimiento bancario o la de entrega.
   cut?: boolean;
 };
 
@@ -24,7 +24,7 @@ export type ReportValues = {
   deliveries?: string[];
   cols?: string[];
   payState?: "pending" | "paid";
-  cut?: "purchase" | "bank";
+  cut?: "purchase" | "bank" | "delivery";
 };
 
 export type ReportDef = {
@@ -46,6 +46,9 @@ function query(pairs: Record<string, string | undefined>) {
   return p.size ? `?${p}` : "";
 }
 
+// Corte del reporte de adquisición en la dirección (la compra es el corte por defecto: no se manda).
+const CUT_PARAM = { purchase: undefined, bank: "banco", delivery: "entrega" } as const;
+
 export const REPORTS: readonly ReportDef[] = [
   {
     id: "adquisicion-pagos",
@@ -58,7 +61,7 @@ export const REPORTS: readonly ReportDef[] = [
     ],
     fields: { dates: true, cut: true },
     filename: "adquisicion-y-pagos.xlsx",
-    url: (base, v) => `${base}/reportes/adquisicion-pagos/excel${query({ desde: v.from, hasta: v.to, corte: v.cut === "bank" ? "banco" : undefined })}`,
+    url: (base, v) => `${base}/reportes/adquisicion-pagos/excel${query({ desde: v.from, hasta: v.to, corte: CUT_PARAM[v.cut ?? "purchase"] })}`,
   },
   {
     id: "cobro-entregas",
@@ -211,7 +214,7 @@ export function reportPdfUrl(def: ReportDef, base: string, v: ReportValues, page
     entrega: def.fields.deliveries === "one" ? v.deliveries?.[0] : undefined,
     cols: v.cols?.join(","),
     estado: v.payState,
-    corte: v.cut === "bank" ? "banco" : undefined,
+    corte: CUT_PARAM[v.cut ?? "purchase"],
   })}`;
 }
 

@@ -249,7 +249,7 @@ async function invoicesDoc({ supabase, c, orgId, params }: DocContext): Promise<
 // Adquisición y pagos del proceso: lo calcula la base (acquisition_report) y se arma en acquisition-report.
 async function acquisitionDocOf({ supabase, c, orgId, params }: DocContext): Promise<Loaded<ReportDoc>> {
   const [doc, contract] = await Promise.all([
-    loadAcquisition(supabase, orgId, c.id, { from: queryDate(params.get("desde") ?? undefined), to: queryDate(params.get("hasta") ?? undefined) }, params.get("corte") === "banco" ? "bank" : "purchase"),
+    loadAcquisition(supabase, orgId, c.id, { from: queryDate(params.get("desde") ?? undefined), to: queryDate(params.get("hasta") ?? undefined) }, params.get("corte") === "banco" ? "bank" : params.get("corte") === "entrega" ? "delivery" : "purchase"),
     contractInfo(supabase, c),
   ]);
   if (!doc) return null;

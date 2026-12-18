@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { toast } from "sonner";
 import { Analytics01Icon, Coins01Icon, Cancel01Icon, Car01Icon, ChartAnalysisIcon, CheckListIcon, CreditCardIcon, DeliveryTruck01Icon, ShoppingCart01Icon, Download01Icon, Pdf01Icon, File01Icon, Invoice01Icon, Money03Icon, Package01Icon, Wallet01Icon } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon, type IconSvgElement } from "@hugeicons/react";
@@ -10,7 +10,8 @@ import { NativeSelect } from "@/components/ui/native-select";
 import { Sheet, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { columnsFor } from "@/lib/billing-columns";
 import { DELIVERY_COLUMNS } from "@/lib/delivery-columns";
-import { formatIso } from "@/lib/dates";
+import { formatIso, todayEcuador } from "@/lib/dates";
+import { recentMonths } from "@/lib/months";
 import { downloadFile } from "@/lib/download-file";
 import { REPORTS, missingField, reportPdfUrl, type ColumnSet, type ReportDef, type ReportValues } from "@/lib/reports";
 
@@ -135,7 +136,8 @@ function ReportPanel({ def, base, deliveries, onClose }: { def: ReportDef; base:
   const [picked, setPicked] = useState<string[]>([]);
   const [one, setOne] = useState("");
   const [payState, setPayState] = useState<"" | "pending" | "paid">("");
-  const [cut, setCut] = useState<"purchase" | "bank">("purchase");
+  const months = useMemo(() => recentMonths(todayEcuador()), []);
+  const [cut, setCut] = useState<"purchase" | "bank" | "delivery">("purchase");
   const [cols, setCols] = useState<string[]>(() => (f.columns ? savedColumns(f.columns) : []));
   const [busy, setBusy] = useState<"" | "excel" | "pdf">("");
   const [error, setError] = useState("");
@@ -146,7 +148,7 @@ function ReportPanel({ def, base, deliveries, onClose }: { def: ReportDef; base:
     deliveries: f.deliveries === "one" ? (one ? [one] : []) : picked,
     cols: f.columns ? cols : undefined,
     payState: payState || undefined,
-    cut: f.cut && cut === "bank" ? "bank" : undefined,
+    cut: f.cut && cut !== "purchase" ? cut : undefined,
   };
   const problem = missingField(def, values);
   const set = f.columns ? COLUMN_SETS[f.columns] : null;
@@ -187,7 +189,7 @@ function ReportPanel({ def, base, deliveries, onClose }: { def: ReportDef; base:
     f.deliveries === "one" ? (one ? deliveryName(deliveries.find((d) => d.id === one) ?? { id: "", number: 0, date: "" }) : "") : "",
     f.deliveries === "many" ? (picked.length ? `${picked.length} ${picked.length === 1 ? "entrega" : "entregas"}` : "Todas las entregas") : "",
     f.payState && payState ? (payState === "pending" ? "Con saldo" : "Pagadas") : "",
-    f.cut && cut === "bank" ? "Por movimiento bancario" : "",
+    f.cut && cut !== "purchase" ? (cut === "bank" ? "Por movimiento bancario" : "Por fecha de entrega") : "",
     f.dates && (from || to) ? `${from ? formatIso(from) : "…"} – ${to ? formatIso(to) : "…"}` : "",
     set ? `${cols.length} de ${set.columns.length} columnas` : "",
   ].filter(Boolean).join(" · ");
@@ -216,8 +218,23 @@ function ReportPanel({ def, base, deliveries, onClose }: { def: ReportDef; base:
               </NativeSelect>
             )}
             {f.dates && (
+              <NativeSelect
+                className="w-full"
+                aria-label="Mes"
+                value={months.find((m) => m.from === from && m.to === to)?.value ?? ""}
+                onChange={(e) => {
+                  const m = months.find((x) => x.value === e.target.value);
+                  setFrom(m?.from ?? "");
+                  setTo(m?.to ?? "");
+                }}
+              >
+                <option value="">{from || to ? "Rango personalizado" : "Todo el período"}</option>
+                {months.map((m) => <option key={m.value} value={m.value}>{m.label}</option>)}
+              </NativeSelect>
+            )}
+            {f.dates && (
               <fieldset className="grid gap-3 sm:grid-cols-2">
-                <legend className="sr-only">{f.cut ? (cut === "bank" ? "Fecha del movimiento bancario" : "Fecha de compra") : f.payState ? "Fecha de factura" : "Fecha de entrega"}</legend>
+                <legend className="sr-only">{f.cut ? (cut === "bank" ? "Fecha del movimiento bancario" : cut === "delivery" ? "Fecha de entrega" : "Fecha de compra") : f.payState ? "Fecha de factura" : "Fecha de entrega"}</legend>
                 {([["desde", "Desde (opcional)", from, setFrom], ["hasta", "Hasta (opcional)", to, setTo]] as const).map(([key, label, value, setValue]) => (
                   <div key={key} className="flex flex-col gap-1.5 text-sm">
                     <label htmlFor={`report-${key}`} className="text-muted-foreground">{label}</label>
@@ -247,11 +264,14 @@ function ReportPanel({ def, base, deliveries, onClose }: { def: ReportDef; base:
             <NativeSelect className="w-full" aria-label="Cortar por" value={cut} onChange={(e) => setCut(e.target.value as typeof cut)}>
               <option value="purchase">Fecha de compra de la factura</option>
               <option value="bank">Fecha del movimiento bancario del pago</option>
+              <option value="delivery">Fecha de entrega</option>
             </NativeSelect>
             <p className="text-xs text-muted-foreground">
               {cut === "bank"
                 ? "Solo salen los pagos hechos dentro del período, con su factura."
-                : "Salen las facturas compradas dentro del período, con todos sus pagos."}
+                : cut === "delivery"
+                  ? "Salen las facturas con entregas dentro del período; «Entregado» cuenta solo lo entregado en esas fechas."
+                  : "Salen las facturas compradas dentro del período, con todos sus pagos."}
             </p>
           </Block>
         )}
