@@ -46,9 +46,8 @@ export function billingDetailSheet(name: string, title: string, rows: DetailRow[
   const pending = calcs.filter((x) => !x.calc.counts && !x.r.line.excluded && x.r.line.sources > 0);
   const listed = calcs.filter((x) => x.calc.counts || pending.includes(x));
   const omitted = rows.length - listed.length;
-  const withObs = pending.length > 0 && base.length > 0;
 
-  const cols: TableCol[] = [...base.map((c) => ({ title: c.title, width: c.width, fmt: BILLING_FMT[c.key], key: c.key, formula: BILLING_FORMULA[c.key] })), ...(withObs ? [{ title: "Observación", width: 26 }] : [])];
+  const cols: TableCol[] = [...base.map((c) => ({ title: c.title, width: c.width, fmt: BILLING_FMT[c.key], key: c.key, formula: BILLING_FORMULA[c.key] }))];
   const out: Cell[][] = listed.map(({ r: { line: l, delivery, dateIso }, calc }, i) => {
     const waiting = !calc.counts;
     const value = (k: BillingColumnKey): Cell => {
@@ -68,7 +67,7 @@ export function billingDetailSheet(name: string, title: string, rows: DetailRow[
         case "profit": return waiting ? "—" : (calc.profitCents ?? 0);
       }
     };
-    return [...base.map((c) => value(c.key)), ...(withObs ? [waiting ? "Sin precio referencial: no suma en valor final ni utilidad" : ""] : [])];
+    return base.map((c) => value(c.key));
   });
 
   // Costo: todas las líneas listadas. Valor final, utilidad y margen: solo las que tienen valor final.

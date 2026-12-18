@@ -145,8 +145,9 @@ describe("líneas con costo pero sin precio referencial", () => {
     // Se lista la línea con costo y sin precio, marcada como que no suma.
     expect(joined).toContain("Sin precio");
     expect(joined).not.toContain("Sin precio (sin precio referencial");
-    expect(joined).toContain("Observación");
-    expect(joined).toContain("Sin precio referencial: no suma");
+    // Sin columna de observación: la nota al pie explica las líneas en gris.
+    expect(joined).not.toContain("Observación");
+    expect(joined).toContain("sin valor final");
     // La omitida en Utilidad y la que no tiene nada asignado siguen fuera.
     expect(joined).not.toContain("Omitida");
     expect(joined).not.toContain("Sin compra");

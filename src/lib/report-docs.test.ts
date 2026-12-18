@@ -25,11 +25,11 @@ describe("documentos de reportes (PDF)", () => {
     });
     expect(doc.warning).toMatch(/ANULADA/);
     const [s] = doc.sheets;
-    expect(s.cols.map((c) => c.title)).toEqual(["N.º", "Descripción", "Costo total (c/IVA)", "Valor final", "Utilidad generada", "Observación"]);
-    expect(s.rows).toEqual([[1, "Filtro", 11500, 20000, 8500, ""], [2, "Sin precio", 5000, "—", "—", "Sin precio referencial: no suma en valor final ni utilidad"]]);
+    expect(s.cols.map((c) => c.title)).toEqual(["N.º", "Descripción", "Costo total (c/IVA)", "Valor final", "Utilidad generada"]);
+    expect(s.rows).toEqual([[1, "Filtro", 11500, 20000, 8500], [2, "Sin precio", 5000, "—", "—"]]);
     expect(s.muted).toEqual([1]);
     // Costo de todo lo listado (115 + 50); valor y utilidad solo de lo que tiene valor final: 200 y 200 − 115 = 85.
-    expect(s.totals).toEqual([null, "Total · 2 líneas (1 sin valor final)", 16500, 20000, 8500, null]);
+    expect(s.totals).toEqual([null, "Total · 2 líneas (1 sin valor final)", 16500, 20000, 8500]);
     expect(s.notes!.join(" ")).toContain("1 línea no se incluye en este reporte: 1 omitidas en Utilidad");
   });
 
