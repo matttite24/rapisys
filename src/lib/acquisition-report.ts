@@ -72,7 +72,7 @@ export function acquisitionDoc(
       "Fecha del movimiento bancario = la del movimiento del estado de cuenta enlazado al pago; si todavía no está enlazado, la fecha del registro del pago (columna «Fecha según»).",
       "Valores con IVA y transporte. Entregado = costo de lo asignado a líneas con entrega vigente. Remanente en bodega = lo que queda en los lotes de esa factura, a su costo (sin servicios).",
       "Remanente del proveedor = valor en dinero del stock que le queda en bodega hoy (todas sus facturas y su carga inicial); va una vez por proveedor y no depende del rango de fechas.",
-      `«${INITIAL}»: lo entregado a este proceso desde la bodega sin factura (carga inicial o ajustes), por proveedor del lote.`,
+      `«${INITIAL}»: lo entregado a este proceso desde la bodega sin factura (carga inicial o ajustes), por proveedor del lote; con un rango de fechas, solo lo de entregas dentro de él.`,
     ],
   };
   return { title: "Adquisición y pagos", info: [["Facturas", filters.length ? filters.join(" · ") : "Todas"]], sheets: [invoices] };
@@ -93,7 +93,9 @@ export async function loadAcquisition(supabase: SupabaseClient, orgId: string, c
   const ranged = Boolean(range.from || range.to);
   const byBank = cut === "bank" && ranged;
   const byDelivery = cut === "delivery" && ranged;
-  const { data, error } = await supabase.rpc("acquisition_report", { p_contract: contractId, p_from: byBank ? null : range.from || null, p_to: byBank ? null : range.to || null, p_cut: byDelivery ? "delivery" : "purchase" });
+  // Por banco, la base trae todas las facturas (p_cut «bank») y las fechas solo filtran la carga inicial por fecha de entrega; los
+  // pagos del rango se eligen aquí.
+  const { data, error } = await supabase.rpc("acquisition_report", { p_contract: contractId, p_from: range.from || null, p_to: range.to || null, p_cut: byBank ? "bank" : byDelivery ? "delivery" : "purchase" });
   if (error || !data) {
     console.error("reporte de adquisición:", error);
     return null;

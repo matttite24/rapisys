@@ -416,7 +416,7 @@ const revisionServicios: Builder = async ({ supabase, contractId }) => {
 };
 
 // Lo comprado que no se asignó a ninguna línea (pestaña Remanentes).
-type Remnant = { seq: number; number: string | null; purchased_on: string; supplier: string; item_name: string; sku: string | null; quantity: number; assigned: number; remaining: number; value_cents: number };
+type Remnant = { seq: number; number: string | null; purchased_on: string; supplier: string; item_name: string; sku: string | null; is_service?: boolean; quantity: number; assigned: number; remaining: number; value_cents: number };
 const revisionRemanentes: Builder = async ({ supabase, contractId }) => {
   const rows: Remnant[] = [];
   for (let offset = 0, total = Infinity; offset < total; offset += 200) {
@@ -433,13 +433,13 @@ const revisionRemanentes: Builder = async ({ supabase, contractId }) => {
     sheets: [{
       name: "Remanentes", title: "Remanentes del proceso", totalLabel: "Total",
       cols: [
-        { title: "Fecha", width: 13 }, { title: "Factura", width: 11 }, { title: "N.º de factura", width: 20, fmt: "text" }, { title: "Proveedor", width: 30 }, { title: "Producto", width: 42 },
-        { title: "SKU", width: 14, fmt: "text" }, { title: "Comprado", width: 11, fmt: "qty", total: true }, { title: "Asignado", width: 11, fmt: "qty", total: true },
+        { title: "Fecha", width: 13 }, { title: "Factura", width: 11 }, { title: "N.º de factura", width: 20, fmt: "text" }, { title: "Proveedor", width: 30 }, { title: "Producto o servicio", width: 42 },
+        { title: "Tipo", width: 11 }, { title: "SKU", width: 14, fmt: "text" }, { title: "Comprado", width: 11, fmt: "qty", total: true }, { title: "Asignado", width: 11, fmt: "qty", total: true },
         { title: "Remanente", width: 11, fmt: "qty", total: true }, { title: "Valor c/IVA", width: 16, fmt: "usd", total: true },
       ],
-      rows: rows.map((r) => [formatIso(r.purchased_on), purchaseCode(Number(r.seq)), r.number ?? "", r.supplier, r.item_name, r.sku ?? "", Number(r.quantity), Number(r.assigned), Number(r.remaining), Number(r.value_cents)]),
+      rows: rows.map((r) => [formatIso(r.purchased_on), purchaseCode(Number(r.seq)), r.number ?? "", r.supplier, r.item_name, r.is_service ? "Servicio" : "Producto", r.sku ?? "", Number(r.quantity), Number(r.assigned), Number(r.remaining), Number(r.value_cents)]),
       empty: "No hay remanentes: todo lo comprado está asignado a una línea.",
-      notes: ["Remanente = unidades de las facturas del proceso que no se asignaron a ninguna línea en Abastecimiento."],
+      notes: ["Remanente = unidades de las facturas del proceso (productos y servicios) que no se asignaron a ninguna línea en Abastecimiento."],
     }],
   };
 };

@@ -102,7 +102,7 @@ describe("reportes de tablas del proceso", () => {
       contract_remnants: { total: 1, rows: [{ seq: 4, number: "001-002", purchased_on: "2026-11-05", supplier: "Proveedor A", item_name: "Filtro", sku: "F-1", quantity: 10, assigned: 6, remaining: 4, value_cents: 4600 }] },
     });
     const built = (await REPORT_BUILDERS["revision-remanentes"](ctx(supabase)))!;
-    expect(cells(built.sheets[0])).toBe("05 nov 2026|FC-0004|001-002|Proveedor A|Filtro|F-1|10|6|4|4600");
+    expect(cells(built.sheets[0])).toBe("05 nov 2026|FC-0004|001-002|Proveedor A|Filtro|Producto|F-1|10|6|4|4600");
   });
 
   it("gastos de Revisión junta el resumen de utilidad y la lista de gastos", async () => {

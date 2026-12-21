@@ -399,14 +399,12 @@ export function ServiceMode({ rc, target }: { rc: Reconcile; target: Target }) {
         ) : rows.length === 0 ? (
           <p className="px-4 py-4 text-sm text-muted-foreground">Ningún servicio coincide.</p>
         ) : (
-          <>
-            <GroupBar label={onlyAvailable ? "Servicios disponibles" : "Servicios"} count={rows.length} />
-            <ul className="divide-y">
-              {rows.map((l) => (
-                <LineRow key={l.id} rc={rc} line={l} target={target} nameFirst />
-              ))}
-            </ul>
-          </>
+          // Sin barra de grupo encima: la cuenta ya está en el interruptor, y así las tarjetas tienen más alto.
+          <ul className="flex flex-col gap-3 p-3">
+            {rows.map((l) => (
+              <LineRow key={l.id} rc={rc} line={l} target={target} nameFirst />
+            ))}
+          </ul>
         )}
       </div>
     </div>
@@ -501,32 +499,40 @@ export function LineRow({ rc, line: l, target, nameFirst }: { rc: Reconcile; lin
     </span>
   );
   if (nameFirst) {
-    // Compacta: los nombres de servicio suelen ser largos, así que van en hasta dos líneas (el completo al pasar el cursor) y la
-    // factura, el proveedor y el código comparten una sola línea debajo.
-    const from = [l.invoice?.supplier || (l.invoice ? "Sin proveedor" : ""), l.invoice?.number, l.code].filter(Boolean).join(" · ");
+    // Tarjeta ancha: los nombres de servicio suelen ser largos, así que se leen completos arriba; debajo, en su propia franja, de
+    // qué factura y proveedor sale, el código, el costo y cuánto queda.
     return (
-      <li id={`rc-line-${l.id}`} className={cn(selected && "bg-accent/60", done && !selected && "opacity-60")}>
-        <SelectableRow
-          selected={selected}
-          onActivate={() => rc.pick(selected ? null : l)}
-          className={cn("flex w-full flex-col gap-0.5 px-4 py-2.5 text-left hover:bg-accent/60", selected && "shadow-[inset_4px_0_0_var(--primary)]")}
-        >
-          <span className="flex items-start justify-between gap-3">
-            <span className="flex min-w-0 items-start gap-1.5 text-sm leading-snug font-medium">
-              {l.isService && <HugeiconsIcon icon={Wrench01Icon} aria-label="Servicio" className="mt-0.5 size-3.5 shrink-0 text-muted-foreground" />}
-              <span className="line-clamp-2 break-words" title={l.name}>{l.name}</span>
+      <li
+        id={`rc-line-${l.id}`}
+        className={cn(
+          "overflow-hidden rounded-lg border bg-background transition-colors",
+          selected ? "border-primary ring-1 ring-primary" : "hover:border-foreground/30",
+          done && !selected && "opacity-60",
+        )}
+      >
+        <SelectableRow selected={selected} onActivate={() => rc.pick(selected ? null : l)} className="flex w-full flex-col text-left">
+          <span className="flex items-start gap-3 p-4">
+            <span aria-hidden className="flex size-9 shrink-0 items-center justify-center rounded-md bg-muted text-muted-foreground">
+              <HugeiconsIcon icon={Wrench01Icon} className="size-4.5" />
             </span>
-            <StockBadge line={l} />
+            <span className="min-w-0 flex-1 text-[0.9375rem] leading-snug font-medium break-words">{l.name}</span>
+            <ItemEditButton org={rc.org} itemId={l.itemId} label={`Editar «${l.name}»`} className="-mt-1 -mr-2 size-7 shrink-0 text-muted-foreground" />
           </span>
-          <span className="flex items-center justify-between gap-3">
-            <span className="flex min-w-0 items-center gap-1 text-xs text-muted-foreground">
-              <span className="truncate" title={from}>{from}</span>
-              <ItemEditButton org={rc.org} itemId={l.itemId} label={`Editar «${l.name}»`} className="-my-1 size-6 shrink-0 text-muted-foreground" />
+          <span className="grid grid-cols-[minmax(0,1fr)_auto] items-end gap-x-4 gap-y-1 border-t bg-surface-strong/60 px-4 py-3 text-xs">
+            <span className="flex min-w-0 flex-col gap-0.5 text-muted-foreground">
+              <span className="truncate text-foreground" title={l.invoice?.supplier}>{l.invoice?.supplier || "Sin proveedor"}</span>
+              <span className="truncate font-mono">
+                {l.invoice?.number ? `Factura ${l.invoice.number}` : ""}
+                {l.code && <span className="opacity-70"> · {l.code}</span>}
+              </span>
             </span>
-            {cost}
+            <span className="flex flex-col items-end gap-1">
+              {cost}
+              <StockBadge line={l} />
+            </span>
           </span>
         </SelectableRow>
-        {selected && <AssignTo rc={rc} target={target} />}
+        {selected && <div className="border-t"><AssignTo rc={rc} target={target} /></div>}
       </li>
     );
   }

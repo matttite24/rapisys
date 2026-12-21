@@ -4,6 +4,7 @@ import { PageFigures, type PageFigure } from "@/components/page-shortcuts";
 import { PageSection } from "@/components/page-section";
 import { Pager } from "@/components/pager";
 import { ServicesPanel, serviceRows } from "@/components/contract-services";
+import { Badge } from "@/components/ui/badge";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { formatIso } from "@/lib/dates";
 import { ok } from "@/lib/db-error";
@@ -49,7 +50,7 @@ export async function ServicesView({ supabase, org, id }: { supabase: Supabase; 
   );
 }
 
-type RemnantRow = { id: string; purchase_id: string; seq: number; number: string | null; purchased_on: string; supplier: string; item_name: string; sku: string | null; quantity: number; assigned: number; received_qty: number; remaining: number; value_cents: number };
+type RemnantRow = { id: string; purchase_id: string; seq: number; number: string | null; purchased_on: string; supplier: string; item_name: string; sku: string | null; is_service?: boolean; quantity: number; assigned: number; received_qty: number; remaining: number; value_cents: number };
 
 // Una página de remanentes: líneas de las facturas del proceso con unidades que no se asignaron a ninguna línea en Abastecimiento.
 async function remnantRows(supabase: Supabase, contractId: string, page: number) {
@@ -61,18 +62,35 @@ async function remnantRows(supabase: Supabase, contractId: string, page: number)
   };
 }
 
+// Tipo de la línea de la factura: producto (mercadería) o servicio (torno, reparación…).
+function TypeBadge({ service }: { service: boolean }) {
+  return (
+    <Badge
+      variant="secondary"
+      className={
+        service
+          ? "rounded-md bg-amber-500/15 px-2 py-0.5 text-xs font-medium tracking-normal text-amber-800 normal-case dark:text-amber-300"
+          : "rounded-md bg-muted px-2 py-0.5 text-xs font-medium tracking-normal text-muted-foreground normal-case"
+      }
+    >
+      {service ? "Servicio" : "Producto"}
+    </Badge>
+  );
+}
+
 function RemnantsPanel({ view, base, page }: { view: Awaited<ReturnType<typeof remnantRows>>; base: string; page: number }) {
   return (
     <PageSection className="p-0">
       {view.rows.length === 0 ? (
-        <p className="p-6 text-sm text-muted-foreground">No hay remanentes: todo lo comprado en las facturas del proceso está asignado a una línea.</p>
+        <p className="p-6 text-sm text-muted-foreground">No hay remanentes: todo lo comprado en las facturas del proceso (productos y servicios) está asignado a una línea.</p>
       ) : (
         <Table>
           <TableHeader>
             <TableRow>
               <TableHead>Factura</TableHead>
               <TableHead>Proveedor</TableHead>
-              <TableHead>Producto</TableHead>
+              <TableHead>Producto o servicio</TableHead>
+              <TableHead>Tipo</TableHead>
               <TableHead className="text-right">Comprado</TableHead>
               <TableHead className="text-right">Asignado</TableHead>
               <TableHead className="text-right">Remanente</TableHead>
@@ -94,6 +112,9 @@ function RemnantsPanel({ view, base, page }: { view: Awaited<ReturnType<typeof r
                 <TableCell className="min-w-48">
                   {r.item_name}
                   {r.sku && <p className="font-mono text-xs text-muted-foreground">{r.sku}</p>}
+                </TableCell>
+                <TableCell>
+                  <TypeBadge service={!!r.is_service} />
                 </TableCell>
                 <TableCell className="num text-right">{r.quantity}</TableCell>
                 <TableCell className="num text-right">{r.assigned}</TableCell>
@@ -124,7 +145,7 @@ export async function RemnantsView({ supabase, org, id, page }: { supabase: Supa
       <PageFigures figures={figures} />
       <Toolbar
         title="Remanentes"
-        description="Lo comprado en las facturas que no se asignó a ninguna línea, con su valor con IVA."
+        description="Lo comprado en las facturas (productos y servicios) que no se asignó a ninguna línea, con su valor con IVA."
         actions={<ExportBarButton href={`${base}/reportes/revision-remanentes/excel`} pdfHref={`${base}/reportes/revision-remanentes/pdf`} filename="remanentes.xlsx" title="Exportar los remanentes a Excel" />}
       />
       <RemnantsPanel view={remnants} base={base} page={page} />
