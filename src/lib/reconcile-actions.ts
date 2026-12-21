@@ -33,6 +33,8 @@ export type InvoiceLine = {
   free: number;
   // Servicio de la factura (torno, reparación…): no es mercadería; el panel lo muestra aparte.
   isService?: boolean;
+  // De qué factura sale (solo en la lista de servicios del proceso, que junta varias facturas).
+  invoice?: { id: string; number: string; supplier: string };
 };
 
 // Costo final de una línea de factura y, si difiere en al menos un centavo, el precio con IVA que dice la factura.
@@ -45,19 +47,33 @@ function finalCost(l: { unit_cost_cents: number; net_unit_cost_cents: number | n
 // Líneas de una factura completa del proceso, en el orden de la factura, con lo que ya se asignó de cada una.
 export async function getInvoiceLines(org: string, contractId: string, invoiceId: string): Promise<InvoiceLine[]> {
   await requireUser();
+  return loadInvoiceLines(org, contractId, { invoiceId });
+}
+
+// Servicios de todas las facturas completas del proceso, con la factura de la que sale cada uno (el panel puede mostrar solo los
+// que aún se pueden asignar).
+export async function getContractServices(org: string, contractId: string): Promise<InvoiceLine[]> {
+  await requireUser();
+  const lines = await loadInvoiceLines(org, contractId, { services: true });
+  return lines.sort((a, b) => (a.invoice?.number ?? "").localeCompare(b.invoice?.number ?? "") || a.name.localeCompare(b.name, "es"));
+}
+
+async function loadInvoiceLines(org: string, contractId: string, from: { invoiceId: string } | { services: true }): Promise<InvoiceLine[]> {
   const orgId = await getOrgId(org);
   if (!orgId) return [];
   const supabase = await createClient();
+  const services = "services" in from;
 
   // Leer páginas completas: el buscador local debe incluir también las líneas posteriores a la 1000.
   const pls: unknown[] = [];
   const batchSize = 500;
   for (let offset = 0; ; offset += batchSize) {
-    const { data, error } = await supabase.from("purchase_lines")
-      .select("id, item_id, quantity, unit_cost_cents, net_unit_cost_cents, unit_freight_cents, vat_rate, received_qty, xml_code, new_part_number, is_service, purchases!inner(contract_id, status)")
-      .eq("organization_id", orgId).eq("purchase_id", invoiceId).eq("is_freight", false)
-      .eq("purchases.contract_id", contractId).eq("purchases.status", "complete")
-      .order("position").order("id").range(offset, offset + batchSize - 1);
+    let query = supabase.from("purchase_lines")
+      .select("id, item_id, quantity, unit_cost_cents, net_unit_cost_cents, unit_freight_cents, vat_rate, received_qty, xml_code, new_part_number, is_service, purchase_id, purchases!inner(contract_id, status, number, supplier_id)")
+      .eq("organization_id", orgId).eq("is_freight", false)
+      .eq("purchases.contract_id", contractId).eq("purchases.status", "complete");
+    query = services ? query.eq("is_service", true) : query.eq("purchase_id", from.invoiceId);
+    const { data, error } = await query.order("position").order("id").range(offset, offset + batchSize - 1);
     if (error) { logDbError("productos de factura", error); throw new Error("No se pudieron cargar los productos."); }
     pls.push(...(data ?? []));
     if ((data?.length ?? 0) < batchSize) break;
@@ -65,8 +81,19 @@ export async function getInvoiceLines(org: string, contractId: string, invoiceId
   const lines = pls as {
     id: string; item_id: string; quantity: number; unit_cost_cents: number; net_unit_cost_cents: number | null; unit_freight_cents: number | null; vat_rate: number | null;
     received_qty: number; xml_code: string | null; new_part_number: string | null; is_service: boolean;
+    purchase_id: string; purchases: { number: string; supplier_id: string | null } | { number: string; supplier_id: string | null }[];
   }[];
   if (!lines.length) return [];
+  const purchaseOf = (l: (typeof lines)[number]) => (Array.isArray(l.purchases) ? l.purchases[0] : l.purchases);
+  // En la lista de servicios cada línea dice de qué factura y proveedor sale.
+  const supplierName = new Map<string, string>();
+  if (services) {
+    const ids = [...new Set(lines.map((l) => purchaseOf(l)?.supplier_id).filter((v): v is string => !!v))];
+    if (ids.length) {
+      const { data: sups } = await supabase.from("suppliers").select("id, name").in("id", ids);
+      for (const sp of (sups ?? []) as { id: string; name: string }[]) supplierName.set(sp.id, sp.name);
+    }
+  }
 
   // Lotes de IDs pequeños (evitan URLs enormes). Los lotes se piden a la vez, y dentro de cada uno los productos, las
   // reservas y los lotes de stock también: antes eran decenas de consultas una tras otra.
@@ -136,6 +163,7 @@ export async function getInvoiceLines(org: string, contractId: string, invoiceId
       lots,
       free: available + inStock,
       isService: l.is_service,
+      ...(services ? { invoice: { id: l.purchase_id, number: purchaseOf(l)?.number ?? "", supplier: supplierName.get(purchaseOf(l)?.supplier_id ?? "") ?? "" } } : {}),
     };
   });
 }

@@ -1,13 +1,16 @@
 "use client";
 
 import { startTransition, useRef, useState } from "react";
-import { Add01Icon, BankIcon, Cancel01Icon, ClipboardPasteIcon, Coins01Icon, File01Icon } from "@hugeicons/core-free-icons";
+import { Add01Icon, Alert02Icon, BankIcon, Cancel01Icon, ClipboardPasteIcon, Coins01Icon, File01Icon } from "@hugeicons/core-free-icons";
+import { es } from "react-day-picker/locale";
 import { HugeiconsIcon } from "@hugeicons/react";
 import { toast } from "sonner";
 import { CELL_ROW } from "@/components/cell-header";
 import { Sheet, SheetClose, SheetContent, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { PurchaseBankPaymentForm } from "@/components/bank-payment-forms";
-import { DatePicker } from "@/components/date-picker";
+import { DatePicker, parseIsoDate, toIsoDate } from "@/components/date-picker";
+import { movementDateMessage } from "@/lib/movement-date";
+import { Calendar } from "@/components/ui/calendar";
 import { FormField } from "@/components/form-field";
 import { MoneyInput } from "@/components/money-input";
 import { Button } from "@/components/ui/button";
@@ -145,6 +148,7 @@ export function PurchasePayments({
                     advances={advances}
                     creditNotes={creditNotes}
                     banks={banks}
+                    purchasedOn={purchasedOn}
                     onDone={() => setDrawer(false)}
                   />
                 </div>
@@ -172,6 +176,7 @@ export function PurchasePayments({
             advances={advances}
             creditNotes={creditNotes}
             banks={banks}
+            purchasedOn={purchasedOn}
             onDone={() => setMode(null)}
           />
         </div>
@@ -268,15 +273,38 @@ function DeleteMovement({ org, contractId, id }: { org: string; contractId: stri
   );
 }
 
+// El mes anterior al de la fecha: con dos meses a la vista, el de la fecha queda a la derecha.
+const monthBefore = (iso: string) => {
+  const d = parseIsoDate(iso) ?? new Date();
+  return new Date(d.getFullYear(), d.getMonth() - 1, 1);
+};
+
+const dateNoun = (kind: MovementKind) =>
+  kind === "payment" ? "fecha de pago" : kind === "credit" ? "fecha del crédito" : kind === "discount" ? "fecha del descuento" : "fecha de aplicación";
+
 function MovementForm({
-  org, contractId, purchaseId, kind, pendingCents, advances, creditNotes, banks, onDone, flat,
+  org, contractId, purchaseId, kind, pendingCents, advances, creditNotes, banks, onDone, flat, purchasedOn,
 }: {
+  // Emisión de la factura: ningún movimiento puede tener fecha anterior.
+  purchasedOn?: string;
   // flat: dentro de un cajón (una columna, sin tarjeta propia).
   flat?: boolean;
   org: string; contractId: string; purchaseId: string; kind: MovementKind; pendingCents: number;
   advances: AdvanceOption[]; creditNotes: CreditNoteOption[]; banks: BankOption[]; onDone: () => void;
 }) {
-  const [date, setDate] = useState(todayEcuador);
+  const [date, setDate] = useState(() => {
+    const today = todayEcuador();
+    return purchasedOn && today < purchasedOn ? purchasedOn : today;
+  });
+  const dateTooEarly = movementDateMessage(date, purchasedOn);
+  const minDay = purchasedOn ? parseIsoDate(purchasedOn) : undefined;
+  // La fecha llega puesta en hoy, y casi nunca se registra el mismo día: hasta que la persona la elija (o la confirme, o salga
+  // del comprobante) se avisa arriba, con el calendario a la vista.
+  const [dateReviewed, setDateReviewed] = useState(false);
+  const pickDate = (iso: string) => {
+    setDate(iso);
+    setDateReviewed(true);
+  };
   const [due, setDue] = useState("");
   const [advanceId, setAdvanceId] = useState(advances[0]?.id ?? "");
   const advance = advances.find((a) => a.id === advanceId);
@@ -356,7 +384,7 @@ function MovementForm({
       const data = parseReceipt(await textFromImage(f, (p) => setReading(Math.round(p * 100))));
       const got: string[] = [];
       if (data.amountCents && kind === "payment") { setAmount(centsToInput(data.amountCents)); got.push("valor"); }
-      if (data.date) { setDate(data.date); got.push("fecha"); }
+      if (data.date) { pickDate(data.date); got.push("fecha"); }
       if (data.reference) { setReference(data.reference); got.push("N.º de comprobante"); }
       const bank = matchBank(data.accountDigits, banks);
       if (bank) { setBankId(bank); got.push("cuenta"); }
@@ -380,6 +408,10 @@ function MovementForm({
       onSubmit={(e) => {
         e.preventDefault();
         if (saving) return;
+        if (dateTooEarly) {
+          setState({ fields: { moved_on: dateTooEarly } });
+          return;
+        }
         const data = new FormData(e.currentTarget);
         data.set("kind", kind);
         setSaving(true);
@@ -400,8 +432,37 @@ function MovementForm({
         });
       }}
     >
-      <FormField name="moved_on" label={kind === "payment" ? "Fecha de pago" : kind === "credit" ? "Fecha del crédito" : kind === "discount" ? "Fecha del descuento" : "Fecha de aplicación"} error={errors.moved_on}>
-        {(a11y) => <DatePicker {...a11y} name="moved_on" value={date} onChange={setDate} />}
+      {!dateReviewed && (
+        <div role="alert" className="col-span-full flex flex-col gap-3 border border-amber-500/40 bg-amber-500/10 p-3 text-sm">
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <p className="flex min-w-0 flex-1 items-start gap-2">
+              <HugeiconsIcon icon={Alert02Icon} className="mt-0.5 size-4 shrink-0 text-amber-600 dark:text-amber-400" aria-hidden />
+              <span>
+                <strong className="font-semibold">Revisa la {dateNoun(kind)}.</strong> Está puesta la de hoy ({formatIso(date)}). Elige en el
+                calendario el día en que realmente se hizo.
+              </span>
+            </p>
+            <Button type="button" variant="outline" size="sm" className="shrink-0" onClick={() => setDateReviewed(true)}>
+              Sí, fue hoy
+            </Button>
+          </div>
+          {/* Dos meses, el anterior y el actual, a todo el ancho del aviso (sin caja propia). */}
+          <Calendar
+            mode="single"
+            locale={es}
+            numberOfMonths={2}
+            showOutsideDays={false}
+            selected={parseIsoDate(date)}
+            defaultMonth={monthBefore(date)}
+            disabled={minDay ? { before: minDay } : undefined}
+            onSelect={(d) => d && pickDate(toIsoDate(d))}
+            className="bg-transparent p-0"
+            classNames={{ root: "w-full", months: "relative flex flex-col gap-6 sm:flex-row" }}
+          />
+        </div>
+      )}
+      <FormField name="moved_on" label={kind === "payment" ? "Fecha de pago" : kind === "credit" ? "Fecha del crédito" : kind === "discount" ? "Fecha del descuento" : "Fecha de aplicación"} error={dateTooEarly ?? errors.moved_on}>
+        {(a11y) => <DatePicker {...a11y} name="moved_on" value={date} onChange={pickDate} min={purchasedOn} />}
       </FormField>
       <FormField
         name="amount"

@@ -122,21 +122,13 @@ export function InvoiceMode({ rc, target, partNumber, listId }: { rc: Reconcile;
         <SearchRow label="Buscar factura" placeholder="Proveedor o número de factura" value={invoiceQ} onChange={setInvoiceQ} autoFocus />
       )}
       {rc.invoices.length > 0 && (
-        <label className="flex shrink-0 cursor-pointer items-center justify-between gap-3 border-b px-4 py-1.5 text-xs text-muted-foreground">
-          <span>
-            Solo con disponibles <span className="num">({rc.invoices.filter((i) => i.available > 0).length} de {rc.invoices.length})</span>
-          </span>
-          <button
-            type="button"
-            role="switch"
-            aria-checked={onlyAvailable}
-            aria-label="Mostrar solo las facturas con ítems disponibles"
-            onClick={() => setOnlyAvailable((v) => !v)}
-            className={cn("relative block h-5 w-9 shrink-0 rounded-full transition-colors focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none", onlyAvailable ? "bg-foreground" : "bg-foreground/25")}
-          >
-            <span aria-hidden className={cn("absolute top-0.5 left-0.5 size-4 rounded-full bg-background shadow transition-transform", onlyAvailable && "translate-x-4")} />
-          </button>
-        </label>
+        <AvailableSwitch
+          on={onlyAvailable}
+          onChange={setOnlyAvailable}
+          shown={rc.invoices.filter((i) => i.available > 0).length}
+          total={rc.invoices.length}
+          label="Mostrar solo las facturas con ítems disponibles"
+        />
       )}
       <ul className="min-h-0 flex-1 divide-y overflow-y-auto">
         {rc.invoices.length === 0 ? (
@@ -340,6 +332,87 @@ export function InvoiceMode({ rc, target, partNumber, listId }: { rc: Reconcile;
   );
 }
 
+// Interruptor «Solo con disponibles» de las listas del panel (facturas, servicios), con cuántos hay de cuántos.
+function AvailableSwitch({ on, onChange, shown, total, label }: { on: boolean; onChange: (v: boolean) => void; shown: number; total: number; label: string }) {
+  return (
+    <label className="flex shrink-0 cursor-pointer items-center justify-between gap-3 border-b px-4 py-1.5 text-xs text-muted-foreground">
+      <span>
+        Solo con disponibles <span className="num">({shown} de {total})</span>
+      </span>
+      <button
+        type="button"
+        role="switch"
+        aria-checked={on}
+        aria-label={label}
+        onClick={() => onChange(!on)}
+        className={cn("relative block h-5 w-9 shrink-0 rounded-full transition-colors focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none", on ? "bg-foreground" : "bg-foreground/25")}
+      >
+        <span aria-hidden className={cn("absolute top-0.5 left-0.5 size-4 rounded-full bg-background shadow transition-transform", on && "translate-x-4")} />
+      </button>
+    </label>
+  );
+}
+
+// Servicios disponibles de todas las facturas del proceso (torno, reparación…), en una sola lista con su factura: se eligen y
+// se asignan igual que una línea de factura.
+export function ServiceMode({ rc, target }: { rc: Reconcile; target: Target }) {
+  useEnterToAssign(rc, target);
+  const [q, setQ] = useState("");
+  // Por defecto solo los que aún se pueden asignar.
+  const [onlyAvailable, setOnlyAvailable] = useState(true);
+  const term = useDebouncedValue(q).trim();
+  const all = rc.services ?? [];
+  const availableCount = all.filter((l) => l.free > 0).length;
+  const rows = all.filter((l) => (!onlyAvailable || l.free > 0) && (lineMatches(l, term) || matchesSearch([l.invoice?.number, l.invoice?.supplier], term)));
+  const pickedId = rc.picked?.id;
+  useEffect(() => {
+    if (pickedId) document.getElementById(`rc-line-${pickedId}`)?.scrollIntoView({ block: "nearest" });
+  }, [pickedId]);
+
+  function onKeyDown(e: React.KeyboardEvent) {
+    if (e.altKey || e.ctrlKey || e.metaKey) return;
+    if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+      e.preventDefault();
+      const at = rows.findIndex((l) => l.id === rc.picked?.id);
+      const next = e.key === "ArrowDown" ? rows[at + 1] ?? (at < 0 ? rows[0] : undefined) : rows[at - 1];
+      if (next) rc.pick(next);
+    } else if (e.key === "Escape" && rc.picked) {
+      e.preventDefault();
+      e.stopPropagation();
+      rc.pick(null);
+    }
+  }
+
+  if (rc.servicesError) return <PanelError message={rc.servicesError} onRetry={() => void rc.loadServices(true)} />;
+  if (rc.services === null) return <PanelLoading label="Cargando servicios" />;
+  return (
+    <div onKeyDown={onKeyDown} className="flex min-h-0 flex-1 flex-col">
+      <SearchRow label="Buscar servicio" placeholder="Servicio, factura o proveedor" value={q} onChange={setQ} autoFocus />
+      {all.length > 0 && (
+        <AvailableSwitch on={onlyAvailable} onChange={setOnlyAvailable} shown={availableCount} total={all.length} label="Mostrar solo los servicios con disponibilidad" />
+      )}
+      <div className="min-h-0 flex-1 overflow-y-auto">
+        {all.length === 0 ? (
+          <p className="px-4 py-4 text-sm text-muted-foreground">Las facturas de este proceso no tienen servicios.</p>
+        ) : onlyAvailable && availableCount === 0 ? (
+          <p className="px-4 py-4 text-sm text-muted-foreground">Ningún servicio tiene disponibilidad. Desactiva «Solo con disponibles» para ver todos.</p>
+        ) : rows.length === 0 ? (
+          <p className="px-4 py-4 text-sm text-muted-foreground">Ningún servicio coincide.</p>
+        ) : (
+          <>
+            <GroupBar label={onlyAvailable ? "Servicios disponibles" : "Servicios"} count={rows.length} />
+            <ul className="divide-y">
+              {rows.map((l) => (
+                <LineRow key={l.id} rc={rc} line={l} target={target} nameFirst />
+              ))}
+            </ul>
+          </>
+        )}
+      </div>
+    </div>
+  );
+}
+
 // Revisión de lo que el sistema cruzó por número de parte: se desmarca lo que no sea y se cubre todo junto.
 export function ReviewList({ rc }: { rc: Reconcile }) {
   const review = rc.review;
@@ -413,9 +486,50 @@ export function StockBadge({ line: l }: { line: InvoiceLine }) {
 
 // Línea de factura: el código manda (es lo que cruza con la línea del proceso), con sus existencias a la derecha, y la
 // descripción debajo, atenuada.
-export function LineRow({ rc, line: l, target }: { rc: Reconcile; line: InvoiceLine; target: Target }) {
+// `nameFirst`: el nombre manda y el código va abajo, atenuado (la lista de servicios: ahí el código casi no dice nada).
+export function LineRow({ rc, line: l, target, nameFirst }: { rc: Reconcile; line: InvoiceLine; target: Target; nameFirst?: boolean }) {
   const selected = rc.picked?.id === l.id;
   const done = covered(l);
+  const cost = (
+    // Costo unitario final (con IVA y transporte, menos el descuento al pagar); si difiere del de la factura, este va tachado.
+    <span
+      className="num shrink-0 text-xs text-muted-foreground"
+      title={l.invoiceUnitCostCents !== undefined ? `Costo final con IVA, transporte y descuento. En la factura (con IVA): ${formatCents(l.invoiceUnitCostCents)}` : undefined}
+    >
+      {l.invoiceUnitCostCents !== undefined && <span className="mr-1 line-through opacity-60">{formatCents(l.invoiceUnitCostCents)}</span>}
+      {formatCents(l.unitCostCents)}
+    </span>
+  );
+  if (nameFirst) {
+    // Compacta: los nombres de servicio suelen ser largos, así que van en hasta dos líneas (el completo al pasar el cursor) y la
+    // factura, el proveedor y el código comparten una sola línea debajo.
+    const from = [l.invoice?.supplier || (l.invoice ? "Sin proveedor" : ""), l.invoice?.number, l.code].filter(Boolean).join(" · ");
+    return (
+      <li id={`rc-line-${l.id}`} className={cn(selected && "bg-accent/60", done && !selected && "opacity-60")}>
+        <SelectableRow
+          selected={selected}
+          onActivate={() => rc.pick(selected ? null : l)}
+          className={cn("flex w-full flex-col gap-0.5 px-4 py-2.5 text-left hover:bg-accent/60", selected && "shadow-[inset_4px_0_0_var(--primary)]")}
+        >
+          <span className="flex items-start justify-between gap-3">
+            <span className="flex min-w-0 items-start gap-1.5 text-sm leading-snug font-medium">
+              {l.isService && <HugeiconsIcon icon={Wrench01Icon} aria-label="Servicio" className="mt-0.5 size-3.5 shrink-0 text-muted-foreground" />}
+              <span className="line-clamp-2 break-words" title={l.name}>{l.name}</span>
+            </span>
+            <StockBadge line={l} />
+          </span>
+          <span className="flex items-center justify-between gap-3">
+            <span className="flex min-w-0 items-center gap-1 text-xs text-muted-foreground">
+              <span className="truncate" title={from}>{from}</span>
+              <ItemEditButton org={rc.org} itemId={l.itemId} label={`Editar «${l.name}»`} className="-my-1 size-6 shrink-0 text-muted-foreground" />
+            </span>
+            {cost}
+          </span>
+        </SelectableRow>
+        {selected && <AssignTo rc={rc} target={target} />}
+      </li>
+    );
+  }
   return (
     <li id={`rc-line-${l.id}`} className={cn(selected && "bg-accent/60", done && !selected && "opacity-60")}>
       <SelectableRow
@@ -435,14 +549,7 @@ export function LineRow({ rc, line: l, target }: { rc: Reconcile; line: InvoiceL
             <span className="truncate">{l.name}</span>
             <ItemEditButton org={rc.org} itemId={l.itemId} label={`Editar «${l.name}»`} className="size-6 shrink-0 text-muted-foreground" />
           </span>
-          {/* Costo unitario final (con IVA y transporte, menos el descuento al pagar); si difiere del de la factura, este va tachado. */}
-          <span
-            className="num shrink-0 text-xs text-muted-foreground"
-            title={l.invoiceUnitCostCents !== undefined ? `Costo final con IVA, transporte y descuento. En la factura (con IVA): ${formatCents(l.invoiceUnitCostCents)}` : undefined}
-          >
-            {l.invoiceUnitCostCents !== undefined && <span className="mr-1 line-through opacity-60">{formatCents(l.invoiceUnitCostCents)}</span>}
-            {formatCents(l.unitCostCents)}
-          </span>
+          {cost}
         </span>
       </SelectableRow>
       {selected && <AssignTo rc={rc} target={target} />}

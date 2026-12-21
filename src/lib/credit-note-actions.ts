@@ -1,6 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { movementDateError } from "@/lib/movement-date";
 import { requireUser } from "@/lib/auth";
 import { SCHEMA_MESSAGE, isSchemaError, logDbError, type DbError } from "@/lib/db-error";
 import type { SupplierInvoice } from "@/lib/credit-notes";
@@ -260,6 +261,8 @@ export async function applyCreditNote(org: string, contractId: string, purchaseI
   if (Object.keys(fields).length || !amount.ok) return { fields };
 
   const supabase = await createClient();
+  const dateError = await movementDateError(supabase, purchaseId, date);
+  if (dateError) return { fields: { moved_on: dateError } };
   const { error } = await supabase.rpc("purchase_credit_note_apply", {
     p_purchase_id: purchaseId,
     p_credit_note_id: note,

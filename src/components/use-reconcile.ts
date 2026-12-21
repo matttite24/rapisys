@@ -8,6 +8,7 @@ import { assignPurchase, listContractInvoices, type ContractInvoice } from "@/li
 import {
   applyMatches,
   getInvoiceLines,
+  getContractServices,
   proposeMatches,
   undoMatches,
   type InvoiceLine,
@@ -21,7 +22,7 @@ import { useDebouncedSearch } from "@/lib/use-debounced-search";
 // Qué muestra el panel: lo ya asignado a la línea, las líneas de una factura o los productos con existencias en la bodega.
 // Clave del borrador de nombre cuando todavía no existe la línea.
 export const NEW_LINE = "__new__";
-export type Source = "asignados" | "cotizaciones" | "facturas" | "bodega";
+export type Source = "asignados" | "cotizaciones" | "facturas" | "servicios" | "bodega";
 // Cómo se cubre: «bodega» asigna unidades que ya están en la bodega; «llegar» reserva lo que aún viene en una factura.
 export type How = "bodega" | "llegar";
 
@@ -55,6 +56,10 @@ export function useReconcile(org: string, contractId: string, hooks?: ReconcileH
   const invoiceRequest = useRef(0);
   const selectedInvoice = useRef("");
   const [lines, setLines] = useState<InvoiceLine[] | null>(null);
+  // Servicios disponibles de todas las facturas del proceso (pestaña «Servicios»): se piden al entrar y tras asignar.
+  const [services, setServices] = useState<InvoiceLine[] | null>(null);
+  const [servicesError, setServicesError] = useState("");
+  const servicesRequest = useRef<Promise<void> | null>(null);
   const [pickedId, setPickedId] = useState<string | null>(null);
   const [stockQ, setStockQ] = useState("");
   const [stockPickedId, setStockPickedId] = useState<string | null>(null);
@@ -80,12 +85,12 @@ export function useReconcile(org: string, contractId: string, hooks?: ReconcileH
   // Texto mientras se asigna una factura completa a la lista (varias líneas y asignaciones: tarda unos segundos).
   const [bulk, setBulk] = useState<{ text: string; done: number; total: number } | null>(null);
 
-  const picked = lines?.find((l) => l.id === pickedId) ?? null;
+  const picked = (source === "servicios" ? services : lines)?.find((l) => l.id === pickedId) ?? null;
   const stockRows = stock.loading || stock.error ? null : (stock.results?.rows ?? null);
   const stockPicked = stockRows?.find((r) => r.id === stockPickedId) ?? ai?.rows?.find((r) => r.id === stockPickedId) ?? null;
 
   const current: Current | null =
-    source === "facturas"
+    source === "facturas" || source === "servicios"
       ? picked && {
           label: picked.code || picked.name,
           productName: picked.name,
@@ -146,6 +151,18 @@ export function useReconcile(org: string, contractId: string, hooks?: ReconcileH
     unpick();
     if (next === "facturas") void loadInvoices();
     if (next === "bodega") void loadStockSummary();
+    if (next === "servicios") void loadServices();
+  }
+
+  function loadServices(force = false): Promise<void> {
+    if (servicesRequest.current) return servicesRequest.current;
+    if (services !== null && !force) return Promise.resolve();
+    setServicesError("");
+    const request = getContractServices(org, contractId).then(setServices).catch(() => {
+      setServicesError("No se pudieron cargar los servicios.");
+    }).finally(() => { servicesRequest.current = null; });
+    servicesRequest.current = request;
+    return request;
   }
 
   function pick(line: InvoiceLine | null) {
@@ -234,6 +251,7 @@ export function useReconcile(org: string, contractId: string, hooks?: ReconcileH
       selectedInvoice.current ? loadInvoiceLines(selectedInvoice.current) : Promise.resolve(),
       invoices !== null ? loadInvoices(true) : Promise.resolve(),
       stockSummary !== null ? loadStockSummary(true) : Promise.resolve(),
+      services !== null ? loadServices(true) : Promise.resolve(),
     ]);
   }
 
@@ -540,6 +558,9 @@ export function useReconcile(org: string, contractId: string, hooks?: ReconcileH
     invoiceId,
     chooseInvoice,
     lines,
+    services,
+    servicesError,
+    loadServices,
     picked,
     pick,
     stockQ,

@@ -25,7 +25,7 @@ import { getLineSupply, type SourceView } from "@/lib/supply-actions";
 import { cn } from "@/lib/utils";
 import { Target } from "@/components/reconcile-shared";
 import { PanelError } from "@/components/reconcile-parts";
-import { InvoiceMode } from "@/components/reconcile-invoices";
+import { InvoiceMode, ServiceMode } from "@/components/reconcile-invoices";
 import { StockMode } from "@/components/reconcile-stock";
 import { LineEditor } from "@/components/line-editor";
 import { AssignedView } from "@/components/reconcile-assigned";
@@ -194,6 +194,7 @@ export function ReconcilePanel({
           [
             ["asignados", "Asignados", sources?.length ? sources.length : null],
             ["cotizaciones", "Cotizaciones", null],
+            ["servicios", "Servicios", null],
             ["facturas", "Facturas", null],
             ["bodega", "Bodega", null],
           ] as const
@@ -252,10 +253,10 @@ export function ReconcilePanel({
           <span className="text-xs text-muted-foreground">No cierres esta ventana hasta que termine.</span>
         </div>
       )}
-      {!focus && !(addTarget && canAct && (rc.source === "facturas" || rc.source === "bodega")) ? (
+      {!focus && !(addTarget && canAct && (rc.source === "facturas" || rc.source === "servicios" || rc.source === "bodega")) ? (
         <p className="p-6 text-sm text-muted-foreground">
           {addTarget
-            ? "Elige Facturas o Bodega para agregar productos a la lista, o toca una línea de la tabla para asignarle productos."
+            ? "Elige Facturas, Servicios o Bodega para agregar a la lista, o toca una línea de la tabla para asignarle productos."
             : "Toca una línea de la tabla para ver y asignarle productos."}
         </p>
       ) : focus && rc.source === "asignados" ? (
@@ -269,10 +270,12 @@ export function ReconcilePanel({
         )
       ) : focus && rc.source === "cotizaciones" ? (
         <LineQuotations key={focus.id} org={org} contractId={contractId} lineId={focus.id} canAct={canAct} onSaved={rc.refresh} vatRate={vatRate} quantity={focus.quantity} internalCode={focus.internalCode} lineLabel={[focus.partNumber, focus.description].filter(Boolean).join(" — ")} />
-      ) : !focus && rc.source !== "facturas" && rc.source !== "bodega" ? null : !canAct ? (
+      ) : !focus && rc.source !== "facturas" && rc.source !== "servicios" && rc.source !== "bodega" ? null : !canAct ? (
         <p className="p-6 text-sm text-muted-foreground">El abastecimiento se trabaja cuando el proceso está En ejecución.</p>
       ) : rc.source === "facturas" ? (
         <InvoiceMode rc={rc} target={(target ?? addTarget)!} partNumber={focus?.partNumber ?? ""} listId={addToListId} />
+      ) : rc.source === "servicios" ? (
+        <ServiceMode rc={rc} target={(target ?? addTarget)!} />
       ) : (
         <StockMode
           rc={rc}

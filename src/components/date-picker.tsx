@@ -34,6 +34,8 @@ type Props = {
   value: string;
   onChange: (iso: string) => void;
   placeholder?: string;
+  // Fecha mínima ("AAAA-MM-DD"): los días anteriores no se pueden elegir.
+  min?: string;
   "aria-invalid"?: boolean | "true" | "false";
   "aria-describedby"?: string;
 };
@@ -46,6 +48,7 @@ export function DatePicker({
   value,
   onChange,
   placeholder = "Elige una fecha",
+  min,
   ...a11y
 }: Props) {
   const [open, setOpen] = useState(false);
@@ -81,6 +84,7 @@ export function DatePicker({
             captionLayout="dropdown"
             startMonth={new Date(2020, 0)}
             endMonth={new Date(2045, 11)}
+            disabled={min ? { before: parseIsoDate(min)! } : undefined}
             onSelect={(d) => {
               if (!d) return;
               onChange(toIsoDate(d));
