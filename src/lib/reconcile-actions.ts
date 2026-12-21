@@ -6,6 +6,7 @@ import { getOrgId } from "@/lib/orgs";
 import { logDbError } from "@/lib/db-error";
 import { requireUser } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
+import { applySearchColumn, cleanSearch } from "@/lib/search";
 
 export type InvoiceLine = {
   id: string; // línea de factura
@@ -50,15 +51,36 @@ export async function getInvoiceLines(org: string, contractId: string, invoiceId
   return loadInvoiceLines(org, contractId, { invoiceId });
 }
 
-// Servicios de todas las facturas completas del proceso, con la factura de la que sale cada uno (el panel puede mostrar solo los
-// que aún se pueden asignar).
-export async function getContractServices(org: string, contractId: string): Promise<InvoiceLine[]> {
+export type ServicePage = { rows: InvoiceLine[]; next: number | null };
+
+// Servicios de las facturas completas del proceso, por páginas (la lista del panel carga de a poco), con la factura de la que sale
+// cada uno. `q` busca en el nombre del servicio; `onlyAvailable` deja solo los que aún se pueden asignar. `next` es desde dónde
+// sigue la página siguiente (null si ya no hay más).
+export async function getContractServices(
+  org: string,
+  contractId: string,
+  opts: { offset?: number; limit?: number; q?: string; onlyAvailable?: boolean } = {},
+): Promise<ServicePage> {
   await requireUser();
-  const lines = await loadInvoiceLines(org, contractId, { services: true });
-  return lines.sort((a, b) => (a.invoice?.number ?? "").localeCompare(b.invoice?.number ?? "") || a.name.localeCompare(b.name, "es"));
+  const limit = Math.min(Math.max(opts.limit ?? 30, 1), 100);
+  const q = cleanSearch(opts.q ?? "");
+  const rows: InvoiceLine[] = [];
+  let offset = Math.max(opts.offset ?? 0, 0);
+  // Con «solo disponibles» una tanda puede venir casi vacía: se piden más hasta llenar la página o acabar.
+  for (;;) {
+    const batch = await loadInvoiceLines(org, contractId, { services: true, offset, limit, q });
+    offset += batch.length;
+    rows.push(...(opts.onlyAvailable ? batch.filter((l) => l.free > 0) : batch));
+    if (batch.length < limit) return { rows, next: null };
+    if (rows.length >= limit) return { rows, next: offset };
+  }
 }
 
-async function loadInvoiceLines(org: string, contractId: string, from: { invoiceId: string } | { services: true }): Promise<InvoiceLine[]> {
+async function loadInvoiceLines(
+  org: string,
+  contractId: string,
+  from: { invoiceId: string } | { services: true; offset: number; limit: number; q: string },
+): Promise<InvoiceLine[]> {
   const orgId = await getOrgId(org);
   if (!orgId) return [];
   const supabase = await createClient();
@@ -67,16 +89,22 @@ async function loadInvoiceLines(org: string, contractId: string, from: { invoice
   // Leer páginas completas: el buscador local debe incluir también las líneas posteriores a la 1000.
   const pls: unknown[] = [];
   const batchSize = 500;
-  for (let offset = 0; ; offset += batchSize) {
+  // Los servicios llegan de a una página (from.offset / from.limit); una factura, completa.
+  for (let offset = services ? from.offset : 0; ; offset += batchSize) {
+    const size = services ? from.limit : batchSize;
     let query = supabase.from("purchase_lines")
-      .select("id, item_id, quantity, unit_cost_cents, net_unit_cost_cents, unit_freight_cents, vat_rate, received_qty, xml_code, new_part_number, is_service, purchase_id, purchases!inner(contract_id, status, number, supplier_id)")
+      .select(`id, item_id, quantity, unit_cost_cents, net_unit_cost_cents, unit_freight_cents, vat_rate, received_qty, xml_code, new_part_number, is_service, purchase_id, purchases!inner(contract_id, status, number, supplier_id)${services && from.q ? ", items!inner(name)" : ""}`)
       .eq("organization_id", orgId).eq("is_freight", false)
       .eq("purchases.contract_id", contractId).eq("purchases.status", "complete");
-    query = services ? query.eq("is_service", true) : query.eq("purchase_id", from.invoiceId);
-    const { data, error } = await query.order("position").order("id").range(offset, offset + batchSize - 1);
+    if (services) {
+      query = query.eq("is_service", true);
+      if (from.q) query = applySearchColumn(query, "items.name", from.q);
+    } else query = query.eq("purchase_id", from.invoiceId);
+    const ordered = services ? query.order("purchase_id").order("position").order("id") : query.order("position").order("id");
+    const { data, error } = await ordered.range(offset, offset + size - 1);
     if (error) { logDbError("productos de factura", error); throw new Error("No se pudieron cargar los productos."); }
     pls.push(...(data ?? []));
-    if ((data?.length ?? 0) < batchSize) break;
+    if (services || (data?.length ?? 0) < batchSize) break;
   }
   const lines = pls as {
     id: string; item_id: string; quantity: number; unit_cost_cents: number; net_unit_cost_cents: number | null; unit_freight_cents: number | null; vat_rate: number | null;

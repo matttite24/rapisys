@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
-import React, { StrictMode } from "react";
+import React, { Activity, StrictMode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { ListTabs } from "@/components/contract-list-tabs";
 import type { ListView } from "@/components/contract-lists-model";
 
@@ -76,7 +76,7 @@ describe("pestañas de listas: orden y última lista", () => {
     expect(names()).toEqual(["Alfa", "Gamma"]);
     // Elegirla en «Todas las listas» la devuelve a la barra, y ahí se queda.
     fireEvent.click(screen.getByRole("button", { name: /Ver todas las listas/ }));
-    fireEvent.click(screen.getByRole("button", { name: /Beta/ }));
+    fireEvent.click(screen.getByRole("button", { name: /^Beta/ }));
     cleanup();
     show(vi.fn(), "a");
     expect(names()).toEqual(["Alfa", "Beta", "Gamma"]);
@@ -92,6 +92,33 @@ describe("pestañas de listas: orden y última lista", () => {
     show(vi.fn(), "a");
     expect(names()).toEqual(["Alfa", "Beta", "Gamma"]);
     expect(localStorage.getItem("rapisys.hidden-lists.p1")).toBeNull();
+  });
+
+  it("una favorita va siempre primero y se recuerda", () => {
+    show();
+    fireEvent.click(screen.getByRole("button", { name: "Marcar «Gamma» como favorita" }));
+    expect(names()).toEqual(["Gamma", "Alfa", "Beta"]);
+    cleanup();
+    show(vi.fn(), "c");
+    expect(names()).toEqual(["Gamma", "Alfa", "Beta"]);
+    fireEvent.click(screen.getByRole("button", { name: "Quitar «Gamma» de favoritas" }));
+    expect(names()).toEqual(["Alfa", "Beta", "Gamma"]);
+  });
+
+  it("al volver a una pantalla que Next dejó oculta (Activity) restaura la última lista otra vez", async () => {
+    localStorage.setItem("rapisys.last-list.p1.abastecimiento", "c");
+    const onSelect = vi.fn();
+    const ui = (mode: "visible" | "hidden") => (
+      <Activity mode={mode}>
+        <ListTabs scope="p1" section="abastecimiento" lists={LISTS} counts={{}} activeId="a" onSelect={onSelect} />
+      </Activity>
+    );
+    const view = render(ui("visible"));
+    expect(onSelect).toHaveBeenCalledTimes(1);
+    await act(async () => { view.rerender(ui("hidden")); });
+    await act(async () => { view.rerender(ui("visible")); });
+    expect(onSelect).toHaveBeenCalledTimes(2);
+    expect(onSelect).toHaveBeenLastCalledWith("c");
   });
 
   it("restaurar no pisa lo guardado, ni en modo estricto ni al volver a dibujar mientras carga", () => {

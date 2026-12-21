@@ -5,14 +5,14 @@ import { matchesSearch } from "@/lib/search";
 import { TabCount } from "@/components/count-tabs";
 import { FolderTabs } from "@/components/folder-tabs";
 import { useState, useSyncExternalStore } from "react";
-import { ArrowDown01Icon, ArrowUp01Icon, Cancel01Icon, Layers01Icon } from "@hugeicons/core-free-icons";
+import { ArrowDown01Icon, ArrowUp01Icon, Cancel01Icon, Layers01Icon, StarIcon } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
 import { SearchInput } from "@/components/search-input";
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetClose, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { cn } from "@/lib/utils";
 import { ListView } from "@/components/contract-lists-model";
-import { useHiddenLists } from "@/components/use-hidden-lists";
+import { useFavoriteLists, useHiddenLists } from "@/components/use-hidden-lists";
 import { useLastList, useListOrder } from "@/components/use-list-prefs";
 
 // Botón inicial de la fila: abre un cajón con todas las listas y un buscador (sirve con muchas).
@@ -24,6 +24,8 @@ export function AllLists({
   hidden,
   onShowAll,
   onMove,
+  favorites,
+  onFavorite,
 }: {
   lists: ListView[];
   counts: Record<string, number>;
@@ -34,6 +36,8 @@ export function AllLists({
   onShowAll?: () => void;
   // Si se da, el cajón deja ordenar las listas (las flechas de cada una); el orden se aplica también a la barra.
   onMove?: (id: string, target: string) => void;
+  favorites?: ReadonlySet<string>;
+  onFavorite?: (id: string) => void;
 }) {
   const [open, setOpen] = useState(false);
   const [q, setQ] = useState("");
@@ -92,7 +96,7 @@ export function AllLists({
             const off = !active && hidden?.has(l.id);
             const detail = [l.brand, l.model, l.serial].filter(Boolean).join(" · ");
             return (
-              <li key={l.id} className={cn(sorting && onMove && !q.trim() && "flex items-stretch")}>
+              <li key={l.id} className="flex items-stretch">
                 <button
                   type="button"
                   aria-current={active ? "true" : undefined}
@@ -112,6 +116,18 @@ export function AllLists({
                   </span>
                   <TabCount n={counts[l.id] ?? 0} active={active} />
                 </button>
+                {onFavorite && !(sorting && onMove && !q.trim()) && (
+                  <button
+                    type="button"
+                    aria-pressed={!!favorites?.has(l.id)}
+                    aria-label={favorites?.has(l.id) ? `Quitar «${l.name}» de favoritas` : `Marcar «${l.name}» como favorita`}
+                    title={favorites?.has(l.id) ? "Quitar de favoritas" : "Favorita: siempre en primer lugar"}
+                    onClick={() => onFavorite(l.id)}
+                    className={cn("flex w-11 shrink-0 items-center justify-center hover:bg-accent", favorites?.has(l.id) ? "text-amber-500" : "text-muted-foreground")}
+                  >
+                    <HugeiconsIcon icon={StarIcon} className={cn("size-4", favorites?.has(l.id) && "[&_path]:fill-current")} aria-hidden />
+                  </button>
+                )}
                 {sorting && onMove && !q.trim() && (
                   <span className="flex shrink-0 items-center gap-0.5 border-l px-1">
                     <Button type="button" variant="ghost" size="icon" aria-label={`Subir «${l.name}»`} disabled={pos <= 0} onClick={() => onMove(l.id, lists[pos - 1].id)}>
@@ -163,8 +179,9 @@ export function ListTabs({
   trailing?: React.ReactNode;
 }) {
   const { hidden, hide, show, showAll } = useHiddenLists(scope);
-  // El orden que la persona les dio (se recuerda en este navegador); las nuevas van al final.
-  const { ordered, move } = useListOrder(scope, lists);
+  const { favorites, toggleFavorite } = useFavoriteLists(scope);
+  // El orden que la persona les dio (se recuerda en este navegador); las favoritas primero y las nuevas al final.
+  const { ordered, move } = useListOrder(scope, lists, favorites);
   // Lo quitado y el orden viven en el navegador: el servidor no los conoce. Hasta hidratar solo se pinta la pestaña abierta, para
   // no mostrar un instante las listas quitadas y el orden de siempre.
   const ready = useSyncExternalStore(noop, () => true, () => false);
@@ -204,7 +221,9 @@ export function ListTabs({
       onSelect={pick}
       onClose={bar.length > 1 ? close : undefined}
       onReorder={bar.length > 1 ? move : undefined}
-      leading={<AllLists lists={ordered} counts={counts} activeId={current} onSelect={pick} hidden={hidden} onShowAll={showAll} onMove={move} />}
+      favorites={favorites}
+      onFavorite={toggleFavorite}
+      leading={<AllLists lists={ordered} counts={counts} activeId={current} onSelect={pick} hidden={hidden} onShowAll={showAll} onMove={move} favorites={favorites} onFavorite={toggleFavorite} />}
       trailing={trailing}
     />
   );

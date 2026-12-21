@@ -333,11 +333,11 @@ export function InvoiceMode({ rc, target, partNumber, listId }: { rc: Reconcile;
 }
 
 // Interruptor «Solo con disponibles» de las listas del panel (facturas, servicios), con cuántos hay de cuántos.
-function AvailableSwitch({ on, onChange, shown, total, label }: { on: boolean; onChange: (v: boolean) => void; shown: number; total: number; label: string }) {
+function AvailableSwitch({ on, onChange, shown, total, label }: { on: boolean; onChange: (v: boolean) => void; shown?: number; total?: number; label: string }) {
   return (
     <label className="flex shrink-0 cursor-pointer items-center justify-between gap-3 border-b px-4 py-1.5 text-xs text-muted-foreground">
       <span>
-        Solo con disponibles <span className="num">({shown} de {total})</span>
+        Solo con disponibles{shown !== undefined && total !== undefined && <span className="num"> ({shown} de {total})</span>}
       </span>
       <button
         type="button"
@@ -357,13 +357,18 @@ function AvailableSwitch({ on, onChange, shown, total, label }: { on: boolean; o
 // se asignan igual que una línea de factura.
 export function ServiceMode({ rc, target }: { rc: Reconcile; target: Target }) {
   useEnterToAssign(rc, target);
-  const [q, setQ] = useState("");
-  // Por defecto solo los que aún se pueden asignar.
-  const [onlyAvailable, setOnlyAvailable] = useState(true);
+  // El buscador y el interruptor los aplica el servidor (la lista llega por páginas); se pide al dejar de escribir.
+  const [q, setQ] = useState(rc.servicesFilter.q);
   const term = useDebouncedValue(q).trim();
-  const all = rc.services ?? [];
-  const availableCount = all.filter((l) => l.free > 0).length;
-  const rows = all.filter((l) => (!onlyAvailable || l.free > 0) && (lineMatches(l, term) || matchesSearch([l.invoice?.number, l.invoice?.supplier], term)));
+  const { onlyAvailable } = rc.servicesFilter;
+  const filterServices = rc.filterServices;
+  const sent = useRef(rc.servicesFilter.q);
+  useEffect(() => {
+    if (term === sent.current) return;
+    sent.current = term;
+    filterServices({ q: term, onlyAvailable });
+  }, [term, onlyAvailable, filterServices]);
+  const rows = rc.services ?? [];
   const pickedId = rc.picked?.id;
   useEffect(() => {
     if (pickedId) document.getElementById(`rc-line-${pickedId}`)?.scrollIntoView({ block: "nearest" });
@@ -383,28 +388,40 @@ export function ServiceMode({ rc, target }: { rc: Reconcile; target: Target }) {
     }
   }
 
-  if (rc.servicesError) return <PanelError message={rc.servicesError} onRetry={() => void rc.loadServices(true)} />;
-  if (rc.services === null) return <PanelLoading label="Cargando servicios" />;
   return (
     <div onKeyDown={onKeyDown} className="flex min-h-0 flex-1 flex-col">
-      <SearchRow label="Buscar servicio" placeholder="Servicio, factura o proveedor" value={q} onChange={setQ} autoFocus />
-      {all.length > 0 && (
-        <AvailableSwitch on={onlyAvailable} onChange={setOnlyAvailable} shown={availableCount} total={all.length} label="Mostrar solo los servicios con disponibilidad" />
-      )}
+      <SearchRow label="Buscar servicio" placeholder="Nombre del servicio" value={q} onChange={setQ} autoFocus />
+      <AvailableSwitch
+        on={onlyAvailable}
+        onChange={(v) => rc.filterServices({ q: term, onlyAvailable: v })}
+        label="Mostrar solo los servicios con disponibilidad"
+      />
       <div className="min-h-0 flex-1 overflow-y-auto">
-        {all.length === 0 ? (
-          <p className="px-4 py-4 text-sm text-muted-foreground">Las facturas de este proceso no tienen servicios.</p>
-        ) : onlyAvailable && availableCount === 0 ? (
-          <p className="px-4 py-4 text-sm text-muted-foreground">Ningún servicio tiene disponibilidad. Desactiva «Solo con disponibles» para ver todos.</p>
+        {rc.servicesError ? (
+          <PanelError message={rc.servicesError} onRetry={() => void rc.loadServices(true)} />
+        ) : rc.services === null ? (
+          <PanelLoading label="Cargando servicios" />
         ) : rows.length === 0 ? (
-          <p className="px-4 py-4 text-sm text-muted-foreground">Ningún servicio coincide.</p>
+          <p className="px-4 py-4 text-sm text-muted-foreground">
+            {term
+              ? "Ningún servicio coincide."
+              : onlyAvailable
+                ? "Ningún servicio tiene disponibilidad. Desactiva «Solo con disponibles» para ver todos."
+                : "Las facturas de este proceso no tienen servicios."}
+          </p>
         ) : (
-          // Sin barra de grupo encima: la cuenta ya está en el interruptor, y así las tarjetas tienen más alto.
-          <ul className="flex flex-col gap-3 p-3">
-            {rows.map((l) => (
-              <LineRow key={l.id} rc={rc} line={l} target={target} nameFirst />
-            ))}
-          </ul>
+          <div className="flex flex-col gap-3 p-3">
+            <ul className="flex flex-col gap-3">
+              {rows.map((l) => (
+                <LineRow key={l.id} rc={rc} line={l} target={target} nameFirst />
+              ))}
+            </ul>
+            {rc.servicesMore && (
+              <Button type="button" variant="outline" className="self-center" disabled={rc.servicesMoreLoading} onClick={() => void rc.moreServices()}>
+                {rc.servicesMoreLoading ? "Cargando…" : "Cargar más"}
+              </Button>
+            )}
+          </div>
         )}
       </div>
     </div>
@@ -488,6 +505,8 @@ export function StockBadge({ line: l }: { line: InvoiceLine }) {
 export function LineRow({ rc, line: l, target, nameFirst }: { rc: Reconcile; line: InvoiceLine; target: Target; nameFirst?: boolean }) {
   const selected = rc.picked?.id === l.id;
   const done = covered(l);
+  // Los demás números de parte del producto (y su SKU), sin repetir el código que ya va arriba.
+  const others = [...new Map([l.sku, ...l.partNumbers].filter((c): c is string => !!c && normCode(c) !== normCode(l.code)).map((c) => [normCode(c), c])).values()];
   const cost = (
     // Costo unitario final (con IVA y transporte, menos el descuento al pagar); si difiere del de la factura, este va tachado.
     <span
@@ -550,6 +569,11 @@ export function LineRow({ rc, line: l, target, nameFirst }: { rc: Reconcile; lin
           </span>
           <StockBadge line={l} />
         </span>
+        {others.length > 0 && (
+          <span className="truncate font-mono text-xs text-muted-foreground" title={`Otros números de parte: ${others.join(" · ")}`}>
+            <span className="font-sans">Otros N.º de parte:</span> {others.join(" · ")}
+          </span>
+        )}
         <span className="flex items-baseline justify-between gap-3">
           <span className="flex min-w-0 items-center gap-1 text-xs text-muted-foreground" title={l.name}>
             <span className="truncate">{l.name}</span>

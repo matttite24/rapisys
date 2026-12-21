@@ -47,10 +47,18 @@ export function moveTo(ids: readonly string[], id: string, target: string): stri
   return next;
 }
 
-export function useListOrder<T extends { id: string }>(scope: string, lists: readonly T[]): { ordered: T[]; move: (id: string, target: string) => void } {
+export function useListOrder<T extends { id: string }>(
+  scope: string,
+  lists: readonly T[],
+  favorites?: ReadonlySet<string>,
+): { ordered: T[]; move: (id: string, target: string) => void } {
   const key = `rapisys.list-order.${scope}`;
   const raw = useSyncExternalStore(subscribe, () => read(key), () => "");
-  const ordered = useMemo(() => orderLists(lists, raw ? raw.split(",") : []), [lists, raw]);
+  const ordered = useMemo(() => {
+    const byUser = orderLists(lists, raw ? raw.split(",") : []);
+    // Las favoritas van siempre primero; entre ellas (y entre las demás) se respeta el orden de la persona.
+    return favorites?.size ? [...byUser.filter((l) => favorites.has(l.id)), ...byUser.filter((l) => !favorites.has(l.id))] : byUser;
+  }, [lists, raw, favorites]);
   const move = useCallback(
     (id: string, target: string) => {
       const next = moveTo(ordered.map((l) => l.id), id, target);
@@ -66,7 +74,9 @@ export function useListOrder<T extends { id: string }>(scope: string, lists: rea
 // (así una lista quitada no vuelve a aparecer sola). Una lista pedida en la dirección (un enlace) manda sobre todo.
 // `ids`: las listas de la barra, en su orden. `ready`: ya se leyó lo guardado en el navegador (no antes de hidratar).
 // Solo se guarda lo que la persona elige (`remember`) o lo que pide la dirección al entrar: nunca la lista que la pantalla muestre
-// mientras carga (se pisaría lo guardado antes de poder restaurarlo). La restauración ocurre una sola vez por pantalla.
+// mientras carga (se pisaría lo guardado antes de poder restaurarlo). La restauración ocurre una vez cada vez que se entra a la
+// pantalla: con `cacheComponents`, al cambiar de módulo Next no la desmonta sino que la oculta (<Activity>), y al volver hay que
+// restaurar otra vez.
 export function useLastList(
   scope: string,
   section: string | undefined,
@@ -82,6 +92,18 @@ export function useLastList(
   useEffect(() => {
     latest.current = { current, ids, open, key, reveal };
   });
+  // Al ocultarse la pantalla (o desmontarse) se olvida que ya se restauró. Va antes del efecto que restaura.
+  // En modo estricto React desmonta y monta en el acto: ahí el olvido se cancela, para no restaurar dos veces.
+  const hidden = useRef(false);
+  useEffect(() => {
+    hidden.current = false;
+    return () => {
+      hidden.current = true;
+      queueMicrotask(() => {
+        if (hidden.current) done.current = false;
+      });
+    };
+  }, []);
   useEffect(() => {
     if (done.current || !ready) return;
     const { current: now, ids: all, open: go, key: k, reveal: unhide } = latest.current;

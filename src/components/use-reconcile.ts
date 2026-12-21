@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { parseDecimal } from "@/lib/money";
@@ -48,6 +48,8 @@ export function useReconcile(org: string, contractId: string, hooks?: ReconcileH
   const router = useRouter();
   const [open, setOpen] = useState(false);
   const [source, setSourceState] = useState<Source>("asignados");
+  // La pestaña visible ahora mismo, para lo que termina después (una asignación pudo empezar en otra).
+  const sourceRef = useRef<Source>("asignados");
   const [invoices, setInvoices] = useState<ContractInvoice[] | null>(null);
   const [invoiceId, setInvoiceId] = useState("");
   const [invoiceError, setInvoiceError] = useState("");
@@ -56,10 +58,14 @@ export function useReconcile(org: string, contractId: string, hooks?: ReconcileH
   const invoiceRequest = useRef(0);
   const selectedInvoice = useRef("");
   const [lines, setLines] = useState<InvoiceLine[] | null>(null);
-  // Servicios disponibles de todas las facturas del proceso (pestaña «Servicios»): se piden al entrar y tras asignar.
+  // Servicios de las facturas del proceso (pestaña «Servicios»), por páginas: se pide la primera al entrar y las demás con
+  // «Cargar más». La búsqueda y «solo con disponibles» los aplica el servidor.
   const [services, setServices] = useState<InvoiceLine[] | null>(null);
+  const [servicesNext, setServicesNext] = useState<number | null>(null);
+  const [servicesMoreLoading, setServicesMoreLoading] = useState(false);
   const [servicesError, setServicesError] = useState("");
-  const servicesRequest = useRef<Promise<void> | null>(null);
+  const [servicesFilter, setServicesFilter] = useState({ q: "", onlyAvailable: true });
+  const servicesRequest = useRef(0);
   const [pickedId, setPickedId] = useState<string | null>(null);
   const [stockQ, setStockQ] = useState("");
   const [stockPickedId, setStockPickedId] = useState<string | null>(null);
@@ -85,6 +91,9 @@ export function useReconcile(org: string, contractId: string, hooks?: ReconcileH
   // Texto mientras se asigna una factura completa a la lista (varias líneas y asignaciones: tarda unos segundos).
   const [bulk, setBulk] = useState<{ text: string; done: number; total: number } | null>(null);
 
+  useEffect(() => {
+    sourceRef.current = source;
+  });
   const picked = (source === "servicios" ? services : lines)?.find((l) => l.id === pickedId) ?? null;
   const stockRows = stock.loading || stock.error ? null : (stock.results?.rows ?? null);
   const stockPicked = stockRows?.find((r) => r.id === stockPickedId) ?? ai?.rows?.find((r) => r.id === stockPickedId) ?? null;
@@ -149,20 +158,50 @@ export function useReconcile(org: string, contractId: string, hooks?: ReconcileH
     setSourceState(next);
     setReview(null);
     unpick();
-    if (next === "facturas") void loadInvoices();
+    if (next === "facturas") {
+      void loadInvoices();
+      // La factura elegida se descartó al cambiar algo en otra pestaña: se vuelven a pedir sus líneas.
+      if (selectedInvoice.current && lines === null) void loadInvoiceLines(selectedInvoice.current);
+    }
     if (next === "bodega") void loadStockSummary();
     if (next === "servicios") void loadServices();
   }
 
-  function loadServices(force = false): Promise<void> {
-    if (servicesRequest.current) return servicesRequest.current;
-    if (services !== null && !force) return Promise.resolve();
+  // Primera página con el filtro dado. `keep`: tras asignar, se vuelve a pedir lo que ya se veía (hasta 100) para no perder lo cargado.
+  async function loadServices(force = false, filter = servicesFilter, keep = 0): Promise<void> {
+    if (services !== null && !force) return;
+    const request = ++servicesRequest.current;
     setServicesError("");
-    const request = getContractServices(org, contractId).then(setServices).catch(() => {
-      setServicesError("No se pudieron cargar los servicios.");
-    }).finally(() => { servicesRequest.current = null; });
-    servicesRequest.current = request;
-    return request;
+    if (!keep) setServices(null);
+    try {
+      const page = await getContractServices(org, contractId, { offset: 0, limit: Math.min(Math.max(keep, 30), 100), ...filter });
+      if (request !== servicesRequest.current) return;
+      setServices(page.rows);
+      setServicesNext(page.next);
+    } catch {
+      if (request === servicesRequest.current) setServicesError("No se pudieron cargar los servicios.");
+    }
+  }
+
+  function filterServices(next: { q: string; onlyAvailable: boolean }) {
+    setServicesFilter(next);
+    void loadServices(true, next);
+  }
+
+  async function moreServices() {
+    if (servicesNext === null || servicesMoreLoading) return;
+    const request = servicesRequest.current;
+    setServicesMoreLoading(true);
+    try {
+      const page = await getContractServices(org, contractId, { offset: servicesNext, limit: 30, ...servicesFilter });
+      if (request !== servicesRequest.current) return;
+      setServices((rows) => [...(rows ?? []), ...page.rows.filter((r) => !rows?.some((x) => x.id === r.id))]);
+      setServicesNext(page.next);
+    } catch {
+      if (request === servicesRequest.current) toast.error("No se pudieron cargar más servicios.");
+    } finally {
+      setServicesMoreLoading(false);
+    }
   }
 
   function pick(line: InvoiceLine | null) {
@@ -239,20 +278,45 @@ export function useReconcile(org: string, contractId: string, hooks?: ReconcileH
     if (id) await loadInvoiceLines(id);
   }
 
-  // Refresca recursos independientes en paralelo; una respuesta vieja no reemplaza la factura actual.
-  async function refresh() {
+  // Vuelve a pedir lo que cambió. Las acciones del servidor salen de una en una (Next las encola), así que solo se pide lo de la
+  // pestaña visible; lo demás se descarta y se pide al entrar. Así no se hace esperar al siguiente clic.
+  async function reload() {
     setVersion((v) => v + 1);
     // Las existencias de lo sugerido cambiaron: se vuelve a pedir si hace falta.
     aiRequest.current++;
     setAi(null);
+    const shown = sourceRef.current;
+    const work: Promise<unknown>[] = [];
+    if (shown === "facturas") {
+      if (selectedInvoice.current) work.push(loadInvoiceLines(selectedInvoice.current));
+      if (invoices !== null) work.push(loadInvoices(true));
+    } else {
+      invoiceRequest.current++;
+      setLines(null);
+      setInvoices(null);
+    }
+    if (shown === "bodega") {
+      if (stockQ.trim()) stock.run(stockQ, 0);
+      if (stockSummary !== null) work.push(loadStockSummary(true));
+    } else {
+      setStockQ("");
+      stock.clear();
+      setStockSummary(null);
+    }
+    if (shown === "servicios") {
+      if (services !== null) work.push(loadServices(true, servicesFilter, services.length));
+    } else {
+      servicesRequest.current++;
+      setServices(null);
+    }
+    await Promise.all(work);
+  }
+
+  // Botón «Actualizar»: la tabla de la página y el panel. Tras asignar no hace falta redibujar la página: la propia acción del
+  // servidor ya la trae al día (revalidatePath), así que ahí se usa `reload`.
+  async function refresh() {
     router.refresh();
-    if (stockQ.trim()) stock.run(stockQ, 0);
-    await Promise.all([
-      selectedInvoice.current ? loadInvoiceLines(selectedInvoice.current) : Promise.resolve(),
-      invoices !== null ? loadInvoices(true) : Promise.resolve(),
-      stockSummary !== null ? loadStockSummary(true) : Promise.resolve(),
-      services !== null ? loadServices(true) : Promise.resolve(),
-    ]);
+    await reload();
   }
 
   // Asigna lo elegido a una línea del proceso. Sin cantidad escrita toma lo que falte o lo que haya, el menor.
@@ -310,7 +374,7 @@ export function useReconcile(org: string, contractId: string, hooks?: ReconcileH
         onClick: async () => {
           const undone = await undoMatches(org, contractId, ids);
           if (undone?.error) return void toast.error(undone.error);
-          await refresh();
+          await reload();
         },
       },
     });
@@ -320,7 +384,7 @@ export function useReconcile(org: string, contractId: string, hooks?: ReconcileH
     // (facturas, existencias, tabla) se vuelve a pedir por detrás. El servidor revalida las cantidades en cada asignación.
     unpick();
     setBusy(false);
-    void refresh().catch(() => toast.error("No se pudo actualizar la pantalla. Recárgala."));
+    void reload().catch(() => toast.error("No se pudo actualizar la pantalla. Recárgala."));
     return true;
   }
 
@@ -374,13 +438,13 @@ export function useReconcile(org: string, contractId: string, hooks?: ReconcileH
         onClick: async () => {
           const undone = await undoMatches(org, contractId, ids);
           if (undone.error) return void toast.error(undone.error);
-          await refresh();
+          await reload();
         },
       },
     });
     setReview(null);
     try {
-      await refresh();
+      await reload();
     } finally {
       setBusy(false);
     }
@@ -414,7 +478,7 @@ export function useReconcile(org: string, contractId: string, hooks?: ReconcileH
       const ok = await assignImpl({ id: created.id, open: n, description }, h, false);
       if (!ok) {
         await removeLine(org, contractId, created.id);
-        await refresh();
+        await reload();
         return;
       }
       setNameDraft(null);
@@ -455,7 +519,7 @@ export function useReconcile(org: string, contractId: string, hooks?: ReconcileH
     const created: { id: string; line: InvoiceLine }[] = [];
     const rollback = async () => {
       for (const c of created) await removeLine(org, contractId, c.id);
-      await refresh();
+      await reload();
     };
     try {
       for (const l of todo) {
@@ -499,12 +563,12 @@ export function useReconcile(org: string, contractId: string, hooks?: ReconcileH
             const undone = await undoMatches(org, contractId, ids);
             if (undone?.error) return void toast.error(undone.error);
             for (const id of lineIds) await removeLine(org, contractId, id);
-            await refresh();
+            await reload();
           },
         },
       });
       unpick();
-      await refresh();
+      await reload();
     } catch {
       await rollback().catch(() => {});
       toast.error("No se pudo asignar la factura. Inténtalo de nuevo.");
@@ -561,6 +625,11 @@ export function useReconcile(org: string, contractId: string, hooks?: ReconcileH
     services,
     servicesError,
     loadServices,
+    servicesFilter,
+    filterServices,
+    servicesMore: servicesNext !== null,
+    servicesMoreLoading,
+    moreServices,
     picked,
     pick,
     stockQ,

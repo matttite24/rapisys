@@ -459,40 +459,36 @@ export async function listContractInvoices(contractId: string): Promise<Contract
   if (error) throw new Error(friendly(error));
   const ps = (data ?? []) as { id: string; number: string; supplier_id: string; freight_cents: number }[];
   if (!ps.length) return [];
-  const { data: sups, error: supplierError } = await supabase.from("suppliers").select("id, name").in("id", [...new Set(ps.map((p) => p.supplier_id))]);
-  if (supplierError) throw new Error(friendly(supplierError));
-  const name = new Map(((sups ?? []) as { id: string; name: string }[]).map((s) => [s.id, s.name]));
-
   const ids = ps.map((p) => p.id);
-  const { data: lineRows, error: lineError } = await supabase
-    .from("purchase_lines")
-    .select("id, purchase_id, quantity, received_qty")
-    .in("purchase_id", ids)
-    .eq("is_freight", false)
-    .limit(5000);
-  if (lineError) throw new Error(friendly(lineError));
-  const lines = (lineRows ?? []) as { id: string; purchase_id: string; quantity: number; received_qty: number }[];
-  // Facturas con una línea de transporte: ese valor se reparte en el costo final de sus productos.
-  const { data: freightRows, error: freightError } = await supabase.from("purchase_lines").select("purchase_id").in("purchase_id", ids).eq("is_freight", true).limit(5000);
-  if (freightError) throw new Error(friendly(freightError));
-  const withFreightLine = new Set(((freightRows ?? []) as { purchase_id: string }[]).map((r) => r.purchase_id));
+  // Proveedores, líneas y transporte no dependen entre sí: se piden a la vez. Las líneas, por páginas (la base devuelve como máximo
+  // 1000 filas por consulta: con más, las cuentas de «disponibles» salían incompletas).
+  const [sups, lines, freightRows] = await Promise.all([
+    fetchIn<{ id: string; name: string }>("facturas del proceso: proveedores", [...new Set(ps.map((p) => p.supplier_id))], (group) =>
+      supabase.from("suppliers").select("id, name").in("id", group)),
+    fetchAll<{ id: string; purchase_id: string; quantity: number; received_qty: number }>("facturas del proceso: líneas", (from, to) =>
+      supabase.from("purchase_lines").select("id, purchase_id, quantity, received_qty").in("purchase_id", ids).eq("is_freight", false).order("id").range(from, to)),
+    // Facturas con una línea de transporte: ese valor se reparte en el costo final de sus productos.
+    fetchAll<{ purchase_id: string }>("facturas del proceso: transporte", (from, to) =>
+      supabase.from("purchase_lines").select("purchase_id").in("purchase_id", ids).eq("is_freight", true).order("id").range(from, to)),
+  ]);
+  const name = new Map(sups.data.map((s) => [s.id, s.name]));
+  const withFreightLine = new Set(freightRows.map((r) => r.purchase_id));
   const lineIds = lines.map((l) => l.id);
-  const [sourceResult, lotResult] = lineIds.length
-    ? await Promise.all([
-        supabase.from("supply_sources").select("purchase_line_id, kind, quantity").in("purchase_line_id", lineIds),
-        supabase.from("stock_lots").select("purchase_line_id, remaining_qty").in("purchase_line_id", lineIds).gt("remaining_qty", 0),
-      ])
-    : [{ data: [], error: null }, { data: [], error: null }];
-  if (sourceResult.error) throw new Error(friendly(sourceResult.error));
-  if (lotResult.error) throw new Error(friendly(lotResult.error));
+  // Por grupos de 100 líneas, todos a la vez: con cientos de ids la dirección de la petición se pasa del largo permitido.
+  const [sourceResult, lotResult] = await Promise.all([
+    fetchIn<{ purchase_line_id: string; kind: string; quantity: number }>("facturas del proceso: asignaciones", lineIds, (group) =>
+      supabase.from("supply_sources").select("purchase_line_id, kind, quantity").in("purchase_line_id", group)),
+    fetchIn<{ purchase_line_id: string; remaining_qty: number }>("facturas del proceso: existencias", lineIds, (group) =>
+      supabase.from("stock_lots").select("purchase_line_id, remaining_qty").in("purchase_line_id", group).gt("remaining_qty", 0)),
+  ]);
   const assigned = new Map<string, number>();
   const reserved = new Map<string, number>(); // reservado «por llegar»
-  for (const r of (sourceResult.data ?? []) as { purchase_line_id: string; kind: string; quantity: number }[]) {
+  for (const r of sourceResult.data) {
     assigned.set(r.purchase_line_id, (assigned.get(r.purchase_line_id) ?? 0) + Number(r.quantity));
     if (r.kind === "compra") reserved.set(r.purchase_line_id, (reserved.get(r.purchase_line_id) ?? 0) + Number(r.quantity));
   }
   const inStock = new Map<string, number>();
-  for (const r of (lotResult.data ?? []) as { purchase_line_id: string; remaining_qty: number }[]) {
+  for (const r of lotResult.data) {
     inStock.set(r.purchase_line_id, (inStock.get(r.purchase_line_id) ?? 0) + Number(r.remaining_qty));
   }
   const totals = new Map<string, { items: number; assigned: number; available: number }>();

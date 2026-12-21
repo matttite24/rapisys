@@ -1,7 +1,7 @@
 "use client";
 
 import { Suspense, use, useEffect, useLayoutEffect, useRef, useState } from "react";
-import { Cancel01Icon } from "@hugeicons/core-free-icons";
+import { Cancel01Icon, StarIcon } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon, type IconSvgElement } from "@hugeicons/react";
 import { TabCount } from "@/components/count-tabs";
 import { cn } from "@/lib/utils";
@@ -20,6 +20,8 @@ export function FolderTabs({
   onClose,
   closeHint = "Quitar de la barra (sigue en Todas las listas)",
   onReorder,
+  favorites,
+  onFavorite,
   label,
   leading,
   trailing,
@@ -36,6 +38,9 @@ export function FolderTabs({
   // Si se da, las pestañas se pueden reordenar: arrastrándolas con el ratón, o con Alt + flechas estando en ella. Recibe la que
   // se mueve y la pestaña cuyo lugar toma.
   onReorder?: (key: string, target: string) => void;
+  // Si se da, cada pestaña lleva una estrella para marcarla como favorita (las de `favorites` la muestran siempre).
+  favorites?: ReadonlySet<string>;
+  onFavorite?: (key: string) => void;
   label: string;
   // Lo que va antes de las pestañas (por ejemplo, el botón que abre todas las listas).
   leading?: React.ReactNode;
@@ -204,6 +209,7 @@ export function FolderTabs({
                   "relative flex h-full min-w-0 items-center gap-2 rounded-t-xl border border-b-0 text-sm disabled:opacity-50",
                   compact ? "px-3" : "px-4",
                   onClose && (compact ? "pr-8" : "pr-9"),
+                  onFavorite && (onClose ? "pr-15" : "pr-9"),
                   " transition-colors outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
                   on
                     ? // La activa sube al color del contenido y se une a él.
@@ -216,6 +222,26 @@ export function FolderTabs({
                 <span className="truncate">{t.label}</span>
                 {t.count !== undefined && <CountOf count={t.count} active={on} />}
               </button>
+              {onFavorite && (
+                <button
+                  type="button"
+                  data-tab-close
+                  tabIndex={on ? 0 : -1}
+                  aria-pressed={!!favorites?.has(t.key)}
+                  aria-label={favorites?.has(t.key) ? `Quitar «${t.label}» de favoritas` : `Marcar «${t.label}» como favorita`}
+                  title={favorites?.has(t.key) ? "Quitar de favoritas" : "Favorita: siempre en primer lugar"}
+                  onClick={() => onFavorite(t.key)}
+                  className={cn(
+                    "absolute top-1/2 flex size-5 -translate-y-1/2 items-center justify-center rounded-md transition-opacity hover:bg-foreground/10",
+                    onClose && t.closable !== false ? "right-7" : "right-1.5",
+                    favorites?.has(t.key)
+                      ? "text-amber-500"
+                      : cn("text-muted-foreground hover:text-foreground", on ? "opacity-70 hover:opacity-100" : "opacity-0 group-hover/tab:opacity-100 focus-visible:opacity-100"),
+                  )}
+                >
+                  <HugeiconsIcon icon={StarIcon} className={cn("size-3.5", favorites?.has(t.key) && "[&_path]:fill-current")} aria-hidden />
+                </button>
+              )}
               {onClose && t.closable !== false && (
                 <button
                   type="button"

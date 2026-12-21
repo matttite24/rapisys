@@ -21,12 +21,11 @@ export function ExportBarButton({ href, pdfHref, filename, title, columns }: { h
     if (busy || !url) return;
     setBusy(kind);
     const label = kind === "pdf" ? "PDF" : "Excel";
-    const id = toast.loading(`Preparando el ${label}…`);
     try {
       await downloadFile(url, kind === "pdf" ? filename.replace(/\.xlsx$/, ".pdf") : filename);
-      toast.success(`${label} descargado.`, { id });
+      toast.success(`${label} descargado.`);
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : "No se pudo exportar.", { id });
+      toast.error(e instanceof Error ? e.message : "No se pudo exportar.");
     } finally {
       setBusy("");
     }
