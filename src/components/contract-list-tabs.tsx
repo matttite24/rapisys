@@ -4,7 +4,7 @@ import { CELL_ROW } from "@/components/cell-header";
 import { matchesSearch } from "@/lib/search";
 import { TabCount } from "@/components/count-tabs";
 import { FolderTabs } from "@/components/folder-tabs";
-import { useState } from "react";
+import { useState, useSyncExternalStore } from "react";
 import { ArrowDown01Icon, ArrowUp01Icon, Cancel01Icon, Layers01Icon } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
 import { SearchInput } from "@/components/search-input";
@@ -139,6 +139,8 @@ export function AllLists({
   );
 }
 
+const noop = () => () => {};
+
 // Pestañas: una por lista, con su cantidad de líneas. Cada una se puede quitar de la barra (la x): con muchas listas las últimas
 // quedarían siempre fuera de la vista. Todas siguen en «Todas las listas»; elegir una de ahí la devuelve a la barra.
 export function ListTabs({
@@ -163,15 +165,21 @@ export function ListTabs({
   const { hidden, hide, show, showAll } = useHiddenLists(scope);
   // El orden que la persona les dio (se recuerda en este navegador); las nuevas van al final.
   const { ordered, move } = useListOrder(scope, lists);
-  const current = lists.some((l) => l.id === activeId) ? activeId : (ordered[0]?.id ?? null);
-  // Al entrar a la sección se abre la última lista que se tuvo abierta aquí.
-  const remember = useLastList(scope, section, current, lists.map((l) => l.id), onSelect);
+  // Lo quitado y el orden viven en el navegador: el servidor no los conoce. Hasta hidratar solo se pinta la pestaña abierta, para
+  // no mostrar un instante las listas quitadas y el orden de siempre.
+  const ready = useSyncExternalStore(noop, () => true, () => false);
+  const visible = ordered.filter((l) => !hidden.has(l.id));
+  const current = lists.some((l) => l.id === activeId) ? activeId : ((visible[0] ?? ordered[0])?.id ?? null);
+  // Al entrar a la sección se abre la última lista que se tuvo abierta aquí (o la primera de la barra, si la que llega se quitó).
+  // Una lista pedida en la dirección (un enlace) se abre aunque estuviera quitada, y vuelve a la barra.
+  const remember = useLastList(scope, section, current, visible.map((l) => l.id), onSelect, ready, show);
   const choose = (id: string) => {
     remember(id);
     onSelect(id);
   };
-  // La lista abierta siempre se ve, aunque se haya quitado antes (por ejemplo al llegar desde un enlace).
-  const bar = ordered.filter((l) => !hidden.has(l.id) || l.id === current);
+  // Una lista quitada no se pinta nunca: solo vuelve cuando la persona la abre (desde «Todas las listas» o con un enlace).
+  // (Si todas quedaron quitadas, por ejemplo al borrarse la única visible, se pinta la abierta para que la fila no quede vacía.)
+  const bar = ready && visible.length > 0 ? visible : ordered.filter((l) => l.id === current);
 
   function pick(id: string) {
     show(id);

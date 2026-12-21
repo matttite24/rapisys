@@ -19,7 +19,7 @@ export type SriInvoice = {
   accessKey: string;
   authorization: string; // número de autorización; vacío si el comprobante no vino autorizado
   authorizedAt: string; // fechaAutorizacion tal como viene (ISO con huso); vacío si no vino autorizado
-  supplier: { ruc: string; name: string; tradeName: string };
+  supplier: { ruc: string; name: string; tradeName: string; address: string };
   notes: string; // detalle de infoAdicional y guía de remisión, para las notas de la factura (máx. 500)
   number: string; // 001-001-000123456
   date: string; // aaaa-mm-dd
@@ -134,7 +134,7 @@ export function parseSriXml(text: string): SriResult {
       accessKey: first(info, "claveAcceso"),
       authorization,
       authorizedAt,
-      supplier: { ruc: first(info, "ruc"), name: clip(first(info, "razonSocial")), tradeName: clip(first(info, "nombreComercial")) },
+      supplier: { ruc: first(info, "ruc"), name: clip(first(info, "razonSocial")), tradeName: clip(first(info, "nombreComercial")), address: clip(first(info, "dirMatriz") || first(fact, "dirEstablecimiento")) },
       number,
       date: `${date[3]}-${date[2]}-${date[1]}`,
       buyer: { ruc: first(fact, "identificacionComprador"), name: clip(first(fact, "razonSocialComprador")) },

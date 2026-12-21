@@ -62,28 +62,40 @@ export function useListOrder<T extends { id: string }>(scope: string, lists: rea
 }
 
 // Recuerda la última lista abierta de una sección. Al entrar sin elegir una (sin `?lista=` en la dirección) abre la guardada, si
-// todavía existe; una lista pedida en la dirección (un enlace) manda sobre la guardada.
+// todavía existe y está en la barra; si no, y la que trae el servidor por defecto se quitó de la barra, abre la primera de la barra
+// (así una lista quitada no vuelve a aparecer sola). Una lista pedida en la dirección (un enlace) manda sobre todo.
+// `ids`: las listas de la barra, en su orden. `ready`: ya se leyó lo guardado en el navegador (no antes de hidratar).
 // Solo se guarda lo que la persona elige (`remember`) o lo que pide la dirección al entrar: nunca la lista que la pantalla muestre
 // mientras carga (se pisaría lo guardado antes de poder restaurarlo). La restauración ocurre una sola vez por pantalla.
-export function useLastList(scope: string, section: string | undefined, current: string | null, ids: readonly string[], open: (id: string) => void): (id: string) => void {
+export function useLastList(
+  scope: string,
+  section: string | undefined,
+  current: string | null,
+  ids: readonly string[],
+  open: (id: string) => void,
+  ready = true,
+  reveal?: (id: string) => void,
+): (id: string) => void {
   const key = `rapisys.last-list.${scope}.${section ?? "listas"}`;
   const done = useRef(false);
-  const latest = useRef({ current, ids, open, key });
+  const latest = useRef({ current, ids, open, key, reveal });
   useEffect(() => {
-    latest.current = { current, ids, open, key };
+    latest.current = { current, ids, open, key, reveal };
   });
   useEffect(() => {
-    if (done.current) return;
-    const { current: now, ids: all, open: go, key: k } = latest.current;
+    if (done.current || !ready) return;
+    const { current: now, ids: all, open: go, key: k, reveal: unhide } = latest.current;
     if (now === null) return;
     done.current = true;
     const asked = new URLSearchParams(window.location.search).get("lista");
     const saved = read(k);
     if (asked) {
       if (saved !== asked) write(k, asked);
-    } else if (saved && saved !== now && all.includes(saved)) {
-      go(saved);
+      if (!all.includes(asked)) unhide?.(asked);
+      return;
     }
+    const target = saved && all.includes(saved) ? saved : all.includes(now) ? now : (all[0] ?? now);
+    if (target !== now) go(target);
   });
   return useCallback((id: string) => {
     if (read(key) !== id) write(key, id);

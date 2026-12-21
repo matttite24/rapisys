@@ -23,7 +23,7 @@ type Props = {
   kind: PartyKind;
   org: string;
   open: boolean;
-  initial?: { name?: string; ruc?: string; address?: string };
+  initial?: { name?: string; ruc?: string; address?: string; tradeName?: string };
   onClose: () => void;
   onCreated: (party: { id: string; name: string }) => void;
 };
@@ -44,6 +44,12 @@ function PartyDrawerBody({ kind, org, initial, onClose, onCreated }: Props) {
   const [ruc, setRuc] = useState(initial?.ruc ?? "");
   const [address, setAddress] = useState(initial?.address ?? "");
   const [clientType, setClientType] = useState("");
+  // Solo de proveedores: los mismos campos que el formulario completo.
+  const [tradeName, setTradeName] = useState(initial?.tradeName ?? "");
+  const [city, setCity] = useState("");
+  const [companyContact, setCompanyContact] = useState("");
+  const [sellerContact, setSellerContact] = useState("");
+  const supplier = kind === "suppliers";
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [error, setError] = useState<string>();
   const [pending, setPending] = useState(false);
@@ -53,7 +59,13 @@ function PartyDrawerBody({ kind, org, initial, onClose, onCreated }: Props) {
     setError(undefined);
     setPending(true);
     startTransition(async () => {
-      const res = await createParty(kind, org, { name, ruc, address, ...(kind === "clients" ? { clientType } : {}) });
+      const res = await createParty(kind, org, {
+        name,
+        ruc,
+        address,
+        ...(kind === "clients" ? { clientType } : {}),
+        ...(supplier ? { tradeName, city, companyContact, sellerContact } : {}),
+      });
       if (res.id) {
         onCreated({ id: res.id, name: res.name ?? name });
         return onClose();
@@ -85,20 +97,40 @@ function PartyDrawerBody({ kind, org, initial, onClose, onCreated }: Props) {
         {kind === "clients" && <FormField name="party-client-type" label="Tipo de cliente" error={errors.client_type}>
           {(props) => <NativeSelect {...props} className="w-full" value={clientType} onChange={(event) => setClientType(event.target.value)}><option value="" disabled>Selecciona…</option>{Object.entries(CLIENT_TYPES).map(([key, label]) => <option key={key} value={key}>{label}</option>)}</NativeSelect>}
         </FormField>}
-        <FormField name="party-name" label="Nombre" error={errors.name}>
+        <FormField name="party-name" label={supplier ? "Razón social" : "Nombre"} error={errors.name}>
           {(a11y) => <Input {...a11y} required autoFocus autoComplete="off" value={name} onChange={(e) => setName(e.target.value)} />}
         </FormField>
         <FormField
           name="party-ruc"
-          label="RUC o cédula (opcional)"
+          label={supplier ? "Número de RUC (opcional)" : "RUC o cédula (opcional)"}
           error={errors.ruc}
           hint="13 dígitos para un RUC, 10 para una cédula"
         >
           {(a11y) => <NumericInput {...a11y} maxLength={13} className="font-mono" value={ruc} onChange={(e) => setRuc(e.target.value)} />}
         </FormField>
+        {supplier && (
+          <>
+            <FormField name="party-trade-name" label="Nombre comercial (opcional)" error={errors.trade_name}>
+              {(a11y) => <Input {...a11y} autoComplete="off" value={tradeName} onChange={(e) => setTradeName(e.target.value)} />}
+            </FormField>
+            <FormField name="party-city" label="Ciudad (opcional)" error={errors.city}>
+              {(a11y) => <Input {...a11y} autoComplete="off" value={city} onChange={(e) => setCity(e.target.value)} />}
+            </FormField>
+          </>
+        )}
         <FormField name="party-address" label="Dirección (opcional)">
           {(a11y) => <Input {...a11y} autoComplete="off" value={address} onChange={(e) => setAddress(e.target.value)} />}
         </FormField>
+        {supplier && (
+          <>
+            <FormField name="party-company-contact" label="Contacto de empresa (opcional)" error={errors.company_contact} hint="Nombre, teléfono o correo">
+              {(a11y) => <Input {...a11y} autoComplete="off" value={companyContact} onChange={(e) => setCompanyContact(e.target.value)} />}
+            </FormField>
+            <FormField name="party-seller-contact" label="Contacto de vendedor (opcional)" error={errors.seller_contact} hint="Nombre, teléfono o correo">
+              {(a11y) => <Input {...a11y} autoComplete="off" value={sellerContact} onChange={(e) => setSellerContact(e.target.value)} />}
+            </FormField>
+          </>
+        )}
         {error && <FieldError>{error}</FieldError>}
         </div>
         <div className="flex shrink-0 flex-wrap items-center justify-end gap-2 border-t bg-muted/20 p-4">

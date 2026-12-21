@@ -471,7 +471,12 @@ export function PurchaseForm({
           open={supplierDrawer}
           kind="suppliers"
           org={org}
-          initial={review ? { name: review.invoice.supplier.name, ruc: review.invoice.supplier.ruc } : undefined}
+          initial={review ? {
+            name: review.invoice.supplier.name,
+            ruc: review.invoice.supplier.ruc,
+            tradeName: review.invoice.supplier.tradeName,
+            address: review.invoice.supplier.address,
+          } : undefined}
           onClose={() => setSupplierDrawer(false)}
           onCreated={(sup) => {
             setSupplierList((l) => [...l, sup].sort((a, b) => a.name.localeCompare(b.name, "es")));

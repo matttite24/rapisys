@@ -26,6 +26,7 @@ export type LotView = {
   remaining: number;
   kind: "compra" | "ajuste";
   note: string;
+  invoiceDate: string;
 };
 
 const KIND_LABEL = { compra: "Compra", ajuste: "Entrada manual" } as const;
@@ -72,13 +73,14 @@ export function StockPanel({
             <Table>
               <TableHeader>
                 <TableRow>
-                  <TableHead>Fecha</TableHead>
+                  <TableHead>Fecha de registro</TableHead>
                   <TableHead>Proveedor</TableHead>
                   <TableHead className="text-right">Costo s/IVA</TableHead>
                   <TableHead className="text-right">Entró</TableHead>
                   <TableHead className="text-right">Queda</TableHead>
                   <TableHead>Origen</TableHead>
                   <TableHead>Nota</TableHead>
+                  <TableHead>Fecha de factura</TableHead>
                   {canEdit && <TableHead className="w-px"><span className="sr-only">Ajustar</span></TableHead>}
                 </TableRow>
               </TableHeader>
@@ -92,6 +94,7 @@ export function StockPanel({
                     <TableCell className="num text-right font-medium">{l.remaining}</TableCell>
                     <TableCell>{KIND_LABEL[l.kind]}</TableCell>
                     <TableCell className="max-w-64 break-words">{l.note || "—"}</TableCell>
+                    <TableCell className="num whitespace-nowrap">{l.invoiceDate || "—"}</TableCell>
                     {canEdit && (
                       <TableCell className={cn("p-1")}>
                         <Button

@@ -126,7 +126,17 @@ export type PartyCreated = { id?: string; name?: string; error?: string; fields?
 export async function createParty(
   kind: PartyKind,
   org: string,
-  input: { name: string; ruc: string; address: string; clientType?: string },
+  input: {
+    name: string;
+    ruc: string;
+    address: string;
+    clientType?: string;
+    // Solo de proveedores.
+    tradeName?: string;
+    city?: string;
+    companyContact?: string;
+    sellerContact?: string;
+  },
 ): Promise<PartyCreated> {
   await requireUser();
   const cfg = PARTIES[kind];
@@ -149,7 +159,21 @@ export async function createParty(
   const supabase = await createClient();
   const { data, error } = await supabase
     .from(cfg.table)
-    .insert({ organization_id: orgId, name, ruc: ruc || null, address: address || null, ...(kind === "clients" ? { client_type: clientType } : {}) })
+    .insert({
+      organization_id: orgId,
+      name,
+      ruc: ruc || null,
+      address: address || null,
+      ...(kind === "clients" ? { client_type: clientType } : {}),
+      ...(kind === "suppliers"
+        ? {
+            trade_name: input.tradeName?.trim() || null,
+            city: input.city?.trim() || null,
+            company_contact: input.companyContact?.trim() || null,
+            seller_contact: input.sellerContact?.trim() || null,
+          }
+        : {}),
+    })
     .select("id, name")
     .single();
   if (error || !data) {

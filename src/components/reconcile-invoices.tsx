@@ -24,6 +24,7 @@ import { formatCents } from "@/lib/money";
 import type { InvoiceLine } from "@/lib/reconcile-actions";
 import { useDebouncedValue } from "@/lib/use-debounced-value";
 import { cn } from "@/lib/utils";
+import { matchesSearch } from "@/lib/search";
 import { Target, covered, lineMatches, normCode } from "@/components/reconcile-shared";
 import { PanelError, SearchRow } from "@/components/reconcile-parts";
 import { ItemEditButton } from "@/components/item-edit-drawer";
@@ -37,6 +38,8 @@ export function InvoiceMode({ rc, target, partNumber, listId }: { rc: Reconcile;
   const [showCovered, setShowCovered] = useState(false);
   // Lista de facturas: por defecto solo las que aún tienen unidades disponibles.
   const [onlyAvailable, setOnlyAvailable] = useState(true);
+  // Buscador de la lista de facturas: por proveedor o número.
+  const [invoiceQ, setInvoiceQ] = useState("");
   const root = useRef<HTMLDivElement>(null);
   // Asignar una factura completa crea líneas en la lista: se pide confirmar para evitar un toque accidental.
   const [ask, setAsk] = useState<{ invoiceId?: string; number: string } | null>(null);
@@ -109,11 +112,15 @@ export function InvoiceMode({ rc, target, partNumber, listId }: { rc: Reconcile;
 
   // Sin factura elegida: la lista completa, para elegir sin buscar.
   if (!rc.invoiceId) {
+    const shownInvoices = (rc.invoices ?? []).filter((i) => (!onlyAvailable || i.available > 0) && matchesSearch([i.supplier, i.number], invoiceQ));
     return (
       rc.invoiceError ? <PanelError message={rc.invoiceError} onRetry={() => void rc.loadInvoices(true)} /> :
       rc.invoices === null ? <PanelLoading label="Cargando facturas" /> :
       <>
       {confirmAll}
+      {rc.invoices.length > 0 && (
+        <SearchRow label="Buscar factura" placeholder="Proveedor o número de factura" value={invoiceQ} onChange={setInvoiceQ} autoFocus />
+      )}
       {rc.invoices.length > 0 && (
         <label className="flex shrink-0 cursor-pointer items-center justify-between gap-3 border-b px-4 py-1.5 text-xs text-muted-foreground">
           <span>
@@ -136,8 +143,12 @@ export function InvoiceMode({ rc, target, partNumber, listId }: { rc: Reconcile;
           <li className="px-4 py-4 text-sm text-muted-foreground">Este proceso aún no tiene facturas completas.</li>
         ) : onlyAvailable && !rc.invoices.some((i) => i.available > 0) ? (
           <li className="px-4 py-4 text-sm text-muted-foreground">Ninguna factura tiene ítems disponibles. Desactiva «Solo con disponibles» para ver todas.</li>
+        ) : shownInvoices.length === 0 ? (
+          <li className="px-4 py-4 text-sm text-muted-foreground">
+            Ninguna factura coincide con «{invoiceQ.trim()}».{onlyAvailable && " Desactiva «Solo con disponibles» para buscar también en las agotadas."}
+          </li>
         ) : (
-          rc.invoices.filter((i) => !onlyAvailable || i.available > 0).map((i) => (
+          shownInvoices.map((i) => (
             <li key={i.id} className={cn("flex items-center gap-2 pr-3 hover:bg-accent/60", i.available === 0 && "text-muted-foreground")}>
               <button type="button" className="flex min-w-0 flex-1 flex-col gap-0.5 py-3 pl-4 text-left" onClick={() => void rc.chooseInvoice(i.id)}>
                 <span className={cn("truncate text-sm font-medium", i.available === 0 && "font-normal")}>{i.supplier || "Sin proveedor"}</span>

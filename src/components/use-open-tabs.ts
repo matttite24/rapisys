@@ -7,6 +7,7 @@ const subscribe = (cb: () => void) => {
   listeners.add(cb);
   return () => void listeners.delete(cb);
 };
+const noop = () => () => {};
 const read = (key: string) => {
   try {
     return localStorage.getItem(key) ?? "";
@@ -27,6 +28,8 @@ const write = (key: string, ids: string[]) => {
 export function useOpenTabs(scope: string, valid: readonly string[], current?: string) {
   const key = `rapisys.open-tabs.${scope}`;
   const raw = useSyncExternalStore(subscribe, () => read(key), () => "");
+  // Al hidratar, `raw` aún es el del servidor (vacío): no se escribe hasta leer lo guardado, o se pisaría.
+  const ready = useSyncExternalStore(noop, () => true, () => false);
   const stored = useMemo(() => (raw ? raw.split(",") : []), [raw]);
   const validSet = useMemo(() => new Set(valid), [valid]);
   const open = useMemo(() => {
@@ -36,8 +39,8 @@ export function useOpenTabs(scope: string, valid: readonly string[], current?: s
   // Lo que se muestra y lo guardado se mantienen iguales: aquí solo se escribe en el almacenamiento, no en el estado.
   const openSig = open.join(",");
   useEffect(() => {
-    if (openSig !== raw && (valid.length > 0 || raw === "")) write(key, openSig ? openSig.split(",") : []);
-  }, [openSig, raw, key, valid.length]);
+    if (ready && openSig !== raw && (valid.length > 0 || raw === "")) write(key, openSig ? openSig.split(",") : []);
+  }, [ready, openSig, raw, key, valid.length]);
   const close = useCallback((id: string) => write(key, open.filter((x) => x !== id)), [key, open]);
   return { open, close };
 }

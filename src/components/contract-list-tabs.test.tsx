@@ -54,6 +54,46 @@ describe("pestañas de listas: orden y última lista", () => {
     expect(onSelect).not.toHaveBeenCalled();
   });
 
+  it("una lista quitada de la barra no vuelve sola al entrar ni al recargar", () => {
+    // Se quitó «Alfa», que es la que el servidor abre por defecto, y la última guardada en la sección también es ella.
+    localStorage.setItem("rapisys.hidden-lists.p1", "a");
+    localStorage.setItem("rapisys.list-order.p1", "c,b,a");
+    localStorage.setItem("rapisys.last-list.p1.abastecimiento", "a");
+    const onSelect = show(vi.fn(), "a");
+    expect(onSelect).toHaveBeenCalledWith("c");
+    cleanup();
+    // Ya en «Gamma»: la barra conserva el orden guardado y no trae «Alfa».
+    show(vi.fn(), "c");
+    expect(names()).toEqual(["Gamma", "Beta"]);
+  });
+
+  it("cerrar una pestaña la mantiene cerrada al volver, y abrirla la mantiene abierta", () => {
+    show(vi.fn(), "a");
+    fireEvent.click(screen.getByRole("button", { name: "Quitar «Beta» de la barra" }));
+    expect(names()).toEqual(["Alfa", "Gamma"]);
+    cleanup();
+    show(vi.fn(), "a");
+    expect(names()).toEqual(["Alfa", "Gamma"]);
+    // Elegirla en «Todas las listas» la devuelve a la barra, y ahí se queda.
+    fireEvent.click(screen.getByRole("button", { name: /Ver todas las listas/ }));
+    fireEvent.click(screen.getByRole("button", { name: /Beta/ }));
+    cleanup();
+    show(vi.fn(), "a");
+    expect(names()).toEqual(["Alfa", "Beta", "Gamma"]);
+  });
+
+  it("la lista abierta por defecto no muestra una pestaña quitada; un enlace a ella sí la devuelve", () => {
+    localStorage.setItem("rapisys.hidden-lists.p1", "a");
+    const onSelect = show(vi.fn(), "a");
+    expect(names()).toEqual(["Beta", "Gamma"]);
+    expect(onSelect).toHaveBeenCalledWith("b");
+    cleanup();
+    window.history.replaceState(null, "", "/?lista=a");
+    show(vi.fn(), "a");
+    expect(names()).toEqual(["Alfa", "Beta", "Gamma"]);
+    expect(localStorage.getItem("rapisys.hidden-lists.p1")).toBeNull();
+  });
+
   it("restaurar no pisa lo guardado, ni en modo estricto ni al volver a dibujar mientras carga", () => {
     localStorage.setItem("rapisys.last-list.p1.abastecimiento", "c");
     const onSelect = vi.fn();
