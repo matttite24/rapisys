@@ -110,7 +110,7 @@ async function EditForm({ params }: { params: IdParams }) {
     getMyRole(orgId),
     supabase
       .from("stock_lots")
-      .select("id, supplier_id, unit_cost_cents, received_qty, remaining_qty, kind, note, created_at, purchase_lines(purchases(purchased_on))")
+      .select("id, supplier_id, unit_cost_cents, received_qty, remaining_qty, kind, note, created_at, purchase_line_id, purchase_lines(purchases(purchased_on))")
       .eq("item_id", id)
       .order("created_at", { ascending: false })
       .limit(200),
@@ -160,6 +160,7 @@ async function EditForm({ params }: { params: IdParams }) {
       kind: "compra" | "ajuste";
       note: string | null;
       created_at: string;
+      purchase_line_id: string | null;
       purchase_lines: { purchases: { purchased_on: string | null } | null } | null;
     }[]
   ).map((l) => ({
@@ -171,6 +172,7 @@ async function EditForm({ params }: { params: IdParams }) {
     remaining: Number(l.remaining_qty),
     kind: l.kind,
     note: l.note ?? "",
+    fromInvoice: l.purchase_line_id !== null,
     invoiceDate: l.purchase_lines?.purchases?.purchased_on
       ? LOT_DATE.format(new Date(`${l.purchase_lines.purchases.purchased_on}T12:00:00-05:00`))
       : "",

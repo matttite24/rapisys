@@ -62,4 +62,5 @@ select
   to_regproc('public.bank_link_processes') is not null                      as "bank_link_by_process",
   exists (select 1 from information_schema.columns
           where table_schema = 'public' and table_name = 'purchases' and column_name = 'seq') as "purchase_seq",
-  to_regproc('public.contract_remnants') is not null                         as "contract_remnants";
+  to_regproc('public.contract_remnants') is not null                         as "contract_remnants",
+  to_regproc('public.stock_set_cost') is not null                            as "stock_set_cost";

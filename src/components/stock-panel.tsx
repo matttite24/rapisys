@@ -13,8 +13,8 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } f
 import { FieldError, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { NativeSelect } from "@/components/ui/native-select";
-import { adjustLot, addStock, type StockState } from "@/lib/stock-actions";
-import { formatCents } from "@/lib/money";
+import { adjustLot, addStock, setLotCost, type StockState } from "@/lib/stock-actions";
+import { centsToInput, formatCents } from "@/lib/money";
 import { cn } from "@/lib/utils";
 
 export type LotView = {
@@ -27,6 +27,8 @@ export type LotView = {
   kind: "compra" | "ajuste";
   note: string;
   invoiceDate: string;
+  // El costo de un lote de factura lo pone la factura: no se edita aquí.
+  fromInvoice: boolean;
 };
 
 const KIND_LABEL = { compra: "Compra", ajuste: "Entrada manual" } as const;
@@ -101,7 +103,7 @@ export function StockPanel({
                           variant="ghost"
                           size="icon"
                           className="size-8 text-muted-foreground"
-                          aria-label={`Ajustar el lote del ${l.date}`}
+                          aria-label={`Ajustar o cambiar el costo del lote del ${l.date}`}
                           onClick={() => setAdjusting(l)}
                         >
                           <HugeiconsIcon icon={Edit02Icon} className="size-4" />
@@ -211,10 +213,14 @@ function AdjustDialog({
 }) {
   const [state, setState] = useState<StockState>();
   const [saving, setSaving] = useState(false);
+  const [mode, setMode] = useState("remove");
+  const [cost, setCost] = useState<string | null>(null); // null: sin tocar, se muestra el actual
   const errors = state?.fields ?? {};
 
   function close() {
     setState(undefined);
+    setMode("remove");
+    setCost(null);
     onClose();
   }
 
@@ -231,7 +237,7 @@ function AdjustDialog({
               setSaving(true);
               setState(undefined);
               startTransition(async () => {
-                const res = await adjustLot(org, itemId, lot.id, data);
+                const res = await (mode === "cost" ? setLotCost : adjustLot)(org, itemId, lot.id, data);
                 setSaving(false);
                 if (res?.ok) close();
                 else setState(res);
@@ -247,23 +253,37 @@ function AdjustDialog({
             <div className="flex flex-col gap-5 p-6">
               <FormField name="mode" label="Qué hacer">
                 {(a11y) => (
-                  <NativeSelect {...a11y} className="w-full" defaultValue="remove">
+                  <NativeSelect {...a11y} className="w-full" value={mode} onChange={(e) => { setMode(e.target.value); setState(undefined); }}>
                     <option value="remove">Restar unidades (merma, conteo)</option>
                     <option value="add">Sumar unidades (corrección)</option>
+                    {!lot.fromInvoice && <option value="cost">Cambiar el costo</option>}
                   </NativeSelect>
                 )}
               </FormField>
-              <FormField name="quantity" label="Cantidad" error={errors.quantity}>
-                {(a11y) => <NumericInput {...a11y} kind="decimal" autoFocus className="font-mono" />}
-              </FormField>
-              <FormField name="note" label="Motivo (opcional)" error={errors.note}>
-                {(a11y) => <Input {...a11y} autoComplete="off" maxLength={300} />}
-              </FormField>
+              {mode === "cost" ? (
+                <>
+                  <FormField name="unit_cost" label="Costo unit. s/IVA" error={errors.unit_cost}>
+                    {(a11y) => (
+                      <MoneyInput {...a11y} name="unit_cost" autoFocus value={cost ?? (lot.costCents === null ? "" : centsToInput(lot.costCents))} onChange={setCost} />
+                    )}
+                  </FormField>
+                  <p className="text-xs text-muted-foreground">También cambia el costo de lo que ya se asignó desde este lote, y con él la utilidad de esos procesos.</p>
+                </>
+              ) : (
+                <>
+                  <FormField name="quantity" label="Cantidad" error={errors.quantity}>
+                    {(a11y) => <NumericInput {...a11y} kind="decimal" autoFocus className="font-mono" />}
+                  </FormField>
+                  <FormField name="note" label="Motivo (opcional)" error={errors.note}>
+                    {(a11y) => <Input {...a11y} autoComplete="off" maxLength={300} />}
+                  </FormField>
+                </>
+              )}
               {state?.error && <FieldError>{state.error}</FieldError>}
             </div>
             <div className="flex gap-2 border-t p-4">
               <Button type="submit" disabled={saving} className="h-8">
-                {saving ? "Guardando…" : "Aplicar ajuste"}
+                {saving ? "Guardando…" : mode === "cost" ? "Guardar costo" : "Aplicar ajuste"}
               </Button>
               <Button type="button" variant="outline" className="h-8" disabled={saving} onClick={close}>
                 Cancelar
