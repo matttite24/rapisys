@@ -19,12 +19,14 @@ import type { TableSheet } from "@/lib/table-excel";
 import { cn } from "@/lib/utils";
 
 const STEP = 300;
+// Vistas que ya vienen armadas con la plantilla.
+type Preset = { name: string; view: GridView };
 // Más columnas no se leen en una hoja A4 apaisada.
 const PDF_COLS = 14;
 
 // Un reporte en pantalla como vista de base de datos: una pestaña por hoja y, en cada una, columnas a elección, filtros, orden y grupos.
 // `exportBase` es la dirección del reporte y `query` lo elegido en su panel (fechas, corte…): el archivo sale de los mismos datos.
-export function ReportGrid({ doc, report, scope, exportBase, query }: { doc: ReportDoc; report: string; scope: string; exportBase: string; query: string }) {
+export function ReportGrid({ doc, report, scope, exportBase, query, presets }: { doc: ReportDoc; report: string; scope: string; exportBase: string; query: string; presets?: Preset[] }) {
   const [active, setActive] = useState(doc.sheets[0]?.name ?? "");
   const sheet = doc.sheets.find((s) => s.name === active) ?? doc.sheets[0];
   return (
@@ -33,16 +35,17 @@ export function ReportGrid({ doc, report, scope, exportBase, query }: { doc: Rep
       {doc.sheets.length > 1 && (
         <FolderTabs label="Hojas del reporte" tabs={doc.sheets.map((s) => ({ key: s.name, label: s.name, count: s.rows.length }))} activeKey={sheet.name} onSelect={setActive} />
       )}
+      {doc.sheets.length > 1 && <WholeExport exportBase={exportBase} query={query} />}
       {doc.warning && <p role="status" className="border-b px-4 py-2 text-sm font-semibold text-destructive">{doc.warning}</p>}
       <p className="flex flex-wrap gap-x-5 gap-y-1 border-b px-4 py-2 text-xs text-muted-foreground">
         {doc.info.map(([k, v]) => <span key={k}>{k}: <span className="text-foreground">{v}</span></span>)}
       </p>
-      {sheet && <SheetGrid key={sheet.name} sheet={sheet} report={report} scope={scope} exportBase={exportBase} query={query} />}
+      {sheet && <SheetGrid key={sheet.name} sheet={sheet} report={report} scope={scope} exportBase={exportBase} query={query} presets={presets} />}
     </div>
   );
 }
 
-function SheetGrid({ sheet, report, scope, exportBase, query }: { sheet: TableSheet; report: string; scope: string; exportBase: string; query: string }) {
+function SheetGrid({ sheet, report, scope, exportBase, query, presets = [] }: { sheet: TableSheet; report: string; scope: string; exportBase: string; query: string; presets?: Preset[] }) {
   const { view, setView, saved, save, remove } = useGridViews(report, sheet.name, scope);
   const { cols, rows } = useMemo(() => gridOf(sheet), [sheet]);
   const result = useMemo(() => applyView(cols, rows, view), [cols, rows, view]);
@@ -92,6 +95,20 @@ function SheetGrid({ sheet, report, scope, exportBase, query }: { sheet: TableSh
           {result.rows.length === rows.length ? `${rows.length} filas` : `${result.rows.length} de ${rows.length} filas`}
         </span>
       </div>
+
+      {presets.length > 0 && (
+        <div role="group" aria-label="Vistas listas" className="flex flex-wrap items-center gap-1.5 border-b px-4 py-2 text-xs text-muted-foreground">
+          Vistas listas:
+          {presets.map((p) => {
+            const on = JSON.stringify(view) === JSON.stringify(p.view);
+            return (
+              <Button key={p.name} type="button" size="sm" variant={on ? "secondary" : "ghost"} aria-pressed={on} onClick={() => { setClosed(new Set()); setView(p.view); }}>
+                {p.name}
+              </Button>
+            );
+          })}
+        </div>
+      )}
 
       {view.filters.length > 0 && (
         <ul aria-label="Filtros" className="flex flex-wrap gap-2 border-b bg-muted/30 px-4 py-2">
@@ -297,6 +314,29 @@ function ViewsMenu({ saved, onApply, onSave, onRemove }: { saved: { name: string
         </form>
       </PopoverContent>
     </Popover>
+  );
+}
+
+// Con varias hojas, «Excel» de la barra baja solo la que se ve; esto baja el informe entero.
+function WholeExport({ exportBase, query }: { exportBase: string; query: string }) {
+  const [busy, setBusy] = useState(false);
+  async function run() {
+    setBusy(true);
+    try {
+      await downloadFile(`${exportBase}/excel${query ? `?${query}` : ""}`, "informe.xlsx");
+      toast.success("Excel descargado.");
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : "No se pudo exportar.");
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <div className="flex justify-end border-b px-4 py-2">
+      <Button type="button" variant="outline" size="sm" disabled={busy} title="Descargar todas las hojas, sin los ajustes de la vista" onClick={() => void run()}>
+        <HugeiconsIcon icon={Download01Icon} aria-hidden /> {busy ? "Generando…" : "Excel completo (todas las hojas)"}
+      </Button>
+    </div>
   );
 }
 

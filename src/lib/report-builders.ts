@@ -4,12 +4,13 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { serviceRows } from "@/components/contract-services";
 import { STATE, type SupplyState } from "@/components/supply-progress";
 import { formatIso, todayEcuador } from "@/lib/dates";
+import { shownDateToIso } from "@/lib/grid-view";
 import { EXPENSE_CATEGORIES, PAYMENT_METHODS } from "@/lib/expenses";
 import { loadInvoiceData, MAX_INVOICES } from "@/lib/invoice-data";
 import { loadItemBase } from "@/lib/item-base-report";
 import { monthOf } from "@/lib/months";
 import { formatCents } from "@/lib/money";
-import { PAY_METHODS } from "@/lib/payments";
+import { MOVEMENT_LABEL, PAY_METHODS } from "@/lib/payments";
 import { summarizeProfit } from "@/lib/profit";
 import { purchaseCode } from "@/lib/purchase-code";
 import { supplierDetails } from "@/lib/supplier-names";
@@ -452,7 +453,82 @@ const baseItems: Builder = async ({ supabase, orgId, contractId, from, to }) => 
   return sheet && { filename: "base-por-item.xlsx", filters: [rangeText(from, to)].filter(Boolean), sheets: [sheet] };
 };
 
+// ---------------------------------------------------------------- Plantillas de la tabla de trabajo (lib/report-templates)
+const one = (filename: string, sheet: TableSheet, from = "", to = "", more: string[] = []): Built => ({ filename, filters: [rangeText(from, to), ...more].filter(Boolean), sheets: [sheet] });
+const within = (iso: string, from: string, to: string) => (!from || iso >= from) && (!to || iso <= to);
+
+const tablaFacturas: Builder = async ({ supabase, orgId, contractId, from, to }) => {
+  const data = await loadInvoiceData(supabase, orgId, contractId, { from, to });
+  if (!data) return null;
+  const today = todayEcuador();
+  return one("facturas.xlsx", {
+    name: "Facturas", title: "Facturas", totalLabel: "Total",
+    cols: [
+      { title: "Código", width: 10 }, { title: "N.º de factura", width: 20, fmt: "text" }, { title: "Fecha", width: 12, fmt: "date" }, { title: "Período", width: 10, fmt: "text" }, { title: "Proveedor", width: 30 }, { title: "RUC", width: 15, fmt: "text" },
+      { title: "Total a pagar", width: 14, fmt: "usd", total: true }, { title: "Pagado", width: 14, fmt: "usd", total: true }, { title: "Descuento", width: 12, fmt: "usd", total: true }, { title: "A crédito", width: 12, fmt: "usd", total: true },
+      { title: "Saldo", width: 14, fmt: "usd", total: true }, { title: "Vencido", width: 14, fmt: "usd", total: true }, { title: "Estado de pago", width: 17 }, { title: "Vence", width: 12, fmt: "date" }, { title: "Días de atraso", width: 11, fmt: "int" },
+    ],
+    rows: data.invoices.map((r) => {
+      const late = r.state === "Crédito vencido";
+      return [r.code, r.number, r.dateIso, r.period, r.supplier, r.ruc, r.totalCents, r.paidCents, r.discountCents, r.creditCents, r.owedCents, late ? r.owedCents : 0, r.state, r.dueIso, late && r.dueIso ? Math.max(0, daysBetween(r.dueIso, today)) : null];
+    }),
+    empty: "No hay facturas en el período.",
+    notes: ["Solo facturas completas. Pagado = pagos, anticipos y notas de crédito aplicados. Vencido = saldo de un crédito cuya fecha ya pasó."],
+  }, from, to, data.truncated ? [`Se muestran las primeras ${MAX_INVOICES} facturas`] : []);
+};
+
+// Pagos de facturas, gastos y anticipos en una sola tabla. «Salida de dinero» no cuenta dos veces: un anticipo sale al entregarlo, no al
+// aplicarlo a una factura; crédito, descuento y nota de crédito no mueven dinero.
+const tablaPagos: Builder = async (ctx) => {
+  const { supabase, orgId, contractId, from, to } = ctx;
+  const [data, spent] = await Promise.all([loadInvoiceData(supabase, orgId, contractId), gastosAnticipos(ctx)]);
+  if (!data || !spent) return null;
+  const [expenses, advances] = spent.sheets;
+  // Las hojas de gastos y anticipos traen la fecha escrita («09 nov 2026»): la tabla la reconoce como fecha.
+  const rows: Cell[][] = [
+    ...data.payments.filter((p) => within(p.dateIso, from, to)).map((p): Cell[] => [p.date, "Factura", p.type, p.supplier, p.code, p.number, p.method, p.account, p.reference, p.amountCents, p.type === MOVEMENT_LABEL.payment ? p.amountCents : null, null, null, p.notes]),
+    ...expenses.rows.map((e): Cell[] => [e[0], "Gasto", e[2], e[3], "", e[1], e[4], e[5], e[6], e[7], e[7], null, null, e[8]]),
+    ...advances.rows.map((a): Cell[] => [a[0], "Anticipo", "Anticipo entregado", a[1], "", "", a[2], a[3], a[4], a[5], a[5], a[6], a[7], a[8]]),
+  ];
+  return one("pagos-y-gastos.xlsx", {
+    name: "Pagos y gastos", title: "Pagos y gastos", totalLabel: "Total",
+    cols: [
+      { title: "Fecha", width: 13 }, { title: "Origen", width: 11 }, { title: "Tipo", width: 18 }, { title: "Proveedor / beneficiario", width: 30 }, { title: "Factura", width: 11 }, { title: "Detalle", width: 34 }, { title: "Forma de pago", width: 14 },
+      { title: "Cuenta bancaria", width: 26 }, { title: "Comprobante / referencia", width: 24, fmt: "text" }, { title: "Monto", width: 14, fmt: "usd" }, { title: "Salida de dinero", width: 15, fmt: "usd", total: true },
+      { title: "Anticipo aplicado", width: 15, fmt: "usd", total: true }, { title: "Saldo del anticipo", width: 15, fmt: "usd", total: true }, { title: "Notas", width: 32 },
+    ],
+    rows,
+    empty: "No hay pagos, gastos ni anticipos en el período.",
+    notes: ["«Salida de dinero» suma pagos, gastos y anticipos entregados. Un anticipo aplicado a una factura, un crédito, un descuento o una nota de crédito no sacan dinero otra vez: se ven en «Monto», que por eso no se totaliza."],
+  }, from, to);
+};
+
+const tablaEntregas: Builder = async (ctx) => {
+  const built = await costoActivo(ctx);
+  if (!built) return null;
+  // La hoja «Detalle» de costo por activo ya es una fila por ítem entregado y activo; la fecha viene escrita.
+  const detail = built.sheets[1];
+  const rows = detail.rows.map((r): Cell[] => [shownDateToIso(String(r[1])), r[2], r[3], r[0], r[4], r[5]]).filter((r) => within(String(r[0] ?? ""), ctx.from, ctx.to));
+  return one("entregas.xlsx", {
+    name: "Entregas", title: "Ítems entregados", totalLabel: "Total",
+    cols: [{ title: "Fecha de entrega", width: 14, fmt: "date" }, { title: "Entrega", width: 11 }, { title: "Ítem", width: 52 }, { title: "Activo", width: 32 }, { title: "Costo (c/IVA)", width: 16, fmt: "usd", total: true }, { title: "Observación", width: 28 }],
+    rows,
+    empty: "No hay ítems entregados en el período.",
+    notes: ["Solo entregas vigentes. Un ítem compartido entre varios activos sale una vez por activo, con su costo repartido en partes iguales."],
+  }, ctx.from, ctx.to);
+};
+
+const tablaLineas: Builder = async (ctx) => {
+  const built = await abastecimiento(ctx);
+  return built && one("lineas-del-proceso.xlsx", built.sheets[1]);
+};
+
 export const REPORT_BUILDERS: Record<string, Builder> = {
+  "tabla-items": baseItems,
+  "tabla-facturas": tablaFacturas,
+  "tabla-pagos": tablaPagos,
+  "tabla-entregas": tablaEntregas,
+  "tabla-lineas": tablaLineas,
   "base-items": baseItems,
   "por-pagar": porPagar,
   "compras-productos": comprasProductos,

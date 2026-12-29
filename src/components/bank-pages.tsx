@@ -4,7 +4,7 @@ import { FormLoading } from "@/components/form-loading";
 import { Suspense } from "react";
 import { connection } from "next/server";
 import { notFound } from "next/navigation";
-import { Add01Icon, PencilEdit01Icon } from "@hugeicons/core-free-icons";
+import { Add01Icon, PencilEdit01Icon, ViewIcon } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
 import { BankForm } from "@/components/bank-form";
 import { EmptyState, NO_RESULTS_IMAGE } from "@/components/empty-state";
@@ -114,7 +114,15 @@ async function List({ params, searchParams }: { params: Params; searchParams: Se
                     <TableCell className="num">{r.account_number}</TableCell>
                     <TableCell>{embeddedName(r.contract_managers) || "—"}</TableCell>
                     <TableCell className="num text-right">{formatCents(Number(r.initial_cents))}</TableCell>
-                    <TableCell className="py-1.5 text-right">
+                    <TableCell className="py-1.5 text-right whitespace-nowrap">
+                      <Link
+                        href={`/${org}/bancos/${r.id}/ver`}
+                        aria-label={`Revisar y exportar la cuenta ${r.bank} ${r.account_number}`}
+                        className={buttonVariants({ variant: "ghost", size: "sm" })}
+                      >
+                        <HugeiconsIcon icon={ViewIcon} className="size-4" />
+                        Revisar
+                      </Link>
                       <Link
                         href={`/${org}/bancos/${r.id}/editar`}
                         aria-label={`Editar la cuenta ${r.bank} ${r.account_number}`}

@@ -13,6 +13,7 @@ import type { InvoicesExcelInput } from "@/lib/invoices-excel";
 import { loadInvoiceData, MAX_INVOICES } from "@/lib/invoice-data";
 import { REPORT_BUILDERS } from "@/lib/report-builders";
 import { contractInfo, loadConsolidated, loadDeliveryBilling, loadDeliverySheet, loadItems, type ContractInfo, type ContractRef, type Loaded } from "@/lib/report-loaders";
+import { REPORT_TEMPLATES } from "@/lib/report-templates";
 import { REPORTS } from "@/lib/reports";
 import type { Cell, TableCol, TableSheet } from "@/lib/table-excel";
 import { unitLabel } from "@/lib/units";
@@ -259,6 +260,7 @@ async function acquisitionDocOf({ supabase, c, orgId, params }: DocContext): Pro
 // ---------------------------------------------------------------- Registro
 const TITLES: Record<string, string> = {
   ...Object.fromEntries(REPORTS.map((r) => [r.id, r.title])),
+  ...Object.fromEntries(REPORT_TEMPLATES.map((t) => [t.id, t.title])),
   "revision-gastos": "Gastos y utilidad del proceso",
   "revision-servicios": "Servicios del proceso",
   "revision-remanentes": "Remanentes del proceso",

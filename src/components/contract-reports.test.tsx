@@ -2,8 +2,9 @@
 import React from "react";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { ContractReports } from "./contract-reports";
+import { ContractReports, ReportSheet } from "./contract-reports";
 import { downloadFile } from "@/lib/download-file";
+import { REPORTS } from "@/lib/reports";
 
 vi.mock("@/lib/download-file", () => ({ downloadFile: vi.fn() }));
 vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn(), loading: vi.fn() } }));
@@ -13,18 +14,22 @@ const base = "/org/contratos/c1";
 beforeEach(() => { vi.clearAllMocks(); localStorage.clear(); });
 afterEach(() => { cleanup(); });
 
+// El panel de cualquier reporte, también el de los que ya no salen como tarjeta (lo abren los botones «Exportar» de otras pantallas).
 const openReport = (title: RegExp) => {
-  render(<ContractReports base={base} deliveries={deliveries} />);
-  fireEvent.click(screen.getByRole("button", { name: title }));
+  render(<ReportSheet def={REPORTS.find((r) => title.test(r.title))!} base={base} deliveries={deliveries} onClose={() => {}} />);
   return screen.getByRole("dialog");
 };
 
 describe("reportes del proceso", () => {
-  it("lista cada reporte con su explicación", () => {
+  it("ofrece las plantillas de la tabla y las tarjetas de lo que la tabla no cubre", () => {
     render(<ContractReports base={base} deliveries={deliveries} />);
-    for (const t of ["Reporte de todas las entregas", "Reporte de una entrega", "Hoja de una entrega", "Facturas y pagos", "Cuentas por pagar", "Compras por producto", "Gastos y anticipos", "Utilidad del proceso", "Costo por activo", "Estado de abastecimiento", "Ítems entregados"]) {
+    for (const t of ["Ítems comprados", "Facturas", "Pagos y gastos", "Entregas", "Líneas del proceso"]) {
+      expect(screen.getByRole("link", { name: new RegExp(`^${t}`) })).toBeTruthy();
+    }
+    for (const t of ["Reporte de todas las entregas", "Reporte de una entrega", "Hoja de una entrega", "Adquisición y pagos", "Compras por producto", "Utilidad del proceso"]) {
       expect(screen.getByRole("button", { name: new RegExp(t) })).toBeTruthy();
     }
+    expect(screen.queryByRole("button", { name: /Cuentas por pagar/ })).toBeNull();
   });
 
   it("el reporte de una entrega pide elegirla antes de generar", async () => {
@@ -47,11 +52,15 @@ describe("reportes del proceso", () => {
     await waitFor(() => expect(downloadFile).toHaveBeenCalledWith(`${base}/revision/consolidado/excel?entregas=d1&cols=desc`, "reporte-de-entregas.xlsx"));
   });
 
-  it("facturas y pagos filtra por estado de pago", async () => {
+  const review = (dialog: HTMLElement) => within(dialog).getByRole("link", { name: "Revisar" }).getAttribute("href");
+
+  it("facturas y pagos lleva a revisar con el estado de pago elegido", () => {
     const dialog = openReport(/Facturas y pagos/);
     fireEvent.change(within(dialog).getByRole("combobox", { name: "Estado de pago" }), { target: { value: "pending" } });
-    fireEvent.click(within(dialog).getByRole("button", { name: "Excel" }));
-    await waitFor(() => expect(downloadFile).toHaveBeenCalledWith(`${base}/compras/excel?estado=pending`, "facturas-y-pagos.xlsx"));
+    expect(review(dialog)).toBe(`${base}/reportes/facturas-pagos/ver?estado=pending`);
+    // La descarga se hace desde la revisión, con los ajustes que haga la persona.
+    expect(within(dialog).queryByRole("button", { name: "Excel" })).toBeNull();
+    expect(within(dialog).queryByRole("button", { name: "PDF" })).toBeNull();
   });
 
   const pickDay5 = (dialog: HTMLElement) => {
@@ -60,21 +69,19 @@ describe("reportes del proceso", () => {
     fireEvent.click(within(day).getByRole("button"));
   };
 
-  it("gastos y anticipos manda el rango de fechas (selector del sistema) a su ruta", async () => {
+  it("gastos y anticipos lleva el rango de fechas (selector del sistema) a la revisión", () => {
     const dialog = openReport(/Gastos y anticipos/);
     // Las fechas usan el selector del sistema (calendario), no el campo de fecha del navegador.
     expect(dialog.querySelector('input[type="date"]')).toBeNull();
     pickDay5(dialog);
-    fireEvent.click(within(dialog).getByRole("button", { name: "Excel" }));
-    await waitFor(() => expect(downloadFile).toHaveBeenCalledWith(expect.stringMatching(new RegExp(`^${base}/reportes/gastos-anticipos/excel\\?desde=\\d{4}-\\d{2}-05$`)), "gastos-y-anticipos.xlsx"));
+    expect(review(dialog)).toMatch(new RegExp(`^${base}/reportes/gastos-anticipos/ver\\?desde=\\d{4}-\\d{2}-05$`));
   });
 
-  it("la fecha elegida se puede quitar", async () => {
+  it("la fecha elegida se puede quitar", () => {
     const dialog = openReport(/Gastos y anticipos/);
     pickDay5(dialog);
     fireEvent.click(within(dialog).getByRole("button", { name: "Quitar la fecha inicial" }));
-    fireEvent.click(within(dialog).getByRole("button", { name: "Excel" }));
-    await waitFor(() => expect(downloadFile).toHaveBeenCalledWith(`${base}/reportes/gastos-anticipos/excel`, "gastos-y-anticipos.xlsx"));
+    expect(review(dialog)).toBe(`${base}/reportes/gastos-anticipos/ver`);
   });
 
   it("PDF descarga el archivo con lo elegido en el panel", async () => {
@@ -86,9 +93,7 @@ describe("reportes del proceso", () => {
     await waitFor(() => expect(downloadFile).toHaveBeenCalledWith(`${base}/reportes/cobro-entrega/pdf?entrega=d1&cols=desc`, "reporte-de-entrega.pdf"));
   });
 
-  it("un reporte sin parámetros se genera directo", async () => {
-    const dialog = openReport(/Ítems entregados/);
-    fireEvent.click(within(dialog).getByRole("button", { name: "Excel" }));
-    await waitFor(() => expect(downloadFile).toHaveBeenCalledWith(`${base}/revision/items/excel`, "items-entregados.xlsx"));
+  it("un reporte sin parámetros pasa directo a revisar", () => {
+    expect(review(openReport(/Ítems entregados/))).toBe(`${base}/reportes/items-entregados/ver`);
   });
 });

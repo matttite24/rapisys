@@ -14,6 +14,7 @@ import { DELIVERY_COLUMNS } from "@/lib/delivery-columns";
 import { formatIso, todayEcuador } from "@/lib/dates";
 import { recentMonths } from "@/lib/months";
 import { downloadFile } from "@/lib/download-file";
+import { COVERED_REPORTS, REPORT_TEMPLATES } from "@/lib/report-templates";
 import { REPORTS, missingField, reportPdfUrl, type ColumnSet, type ReportDef, type ReportValues } from "@/lib/reports";
 
 export type ReportDelivery = { id: string; number: number; date: string };
@@ -74,8 +75,23 @@ export function ContractReports({ base, deliveries }: { base: string; deliveries
   const open = REPORTS.find((r) => r.id === openId) ?? null;
   return (
     <>
+      <section aria-labelledby="tabla-de-trabajo" className="border-b p-4">
+        <h2 id="tabla-de-trabajo" className="text-base font-semibold">Tabla de trabajo</h2>
+        <p className="mt-1 text-sm text-muted-foreground">Elige qué es cada fila. Dentro filtras, agrupas y exportas a Excel o PDF.</p>
+        <ul className="mt-3 grid gap-3 sm:grid-cols-2 xl:grid-cols-5">
+          {REPORT_TEMPLATES.map((t) => (
+            <li key={t.id} className="flex">
+              <Link href={`${base}/reportes/${t.id}/ver`} prefetch={false} className="flex w-full flex-col gap-1.5 rounded-xl border bg-card p-4 transition-colors hover:border-foreground/30 hover:bg-accent/40 focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/30 focus-visible:outline-none">
+                <span className="font-semibold">{t.title}</span>
+                <span className="text-sm leading-relaxed text-muted-foreground">{t.row}</span>
+              </Link>
+            </li>
+          ))}
+        </ul>
+      </section>
+      <h2 className="px-4 pt-4 text-base font-semibold">Documentos y otros reportes</h2>
       <ul className="grid gap-4 p-4 sm:grid-cols-2 xl:grid-cols-3">
-        {REPORTS.map((r) => {
+        {REPORTS.filter((r) => !COVERED_REPORTS.has(r.id)).map((r) => {
           const tags = optionTags(r);
           return (
             <li key={r.id} className="flex">
@@ -105,7 +121,7 @@ export function ContractReports({ base, deliveries }: { base: string; deliveries
   );
 }
 
-// El panel lateral de un reporte: parámetros, qué incluye el archivo y los botones Excel y PDF. Lo usan la pestaña Reportes y los
+// El panel lateral de un reporte: parámetros, qué incluye y el paso siguiente (revisarlo en pantalla o, en los documentos, descargarlo). Lo usan la pestaña Reportes y los
 // botones «Exportar» de otras pantallas (por ejemplo Compras). `def` vacío = cerrado.
 export function ReportSheet({ def, base, deliveries = [], onClose }: { def: ReportDef | null; base: string; deliveries?: ReportDelivery[]; onClose: () => void }) {
   return (
@@ -153,6 +169,7 @@ function ReportPanel({ def, base, deliveries, onClose }: { def: ReportDef; base:
     cut: f.cut && cut !== "purchase" ? cut : undefined,
   };
   const problem = missingField(def, values);
+  const isDocument = Boolean(f.columns);
   // En pantalla van todas las columnas: allí mismo se eligen.
   const viewValues: ReportValues = { ...values, cols: undefined };
   const set = f.columns ? COLUMN_SETS[f.columns] : null;
@@ -207,7 +224,7 @@ function ReportPanel({ def, base, deliveries, onClose }: { def: ReportDef; base:
       <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto bg-muted/30 p-6">
         <section aria-label="Acerca del reporte" className="rounded-xl border bg-card p-4 text-sm">
           <p>{def.description}</p>
-          <h3 className="mb-2 mt-4 font-semibold">Qué incluye el archivo</h3>
+          <h3 className="mb-2 mt-4 font-semibold">Qué incluye</h3>
           <ul className="list-disc space-y-1 pl-5 text-muted-foreground">
             {def.includes.map((t) => <li key={t}>{t}</li>)}
           </ul>
@@ -349,21 +366,28 @@ function ReportPanel({ def, base, deliveries, onClose }: { def: ReportDef; base:
         </div>
         <div className="flex shrink-0 justify-end gap-2">
           <Button type="button" variant="ghost" disabled={!!busy} onClick={onClose}>Cancelar</Button>
-          {missingField(def, viewValues) ? (
-            <Button type="button" variant="outline" disabled className="gap-2"><HugeiconsIcon icon={ViewIcon} className="size-4" /> Ver en pantalla</Button>
+          {/* Los documentos de entrega (con columnas a elegir) tienen un formato fijo para el cliente: se descargan desde aquí. El resto se
+              revisa primero en pantalla y desde allí se exporta lo que se ve. */}
+          {!isDocument ? (
+            missingField(def, viewValues) ? (
+              <Button type="button" variant="brand" disabled className="gap-2"><HugeiconsIcon icon={ViewIcon} className="size-4" /> Revisar</Button>
+            ) : (
+              <Link href={reportPdfUrl(def, base, viewValues, "ver")} prefetch={false} onClick={onClose} className={buttonVariants({ variant: "brand", className: "gap-2" })}>
+                <HugeiconsIcon icon={ViewIcon} className="size-4" /> Revisar
+              </Link>
+            )
           ) : (
-            <Link href={reportPdfUrl(def, base, viewValues, "ver")} prefetch={false} onClick={onClose} className={buttonVariants({ variant: "outline", className: "gap-2" })}>
-              <HugeiconsIcon icon={ViewIcon} className="size-4" /> Ver en pantalla
-            </Link>
+            <>
+              {!def.noPdf && <Button type="button" variant="outline" disabled={!!busy || Boolean(problem)} onClick={() => void generate("pdf")} className="gap-2" title="Descargar en PDF">
+                <HugeiconsIcon icon={Pdf01Icon} className={busy === "pdf" ? "size-4 animate-pulse" : "size-4"} />
+                {busy === "pdf" ? "Generando…" : "PDF"}
+              </Button>}
+              <Button type="button" variant="brand" disabled={!!busy || Boolean(problem)} onClick={() => void generate("excel")} className="gap-2">
+                <HugeiconsIcon icon={Download01Icon} className={busy === "excel" ? "size-4 animate-pulse" : "size-4"} />
+                {busy === "excel" ? "Generando…" : "Excel"}
+              </Button>
+            </>
           )}
-          {!def.noPdf && <Button type="button" variant="outline" disabled={!!busy || Boolean(problem)} onClick={() => void generate("pdf")} className="gap-2" title="Descargar en PDF">
-            <HugeiconsIcon icon={Pdf01Icon} className={busy === "pdf" ? "size-4 animate-pulse" : "size-4"} />
-            {busy === "pdf" ? "Generando…" : "PDF"}
-          </Button>}
-          <Button type="button" variant="brand" disabled={!!busy || Boolean(problem)} onClick={() => void generate("excel")} className="gap-2">
-            <HugeiconsIcon icon={Download01Icon} className={busy === "excel" ? "size-4 animate-pulse" : "size-4"} />
-            {busy === "excel" ? "Generando…" : "Excel"}
-          </Button>
         </div>
       </SheetFooter>
     </>

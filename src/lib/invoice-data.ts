@@ -14,7 +14,7 @@ type Pay = { id: string; purchase_id: string; kind: MovementKind; amount_cents: 
 
 export type InvoiceData = {
   invoices: (InvoiceExcelRow & { supplierId: string | null; dueIso: string | null; dateIso: string })[];
-  payments: PaymentExcelRow[];
+  payments: (PaymentExcelRow & { dateIso: string })[];
   truncated: boolean;
 };
 
@@ -57,7 +57,7 @@ export async function loadInvoiceData(supabase: SupabaseClient, orgId: string, c
   const sum = (list: Pay[], kinds: MovementKind[]) => list.filter((m) => kinds.includes(m.kind)).reduce((s, m) => s + Number(m.amount_cents), 0);
 
   const invoices: InvoiceData["invoices"] = [];
-  const payments: PaymentExcelRow[] = [];
+  const payments: InvoiceData["payments"] = [];
   for (const p of purchases) {
     const list = byPurchase.get(p.id) ?? [];
     const total = payable.get(p.id) ?? 0;
@@ -73,7 +73,7 @@ export async function loadInvoiceData(supabase: SupabaseClient, orgId: string, c
     });
     for (const m of list) {
       payments.push({
-        date: formatIso(m.moved_on), code, number, supplier: sup.name, type: MOVEMENT_LABEL[m.kind] ?? m.kind,
+        dateIso: m.moved_on, date: formatIso(m.moved_on), code, number, supplier: sup.name, type: MOVEMENT_LABEL[m.kind] ?? m.kind,
         method: m.method ? (PAY_METHODS[m.method as keyof typeof PAY_METHODS] ?? m.method) : "",
         account: m.bank_account_id ? (bankLabel.get(m.bank_account_id) ?? "") : "",
         reference: [m.reference, m.advance_id ? advRef.get(m.advance_id) : "", m.credit_note_id ? noteRef.get(m.credit_note_id) : ""].filter(Boolean).join(" · "),

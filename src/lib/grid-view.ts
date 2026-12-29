@@ -33,7 +33,7 @@ const isBlank = (v: Cell | undefined) => v === null || v === undefined || v === 
 const fold = (s: string) => s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().trim();
 
 // «09 nov 2026» → 2026-11-09: algunos reportes traen la fecha ya escrita, y así no se puede ordenar ni comparar.
-function shownDateToIso(v: string): string | null {
+export function shownDateToIso(v: string): string | null {
   const m = /^(\d{2}) (\p{L}{3})\p{L}*\.? (\d{4})$/u.exec(v);
   const month = m ? MONTHS.indexOf(m[2].toLowerCase()) : -1;
   return m && month >= 0 ? `${m[3]}-${String(month + 1).padStart(2, "0")}-${m[1]}` : null;
