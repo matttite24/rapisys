@@ -9,7 +9,7 @@ import { CELL_ROW } from "@/components/cell-header";
 import { Sheet, SheetClose, SheetContent, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { PurchaseBankPaymentForm } from "@/components/bank-payment-forms";
 import { DatePicker, parseIsoDate, toIsoDate } from "@/components/date-picker";
-import { movementDateMessage } from "@/lib/movement-date";
+import { movementDateMessage, movementMinDate } from "@/lib/movement-date";
 import { Calendar } from "@/components/ui/calendar";
 import { FormField } from "@/components/form-field";
 import { MoneyInput } from "@/components/money-input";
@@ -285,19 +285,20 @@ const dateNoun = (kind: MovementKind) =>
 function MovementForm({
   org, contractId, purchaseId, kind, pendingCents, advances, creditNotes, banks, onDone, flat, purchasedOn,
 }: {
-  // Emisión de la factura: ningún movimiento puede tener fecha anterior.
+  // Emisión de la factura: de ella sale la fecha mínima del movimiento (ver movementMinDate).
   purchasedOn?: string;
   // flat: dentro de un cajón (una columna, sin tarjeta propia).
   flat?: boolean;
   org: string; contractId: string; purchaseId: string; kind: MovementKind; pendingCents: number;
   advances: AdvanceOption[]; creditNotes: CreditNoteOption[]; banks: BankOption[]; onDone: () => void;
 }) {
+  const minDate = movementMinDate(purchasedOn, kind);
   const [date, setDate] = useState(() => {
     const today = todayEcuador();
-    return purchasedOn && today < purchasedOn ? purchasedOn : today;
+    return minDate && today < minDate ? minDate : today;
   });
-  const dateTooEarly = movementDateMessage(date, purchasedOn);
-  const minDay = purchasedOn ? parseIsoDate(purchasedOn) : undefined;
+  const dateTooEarly = movementDateMessage(date, purchasedOn, kind);
+  const minDay = minDate ? parseIsoDate(minDate) : undefined;
   // La fecha llega puesta en hoy, y casi nunca se registra el mismo día: hasta que la persona la elija (o la confirme, o salga
   // del comprobante) se avisa arriba, con el calendario a la vista.
   const [dateReviewed, setDateReviewed] = useState(false);
@@ -462,7 +463,7 @@ function MovementForm({
         </div>
       )}
       <FormField name="moved_on" label={kind === "payment" ? "Fecha de pago" : kind === "credit" ? "Fecha del crédito" : kind === "discount" ? "Fecha del descuento" : "Fecha de aplicación"} error={dateTooEarly ?? errors.moved_on}>
-        {(a11y) => <DatePicker {...a11y} name="moved_on" value={date} onChange={pickDate} min={purchasedOn} />}
+        {(a11y) => <DatePicker {...a11y} name="moved_on" value={date} onChange={pickDate} min={minDate ?? undefined} />}
       </FormField>
       <FormField
         name="amount"

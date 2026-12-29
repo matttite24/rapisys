@@ -1,7 +1,8 @@
 "use server";
 
-import ExcelJS from "exceljs";
+import type ExcelJS from "exceljs";
 import { requireUser } from "@/lib/auth";
+import { loadXlsx } from "@/lib/xlsx-load";
 
 const MAX_BYTES = 4 * 1024 * 1024;
 // Filas que se leen como máximo (incluye títulos y encabezados). Si el archivo trae más, se rechaza en vez de cortarlo sin avisar.
@@ -17,6 +18,8 @@ function cellText(v: ExcelJS.CellValue): string {
     if ("text" in v) return String(v.text);
     return "";
   }
+  // Sin el ruido binario de los decimales (1006.0899999999999 → 1006.09): leído como monto daría una cifra enorme.
+  if (typeof v === "number") return String(Number(v.toPrecision(15)));
   return String(v);
 }
 
@@ -27,8 +30,7 @@ export async function readSheet(formData: FormData): Promise<{ rows?: string[][]
   if (!(file instanceof File)) return { error: "No se recibió el archivo." };
   if (file.size > MAX_BYTES) return { error: "El archivo pasa de 4 MB." };
   try {
-    const wb = new ExcelJS.Workbook();
-    await wb.xlsx.load(await file.arrayBuffer());
+    const wb = await loadXlsx(await file.arrayBuffer());
     const ws = wb.worksheets[0];
     if (!ws) return { error: "El archivo no tiene hojas." };
     const rows: string[][] = [];
@@ -41,7 +43,8 @@ export async function readSheet(formData: FormData): Promise<{ rows?: string[][]
     });
     if (tooMany) return { error: `El archivo tiene más de ${MAX_ROWS.toLocaleString("es-EC")} filas: divídelo en partes.` };
     return { rows };
-  } catch {
+  } catch (e) {
+    console.error("Leer .xlsx", e);
     return { error: "No se pudo leer el archivo. Verifica que sea un Excel (.xlsx)." };
   }
 }

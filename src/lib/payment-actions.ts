@@ -64,7 +64,7 @@ export async function addPurchaseMovement(org: string, contractId: string, purch
   const orgId = await getOrgId(org);
   if (!orgId) return { error: "No encontramos la organización." };
   const supabase = await createClient();
-  const dateError = await movementDateError(supabase, purchaseId, date);
+  const dateError = await movementDateError(supabase, purchaseId, date, kind);
   if (dateError) return { fields: { moved_on: dateError } };
   // Con descuento, primero se registra el descuento (si el pago no cabe, se deshace) y luego el pago.
   let discountId: string | null = null;

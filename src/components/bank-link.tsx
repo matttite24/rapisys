@@ -10,6 +10,7 @@ import type { FreeEntry } from "@/lib/bank-links";
 import { monthRange } from "@/lib/bank-range";
 import { formatIso, todayEcuador } from "@/lib/dates";
 import { formatCents } from "@/lib/money";
+import { movementMinDate } from "@/lib/movement-date";
 import { cn } from "@/lib/utils";
 
 // Busca con una pausa mientras se escribe, y vuelve a pedir si cambian las dependencias.
@@ -27,7 +28,7 @@ export function useDebounced<T>(value: T, ms = 250): T {
 // Lista para marcar uno o varios movimientos de salida con monto libre. Con una cuenta elegida solo salen los de esa cuenta; al marcar
 // el primero queda fija su cuenta (todos los de un mismo pago son de la misma cuenta).
 // Para no cargar todo el historial, abre con los últimos 15 del mes de `monthOf` (la fecha de la factura; por defecto, hoy) y se afina
-// con la búsqueda y un rango de fechas.
+// con la búsqueda y un rango de fechas. Con factura, el rango empieza antes: desde la fecha más temprana que admite un pago.
 export function EntryPicker({
   org, accountId, picked, onChange, monthOf, flat, title,
 }: {
@@ -39,7 +40,11 @@ export function EntryPicker({
 }) {
   const [q, setQ] = useState("");
   const dq = useDebounced(q);
-  const [range, setRange] = useState(() => monthRange(monthOf || todayEcuador()));
+  const startRange = () => {
+    const month = monthRange(monthOf || todayEcuador());
+    return { ...month, from: movementMinDate(monthOf, "payment") ?? month.from };
+  };
+  const [range, setRange] = useState(startRange);
   const { from, to } = range;
   // Cuenta elegida en el selector (vacío = todas). Con movimientos marcados queda fija en la cuenta de ellos.
   const [account, setAccount] = useState(accountId);
@@ -99,7 +104,7 @@ export function EntryPicker({
         <div className="w-40 shrink-0">
           <DatePicker name="entries_to" aria-label="Hasta" value={to} onChange={(v) => setRange((r) => ({ ...r, to: v }))} placeholder="Hasta" />
         </div>
-        <Button type="button" variant="ghost" size="sm" onClick={() => setRange(monthRange(monthOf || todayEcuador()))}>Mes de la factura</Button>
+        <Button type="button" variant="ghost" size="sm" onClick={() => setRange(startRange())}>{monthOf ? "Fechas de la factura" : "Mes actual"}</Button>
         <Button type="button" variant="ghost" size="sm" onClick={() => setRange({ from: "", to: "" })}>Todo</Button>
       </div>
       {error ? (

@@ -261,7 +261,7 @@ export async function applyCreditNote(org: string, contractId: string, purchaseI
   if (Object.keys(fields).length || !amount.ok) return { fields };
 
   const supabase = await createClient();
-  const dateError = await movementDateError(supabase, purchaseId, date);
+  const dateError = await movementDateError(supabase, purchaseId, date, "credit_note");
   if (dateError) return { fields: { moved_on: dateError } };
   const { error } = await supabase.rpc("purchase_credit_note_apply", {
     p_purchase_id: purchaseId,
