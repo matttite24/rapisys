@@ -73,6 +73,7 @@ function widthsOf(cols: TableCol[], usable: number): number[] {
 
 function sheetTable(s: TableSheet, usable: number): Content {
   const muted = new Set(s.muted ?? []);
+  const strong = new Set(s.strong ?? []);
   const totals = totalsOf(s);
   const head: TableCell[] = s.cols.map((c) => ({ text: c.title, bold: true, fontSize: 7.5, fillColor: HEAD_FILL, alignment: isNumeric(c) ? "right" : "left" }));
   const body: TableCell[][] = s.rows.map((row, r) =>
@@ -81,6 +82,7 @@ function sheetTable(s: TableSheet, usable: number): Content {
       alignment: isNumeric(c) ? "right" : "left",
       ...(c.fmt === "text" ? { fontSize: 7.5 } : {}),
       ...(muted.has(r) ? { italics: true, color: MUTED } : {}),
+      ...(strong.has(r) ? { bold: true, fillColor: HEAD_FILL } : {}),
     })),
   );
   const foot: TableCell[][] = totals

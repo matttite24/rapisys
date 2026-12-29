@@ -1,10 +1,11 @@
 "use client";
 
 import { useMemo, useState } from "react";
+import Link from "next/link";
 import { toast } from "sonner";
-import { Analytics01Icon, Coins01Icon, Cancel01Icon, Car01Icon, ChartAnalysisIcon, CheckListIcon, CreditCardIcon, DeliveryTruck01Icon, ShoppingCart01Icon, Download01Icon, Pdf01Icon, File01Icon, Invoice01Icon, Money03Icon, Package01Icon, Wallet01Icon } from "@hugeicons/core-free-icons";
+import { Analytics01Icon, Coins01Icon, Cancel01Icon, Car01Icon, ChartAnalysisIcon, CheckListIcon, CreditCardIcon, DeliveryTruck01Icon, ShoppingCart01Icon, Download01Icon, Pdf01Icon, File01Icon, Invoice01Icon, LayoutTable01Icon, Money03Icon, Package01Icon, ViewIcon, Wallet01Icon } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon, type IconSvgElement } from "@hugeicons/react";
-import { Button } from "@/components/ui/button";
+import { Button, buttonVariants } from "@/components/ui/button";
 import { DatePicker } from "@/components/date-picker";
 import { NativeSelect } from "@/components/ui/native-select";
 import { Sheet, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle } from "@/components/ui/sheet";
@@ -40,6 +41,7 @@ function savedColumns(set: ColumnSet): string[] {
 }
 
 const ICONS: Record<string, IconSvgElement> = {
+  "base-items": LayoutTable01Icon,
   "adquisicion-pagos": Coins01Icon,
   "cobro-entregas": Wallet01Icon,
   "cobro-entrega": Analytics01Icon,
@@ -151,6 +153,8 @@ function ReportPanel({ def, base, deliveries, onClose }: { def: ReportDef; base:
     cut: f.cut && cut !== "purchase" ? cut : undefined,
   };
   const problem = missingField(def, values);
+  // En pantalla van todas las columnas: allí mismo se eligen.
+  const viewValues: ReportValues = { ...values, cols: undefined };
   const set = f.columns ? COLUMN_SETS[f.columns] : null;
 
   function remember() {
@@ -234,7 +238,7 @@ function ReportPanel({ def, base, deliveries, onClose }: { def: ReportDef; base:
             )}
             {f.dates && (
               <fieldset className="grid gap-3 sm:grid-cols-2">
-                <legend className="sr-only">{f.cut ? (cut === "bank" ? "Fecha del movimiento bancario" : cut === "delivery" ? "Fecha de entrega" : "Fecha de compra") : f.payState ? "Fecha de factura" : "Fecha de entrega"}</legend>
+                <legend className="sr-only">{def.id === "base-items" ? "Fecha de compra" : f.cut ? (cut === "bank" ? "Fecha del movimiento bancario" : cut === "delivery" ? "Fecha de entrega" : "Fecha de compra") : f.payState ? "Fecha de factura" : "Fecha de entrega"}</legend>
                 {([["desde", "Desde (opcional)", from, setFrom], ["hasta", "Hasta (opcional)", to, setTo]] as const).map(([key, label, value, setValue]) => (
                   <div key={key} className="flex flex-col gap-1.5 text-sm">
                     <label htmlFor={`report-${key}`} className="text-muted-foreground">{label}</label>
@@ -262,7 +266,7 @@ function ReportPanel({ def, base, deliveries, onClose }: { def: ReportDef; base:
         {f.cut && (
           <Block title="Cortar por">
             <NativeSelect className="w-full" aria-label="Cortar por" value={cut} onChange={(e) => setCut(e.target.value as typeof cut)}>
-              <option value="purchase">Fecha de compra de la factura</option>
+              <option value="purchase">Período de la factura</option>
               <option value="bank">Fecha del movimiento bancario del pago</option>
               <option value="delivery">Fecha de entrega</option>
             </NativeSelect>
@@ -271,7 +275,7 @@ function ReportPanel({ def, base, deliveries, onClose }: { def: ReportDef; base:
                 ? "Solo salen los pagos hechos dentro del período, con su factura."
                 : cut === "delivery"
                   ? "Salen las facturas con entregas dentro del período; «Entregado» cuenta solo lo entregado en esas fechas."
-                  : "Salen las facturas compradas dentro del período, con todos sus pagos."}
+                  : "Salen las facturas que se cargan al período (por su fecha o por el mes elegido en Compras), con todos sus pagos."}
             </p>
           </Block>
         )}
@@ -345,10 +349,17 @@ function ReportPanel({ def, base, deliveries, onClose }: { def: ReportDef; base:
         </div>
         <div className="flex shrink-0 justify-end gap-2">
           <Button type="button" variant="ghost" disabled={!!busy} onClick={onClose}>Cancelar</Button>
-          <Button type="button" variant="outline" disabled={!!busy || Boolean(problem)} onClick={() => void generate("pdf")} className="gap-2" title="Descargar en PDF">
+          {missingField(def, viewValues) ? (
+            <Button type="button" variant="outline" disabled className="gap-2"><HugeiconsIcon icon={ViewIcon} className="size-4" /> Ver en pantalla</Button>
+          ) : (
+            <Link href={reportPdfUrl(def, base, viewValues, "ver")} prefetch={false} onClick={onClose} className={buttonVariants({ variant: "outline", className: "gap-2" })}>
+              <HugeiconsIcon icon={ViewIcon} className="size-4" /> Ver en pantalla
+            </Link>
+          )}
+          {!def.noPdf && <Button type="button" variant="outline" disabled={!!busy || Boolean(problem)} onClick={() => void generate("pdf")} className="gap-2" title="Descargar en PDF">
             <HugeiconsIcon icon={Pdf01Icon} className={busy === "pdf" ? "size-4 animate-pulse" : "size-4"} />
             {busy === "pdf" ? "Generando…" : "PDF"}
-          </Button>
+          </Button>}
           <Button type="button" variant="brand" disabled={!!busy || Boolean(problem)} onClick={() => void generate("excel")} className="gap-2">
             <HugeiconsIcon icon={Download01Icon} className={busy === "excel" ? "size-4 animate-pulse" : "size-4"} />
             {busy === "excel" ? "Generando…" : "Excel"}

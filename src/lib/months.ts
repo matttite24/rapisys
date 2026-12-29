@@ -19,3 +19,22 @@ export function recentMonths(today: string, count = 24): MonthOption[] {
     return monthOption(d.getUTCFullYear(), d.getUTCMonth());
   });
 }
+
+// Período de una factura de compra: el mes (aaaa-mm) al que se carga en los reportes.
+export const monthOf = (iso: string) => iso.slice(0, 7);
+export function monthLabel(ym: string): string {
+  const [y, m] = ym.split("-").map(Number);
+  return monthOption(y, m - 1).label;
+}
+export function addMonths(ym: string, by: number): string {
+  const [y, m] = ym.split("-").map(Number);
+  return new Date(Date.UTC(y, m - 1 + by, 1)).toISOString().slice(0, 7);
+}
+// Meses que se pueden elegir para una factura: del siguiente al de su fecha hasta seis atrás, más el que ya tenga.
+export function periodOptions(date: string, current = ""): string[] {
+  const own = monthOf(date);
+  const near = Array.from({ length: 8 }, (_, i) => addMonths(own, 1 - i));
+  return [...new Set([...near, ...(current ? [current] : [])])].sort().reverse();
+}
+// Emitida en los primeros días del mes: puede ser lo comprado el mes anterior.
+export const suggestsPrevious = (date: string) => Number(date.slice(8, 10)) <= 5;

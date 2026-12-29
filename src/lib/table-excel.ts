@@ -33,6 +33,8 @@ export type TableSheet = {
   filter?: boolean;
   // Filas en gris y cursiva (índices de `rows`): se listan pero no suman (por ejemplo, líneas sin valor final).
   muted?: number[];
+  // Filas en negrita (índices de `rows`): los subtotales de cada grupo.
+  strong?: number[];
   // Fila de totales con valores ya calculados (en lugar de sumar las columnas con `total`): para totales que no son una suma.
   totals?: Cell[];
   // Con `totals`: fórmula de Excel de algunas celdas de esa fila, por clave de columna. "SUM" suma la columna; si no, una plantilla con
@@ -95,11 +97,13 @@ export async function buildTableWorkbook({ info, sheets }: TableWorkbook): Promi
 
     const first = headRow + 1;
     const muted = new Set(s.muted ?? []);
+    const strong = new Set(s.strong ?? []);
     const letters = new Map(s.cols.flatMap((c, i) => (c.key ? [[c.key, ws.getColumn(i + 1).letter] as const] : [])));
     s.rows.forEach((values, r) => {
       const rowNo = first + r;
       const row = ws.getRow(rowNo);
       if (muted.has(r)) row.font = { italic: true, color: { argb: "FF888888" } };
+      else if (strong.has(r)) row.font = { bold: true };
       s.cols.forEach((c, i) => {
         const v = values[i] ?? null;
         const cell = row.getCell(i + 1);

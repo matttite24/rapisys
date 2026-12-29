@@ -6,6 +6,7 @@ import { toast } from "sonner";
 import { usePathname, useRouter } from "next/navigation";
 import { Add01Icon, File01Icon, Loading03Icon, MagicWand01Icon, Tick02Icon, FloppyDiskIcon, Wrench01Icon } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
+import { PeriodField } from "@/components/purchase-period";
 import { DatePicker, toIsoDate } from "@/components/date-picker";
 import { HeaderAction, HeaderSlot, HeaderTitle } from "@/components/header-action";
 import { FormField } from "@/components/form-field";
@@ -47,6 +48,7 @@ export function PurchaseForm({
   const [supplierId, setSupplierId] = useState(draft?.supplierId ?? "");
   const [number, setNumber] = useState(draft?.number ?? "");
   const [date, setDate] = useState(() => draft?.date ?? toIsoDate(new Date()));
+  const [period, setPeriod] = useState(draft?.period ?? "");
   const [notes, setNotes] = useState(draft?.notes ?? "");
   // Transporte que no vino en la factura (sin IVA) y su IVA %: se reparte entre los productos.
   const [freightCost, setFreightCost] = useState(draft?.freightCost ?? "");
@@ -81,7 +83,7 @@ export function PurchaseForm({
   const [leaving, setLeaving] = useState(false);
   const listUrl = `/${org}/contratos/${contractId}/compras`;
   // Cambios sin guardar: lo que hay en pantalla contra lo último guardado (o cargado).
-  const snapshot = JSON.stringify([supplierId, number, date, notes, freightCost, freightVat, xmlInfo, rows.map((r) => ({ ...r, key: undefined }))]);
+  const snapshot = JSON.stringify([supplierId, number, date, period, notes, freightCost, freightVat, xmlInfo, rows.map((r) => ({ ...r, key: undefined }))]);
   const [saved, setSaved] = useState(snapshot);
   const dirty = snapshot !== saved;
   const [supplierList, setSupplierList] = useState(suppliers);
@@ -369,13 +371,17 @@ export function PurchaseForm({
     setSaving(true);
     startTransition(async () => {
       const res = await savePurchaseDraft(org, contractId, draftId, {
-        supplierId, number, date, notes, lines, xml: xmlInfo, freightCents: extra.cents, freightVat,
+        supplierId, number, date, period, notes, lines, xml: xmlInfo, freightCents: extra.cents, freightVat,
       });
       if (!res?.id) {
         setError(res?.error);
         return setSaving(false);
       }
       setDraftId(res.id);
+      if (res.error) {
+        setError(res.error);
+        return setSaving(false);
+      }
       setSaved(snapshot);
       if (!complete) {
         // Los siguientes guardados actualizan este borrador; la URL queda en su pantalla de edición.
@@ -496,7 +502,7 @@ export function PurchaseForm({
         onClick={() => setXmlOpen(true)}
       />
       <PageSection className="p-0">
-        <div className="m-4 grid gap-x-4 gap-y-5 rounded-xl bg-muted/40 p-4 sm:grid-cols-2 xl:grid-cols-[minmax(0,2fr)_minmax(0,1fr)_minmax(0,1fr)] [&_input]:bg-background">
+        <div className="m-4 grid gap-x-4 gap-y-5 rounded-xl bg-muted/40 p-4 sm:grid-cols-2 xl:grid-cols-[minmax(0,2fr)_minmax(0,1fr)_minmax(0,1fr)_minmax(0,1fr)] [&_input]:bg-background">
           <FormField name="supplier" className="min-w-0 sm:col-span-2 xl:col-span-1" label={<XmlLabel text="Proveedor" fromXml={fromXml.supplier} />}>
             {(a11y) => (
               <div className="flex items-stretch gap-2">
@@ -545,6 +551,7 @@ export function PurchaseForm({
               clearFromXml("date");
             }} />}
           </FormField>
+          <PeriodField date={date} value={period} onChange={setPeriod} />
         </div>
         <FreightRow value={freightCost} rate={freightVat} onValue={setFreightCost} onRate={setFreightVat} readOnly={saving} />
       </PageSection>

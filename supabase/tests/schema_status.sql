@@ -63,4 +63,5 @@ select
   exists (select 1 from information_schema.columns
           where table_schema = 'public' and table_name = 'purchases' and column_name = 'seq') as "purchase_seq",
   to_regproc('public.contract_remnants') is not null                         as "contract_remnants",
-  to_regproc('public.stock_set_cost') is not null                            as "stock_set_cost";
+  to_regproc('public.stock_set_cost') is not null                            as "stock_set_cost",
+  to_regproc('public.purchase_set_period') is not null                       as "purchase_period";

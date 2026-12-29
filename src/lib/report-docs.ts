@@ -207,13 +207,13 @@ export function invoicesDocOf({ contract, filters, invoices, payments }: Invoice
       {
         name: "Facturas", title: "Facturas de compra", totalLabel: `Total · ${invoices.length} ${invoices.length === 1 ? "factura" : "facturas"}`,
         cols: [
-          { title: "Código", width: 10 }, { title: "N.º de factura", width: 18, fmt: "text" }, { title: "Fecha", width: 12 }, { title: "Proveedor", width: 28 },
+          { title: "Código", width: 10 }, { title: "N.º de factura", width: 18, fmt: "text" }, { title: "Fecha", width: 12 }, { title: "Período", width: 10, fmt: "text" }, { title: "Proveedor", width: 28 },
           { title: "Total a pagar", width: 13, fmt: "usd", total: true }, { title: "Pagado", width: 13, fmt: "usd", total: true }, { title: "Descuento", width: 12, fmt: "usd", total: true },
           { title: "A crédito", width: 12, fmt: "usd", total: true }, { title: "Saldo", width: 13, fmt: "usd", total: true }, { title: "Estado de pago", width: 14 }, { title: "Vence", width: 12 },
         ],
-        rows: invoices.map((r) => [r.code, r.number, r.date, r.supplier, r.totalCents, r.paidCents, r.discountCents, r.creditCents, r.owedCents, r.state, r.dueOn]),
+        rows: invoices.map((r) => [r.code, r.number, r.date, r.period, r.supplier, r.totalCents, r.paidCents, r.discountCents, r.creditCents, r.owedCents, r.state, r.dueOn]),
         empty: "No hay facturas para este reporte.",
-        notes: ["Total a pagar = factura con IVA más el transporte aparte con su IVA. Pagado = pagos, anticipos y notas de crédito aplicados. No incluye borradores."],
+        notes: ["Total a pagar = factura con IVA más el transporte aparte con su IVA. Pagado = pagos, anticipos y notas de crédito aplicados. No incluye borradores.", "Período = mes al que se carga la factura: el de su fecha o el que se eligió en Compras. Las fechas del reporte cortan por él."],
       },
       {
         name: "Pagos", title: "Pagos de las facturas", totalLabel: "Total",
@@ -239,7 +239,7 @@ async function invoicesDoc({ supabase, c, orgId, params }: DocContext): Promise<
   const keep = new Set(invoices.map((r) => `${r.code}|${r.number}`));
   const payments = data.payments.filter((p) => keep.has(`${p.code}|${p.number}`));
   const filters = [
-    from || to ? `Facturas del ${from ? formatIso(from) : "…"} al ${to ? formatIso(to) : "…"}` : "",
+    from || to ? `Facturas cargadas al período del ${from ? formatIso(from) : "…"} al ${to ? formatIso(to) : "…"}` : "",
     only === "pending" ? "Con saldo pendiente" : only === "paid" ? "Solo pagadas" : "",
     data.truncated ? `Se muestran las primeras ${MAX_INVOICES} facturas` : "",
   ].filter(Boolean);

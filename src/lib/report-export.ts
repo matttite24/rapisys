@@ -5,6 +5,7 @@
 import "server-only";
 import { getContract } from "@/lib/contract-data";
 import { formatIso, todayEcuador } from "@/lib/dates";
+import { describeView, readView, viewSheet } from "@/lib/grid-view";
 import { contractRef, fileSlug, pdfResponse, xlsxResponse } from "@/lib/report-http";
 import { REPORT_DOCS, type ReportDoc } from "@/lib/report-docs";
 import { createClient } from "@/lib/supabase/server";
@@ -17,6 +18,16 @@ export function docWorkbook(doc: ReportDoc): TableWorkbook {
   return { info: doc.warning ? [["Aviso", doc.warning], ...doc.info] : doc.info, sheets: doc.sheets };
 }
 
+// Con `hoja` y `vista` (lo que se armó en pantalla), el documento queda en esa sola hoja con sus columnas, filtros, orden y grupos.
+export function applyDocView(doc: ReportDoc, params: URLSearchParams): ReportDoc {
+  const raw = params.get("vista");
+  if (raw === null) return doc;
+  const sheet = doc.sheets.find((s) => s.name === params.get("hoja"));
+  if (!sheet) throw new Error("esa hoja ya no está en el reporte");
+  const view = readView(JSON.parse(raw));
+  return { ...doc, info: [...doc.info, ...describeView(sheet, view)], sheets: [viewSheet(sheet, view)] };
+}
+
 export async function exportReport(format: ReportFormat, report: string, org: string, id: string, params: URLSearchParams): Promise<Response> {
   const build = Object.hasOwn(REPORT_DOCS, report) ? REPORT_DOCS[report] : undefined;
   if (!build) return new Response("No existe ese reporte", { status: 404 });
@@ -27,10 +38,11 @@ export async function exportReport(format: ReportFormat, report: string, org: st
     if (!found) return new Response("No encontramos el proceso", { status: 404 });
 
     // El nombre de la organización solo va en el PDF (encabezado y pie): se pide a la vez que los datos.
-    const [doc, orgRes] = await Promise.all([
+    const [full, orgRes] = await Promise.all([
       build({ supabase, c: contractRef(id, found.c), orgId: found.orgId, params }),
       format === "pdf" ? supabase.from("organizations").select("name").eq("id", found.orgId).maybeSingle() : Promise.resolve({ data: null }),
     ]);
+    const doc = full && full !== "not-found" ? applyDocView(full, params) : full;
     if (doc === "not-found") return new Response("No encontramos lo que pide el reporte", { status: 404 });
     if (!doc) {
       console.error(`reporte ${format} ${report}: el cargador no devolvió datos`);

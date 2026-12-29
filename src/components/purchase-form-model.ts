@@ -33,6 +33,8 @@ export type DraftData = {
   supplierId: string;
   number: string;
   date: string;
+  // Mes al que se carga (aaaa-mm); vacío = el de la fecha.
+  period: string;
   notes: string;
   xmlInfo: XmlInfo | null;
   // Transporte aparte (sin IVA, canónico "12.50") y su IVA %.

@@ -36,6 +36,8 @@ export type ReportDef = {
   includes: readonly string[];
   fields: ReportFields;
   filename: string;
+  // Demasiadas columnas para una hoja de papel: solo pantalla y Excel.
+  noPdf?: boolean;
   // Dirección de la descarga; `base` es /{org}/contratos/{id}.
   url: (base: string, v: ReportValues) => string;
 };
@@ -51,13 +53,30 @@ const CUT_PARAM = { purchase: undefined, bank: "banco", delivery: "entrega" } as
 
 export const REPORTS: readonly ReportDef[] = [
   {
+    id: "base-items",
+    title: "Base por ítem",
+    description: "Todo en una sola tabla para armar tus propios reportes: cada ítem con su factura, proveedor, lo comprado, lo entregado y lo que queda en bodega.",
+    includes: [
+      "Una fila por ítem de cada factura, con fecha, proveedor, estado de pago y costo final.",
+      "Cantidad y valor comprado, por entregar, entregado, usado en otros procesos y en bodega.",
+      "Línea, lista, activo y entregas donde se usó.",
+      "También lo usado de facturas de otros procesos y la carga inicial. El período es el mes al que se carga cada factura.",
+    ],
+    fields: { dates: true },
+    filename: "base-por-item.xlsx",
+    noPdf: true,
+    url: (base, v) => `${base}/reportes/base-items/excel${query({ desde: v.from, hasta: v.to })}`,
+  },
+  {
     id: "adquisicion-pagos",
     title: "Adquisición y pagos",
-    description: "Cada factura del proceso con sus pagos (fecha real del banco, banco y cuenta), lo comprado, lo entregado, lo que queda en bodega y los servicios.",
+    description: "Cada factura del proceso con sus pagos (fecha real del banco, banco y cuenta), lo comprado, lo entregado, lo que queda en bodega y los servicios; más las facturas compradas en el período y su remanente de stock.",
     includes: [
       "Una fila por pago de cada factura, con la fecha del movimiento del estado de cuenta, el banco y la cuenta.",
       "Comprado, entregado, remanente en bodega y servicios (comprados y entregados) de cada factura.",
       "Lo entregado al proceso sin factura aparece como «Carga inicial»; el remanente en dinero del stock de cada proveedor.",
+      "Hojas «Facturas compradas» y «Remanentes de stock»: lo comprado en el período (el mes al que se carga la factura, sea cual sea el corte) y lo que de eso sigue en bodega.",
+      "Hoja «Carga inicial»: item por item, lo entregado al proceso sin factura y lo que de la carga inicial sigue en bodega.",
     ],
     fields: { dates: true, cut: true },
     filename: "adquisicion-y-pagos.xlsx",
@@ -206,8 +225,8 @@ export const REPORTS: readonly ReportDef[] = [
   },
 ];
 
-// Dirección del PDF de un reporte (o, con `/imprimir`, de su página para imprimir): la misma ruta para todos, con lo elegido en el panel.
-export function reportPdfUrl(def: ReportDef, base: string, v: ReportValues, page: "pdf" | "imprimir" = "pdf"): string {
+// Dirección del PDF de un reporte (o, con `/imprimir`, de su página para imprimir; con `/ver`, de su tabla en pantalla): la misma ruta para todos, con lo elegido en el panel.
+export function reportPdfUrl(def: ReportDef, base: string, v: ReportValues, page: "pdf" | "imprimir" | "ver" = "pdf"): string {
   return `${base}/reportes/${def.id}/${page}${query({
     desde: v.from, hasta: v.to,
     entregas: def.fields.deliveries === "many" && v.deliveries?.length ? v.deliveries.join(",") : undefined,

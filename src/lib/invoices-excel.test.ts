@@ -11,7 +11,7 @@ import { buildTableWorkbook } from "@/lib/table-excel";
 
 const contract = { code: "P-1", name: "Proceso", client: "Cliente" };
 const inv = (o: Partial<InvoiceExcelRow>): InvoiceExcelRow => ({
-  code: "FC-0001", number: "001-001-000000123", date: "05 nov 2026", supplier: "Proveedor A", ruc: "0990000000001", totalCents: 11500, paidCents: 5000,
+  code: "FC-0001", number: "001-001-000000123", date: "05 nov 2026", period: "2026-11", supplier: "Proveedor A", ruc: "0990000000001", totalCents: 11500, paidCents: 5000,
   discountCents: 0, creditCents: 0, owedCents: 6500, state: "Pago parcial", dueOn: "", ...o,
 });
 const pay = (o: Partial<PaymentExcelRow>): PaymentExcelRow => ({

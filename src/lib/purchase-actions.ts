@@ -1,5 +1,6 @@
 "use server";
 
+import { monthLabel, monthOf } from "@/lib/months";
 import { revalidatePath } from "next/cache";
 import { freightKindOf, type FreightKind } from "@/lib/freight";
 import { MAX_CENTS, parseDecimal } from "@/lib/money";
@@ -269,6 +270,9 @@ export type XmlInfo = {
   totalCents: number;
 };
 
+const validPeriod = (ym: string | undefined) => !ym || /^\d{4}-(0[1-9]|1[0-2])$/.test(ym);
+const periodDate = (ym: string | undefined) => (ym ? `${ym}-01` : null);
+
 export type PurchaseInput = {
   xml?: XmlInfo | null;
   // Transporte que no vino en la factura (sin IVA) y su IVA %: se reparte entre los productos y suma a su costo.
@@ -277,6 +281,8 @@ export type PurchaseInput = {
   supplierId: string;
   number: string;
   date: string;
+  // Mes al que se carga en los reportes (aaaa-mm); vacío = el de la fecha.
+  period?: string;
   notes: string;
   lines: {
     itemId?: string; // un borrador puede tener líneas sin producto
@@ -312,6 +318,7 @@ export async function savePurchaseDraft(
   await requireUser();
   if (input.number.length > 60) return { error: "El número de la factura admite máximo 60 caracteres." };
   if (!/^\d{4}-\d{2}-\d{2}$/.test(input.date)) return { error: "Elige la fecha de la factura." };
+  if (!validPeriod(input.period)) return { error: "Elige el período de la factura." };
   if (input.notes.length > 500) return { error: "Las notas admiten máximo 500 caracteres." };
   if (input.lines.length > 1000) return { error: "Una factura admite hasta 1.000 líneas." };
   const freightCents = input.freightCents ?? 0;
@@ -382,7 +389,13 @@ export async function savePurchaseDraft(
   if (!draftId) {
     await logPurchase(org, contractId, `Guardó un borrador de factura${input.number.trim() ? ` ${input.number.trim()}` : ""}`, "purchase_draft");
   }
-  return { id: data as string };
+  const id = data as string;
+  // La factura ya quedó guardada: si el período falla, se avisa sin perder el borrador.
+  if (input.period || draftId) {
+    const { error: periodError } = await supabase.rpc("purchase_set_period", { p_purchase_id: id, p_period: periodDate(input.period) });
+    if (periodError) return { id, error: `El borrador se guardó, pero no el período. ${friendly(periodError)}` };
+  }
+  return { id };
 }
 
 // Pasa el borrador a factura completa: exige proveedor, número y producto en todas las líneas.
@@ -598,5 +611,23 @@ export async function updatePurchaseInfo(
   if ((before.purchased_on ?? "") !== input.date) detail["Fecha"] = [before.purchased_on ?? "—", input.date];
   if ((before.notes ?? "") !== input.notes.trim() && (before.notes ?? "") !== input.notes) detail["Notas"] = [before.notes || "—", input.notes.trim() || "—"];
   await logPurchase(org, contractId, `Corrigió los datos de la factura ${number}`, "purchase_update", Object.keys(detail).length ? detail : undefined);
+  return { id: purchaseId };
+}
+
+// Cambia el mes al que se carga una factura en los reportes (aaaa-mm; vacío = el de su fecha). La fecha de emisión no se toca.
+export async function setPurchasePeriod(org: string, contractId: string, purchaseId: string, period: string): Promise<PurchaseResult> {
+  await requireUser();
+  if (!validPeriod(period)) return { error: "Elige el período de la factura." };
+  const supabase = await createClient();
+  const { data: was } = await supabase.from("purchases").select("purchased_on, charged_on").eq("id", purchaseId).maybeSingle();
+  const { error } = await supabase.rpc("purchase_set_period", { p_purchase_id: purchaseId, p_period: periodDate(period) });
+  if (error) return { error: friendly(error) };
+  refresh(org, contractId);
+  const row = was as { purchased_on: string; charged_on: string } | null;
+  const before = row ? monthOf(row.charged_on) : "";
+  const after = period || (row ? monthOf(row.purchased_on) : "");
+  if (before && before !== after) {
+    await logPurchase(org, contractId, `Cambió el período de ${(await purchaseLabel(supabase, purchaseId)).text}`, "purchase_period", { Período: [monthLabel(before), monthLabel(after)] });
+  }
   return { id: purchaseId };
 }

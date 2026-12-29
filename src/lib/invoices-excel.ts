@@ -5,6 +5,7 @@ export type InvoiceExcelRow = {
   code: string; // FC-0001
   number: string;
   date: string; // ya formateada
+  period: string; // mes al que se carga (aaaa-mm)
   supplier: string;
   ruc: string;
   totalCents: number; // lo que se paga por la factura (con IVA y transporte)

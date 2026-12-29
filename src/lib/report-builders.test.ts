@@ -19,9 +19,9 @@ describe("reportes de tablas del proceso", () => {
   it("compras por producto calcula el costo final con IVA, transporte y descuento", async () => {
     const supabase = fake({
       purchase_lines: [
-        { purchase_id: "p1", item_id: "i1", quantity: 2, unit_cost_cents: 10000, vat_rate: 15, net_unit_cost_cents: null, unit_freight_cents: 500, line_total_cents: null, is_freight: false, purchases: { number: "001", seq: 1, purchased_on: "2026-11-05", supplier_id: "s1" } },
+        { purchase_id: "p1", item_id: "i1", quantity: 2, unit_cost_cents: 10000, vat_rate: 15, net_unit_cost_cents: null, unit_freight_cents: 500, line_total_cents: null, is_freight: false, purchases: { number: "001", seq: 1, purchased_on: "2026-11-05", charged_on: "2026-11-05", supplier_id: "s1" } },
         // Con descuento: la base ya viene reducida (9000) y no lleva transporte.
-        { purchase_id: "p2", item_id: "i1", quantity: 1, unit_cost_cents: 10000, vat_rate: 15, net_unit_cost_cents: 9000, unit_freight_cents: 0, line_total_cents: null, is_freight: false, purchases: { number: "002", seq: 2, purchased_on: "2026-11-06", supplier_id: "s2" } },
+        { purchase_id: "p2", item_id: "i1", quantity: 1, unit_cost_cents: 10000, vat_rate: 15, net_unit_cost_cents: 9000, unit_freight_cents: 0, line_total_cents: null, is_freight: false, purchases: { number: "002", seq: 2, purchased_on: "2026-11-06", charged_on: "2026-11-06", supplier_id: "s2" } },
       ],
       items: [{ id: "i1", name: "Filtro de aire", sku: "F-1", part_numbers: ["A1", "B2"] }],
       suppliers: [{ id: "s1", name: "Proveedor A", ruc: "1" }, { id: "s2", name: "Proveedor B", ruc: "2" }],
@@ -53,9 +53,9 @@ describe("reportes de tablas del proceso", () => {
   it("cuentas por pagar agrupa por proveedor solo lo que tiene saldo y marca lo vencido", async () => {
     const supabase = fake({
       purchases: [
-        { id: "p1", seq: 1, number: "001", supplier_id: "s1", purchased_on: "2026-01-10" },
-        { id: "p2", seq: 2, number: "002", supplier_id: "s1", purchased_on: "2026-01-12" },
-        { id: "p3", seq: 3, number: "003", supplier_id: "s2", purchased_on: "2026-01-15" },
+        { id: "p1", seq: 1, number: "001", supplier_id: "s1", purchased_on: "2026-01-10", charged_on: "2026-01-10" },
+        { id: "p2", seq: 2, number: "002", supplier_id: "s1", purchased_on: "2026-01-12", charged_on: "2026-01-12" },
+        { id: "p3", seq: 3, number: "003", supplier_id: "s2", purchased_on: "2026-01-15", charged_on: "2026-01-15" },
       ],
       purchase_totals: [{ purchase_id: "p1", payable_cents: 10000 }, { purchase_id: "p2", payable_cents: 5000 }, { purchase_id: "p3", payable_cents: 2000 }],
       purchase_payments: [

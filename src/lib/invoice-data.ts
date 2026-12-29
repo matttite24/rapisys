@@ -4,6 +4,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { formatIso, todayEcuador } from "@/lib/dates";
 import type { InvoiceExcelRow, PaymentExcelRow } from "@/lib/invoices-excel";
 import { MOVEMENT_LABEL, PAY_METHODS, paymentState, type MovementKind } from "@/lib/payments";
+import { monthOf } from "@/lib/months";
 import { purchaseCode } from "@/lib/purchase-code";
 import { supplierDetails } from "@/lib/supplier-names";
 
@@ -18,12 +19,12 @@ export type InvoiceData = {
 };
 
 export async function loadInvoiceData(supabase: SupabaseClient, orgId: string, contractId: string, range: { from?: string; to?: string } = {}): Promise<InvoiceData | null> {
-  let q = supabase.from("purchases").select("id, seq, number, supplier_id, purchased_on").eq("contract_id", contractId).eq("status", "complete");
-  if (range.from) q = q.gte("purchased_on", range.from);
-  if (range.to) q = q.lte("purchased_on", range.to);
+  let q = supabase.from("purchases").select("id, seq, number, supplier_id, purchased_on, charged_on").eq("contract_id", contractId).eq("status", "complete");
+  if (range.from) q = q.gte("charged_on", range.from);
+  if (range.to) q = q.lte("charged_on", range.to);
   const pRes = await q.order("purchased_on").order("seq").limit(MAX_INVOICES);
   if (pRes.error) return null;
-  const purchases = (pRes.data ?? []) as { id: string; seq: number; number: string | null; supplier_id: string | null; purchased_on: string }[];
+  const purchases = (pRes.data ?? []) as { id: string; seq: number; number: string | null; supplier_id: string | null; purchased_on: string; charged_on: string }[];
   const ids = purchases.map((p) => p.id);
 
   // Totales, movimientos, proveedores y cuentas: no dependen unos de otros.
@@ -65,7 +66,7 @@ export async function loadInvoiceData(supabase: SupabaseClient, orgId: string, c
     const code = purchaseCode(p.seq);
     const number = p.number ?? "Sin número";
     invoices.push({
-      code, number, date: formatIso(p.purchased_on), supplier: sup.name, ruc: sup.ruc, totalCents: total,
+      code, number, date: formatIso(p.purchased_on), period: monthOf(p.charged_on), supplier: sup.name, ruc: sup.ruc, totalCents: total,
       paidCents: sum(list, ["payment", "advance", "credit_note"]), discountCents: sum(list, ["discount"]), creditCents: sum(list, ["credit"]),
       owedCents: st.owedCents, state: st.label, dueOn: st.dueOn ? formatIso(st.dueOn) : "",
       supplierId: p.supplier_id, dueIso: st.dueOn, dateIso: p.purchased_on,

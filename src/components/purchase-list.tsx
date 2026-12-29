@@ -8,10 +8,13 @@ import Link from "next/link";
 import { DatePicker } from "@/components/date-picker";
 import { InlineSearch } from "@/components/inline-search";
 import { PageFigures, type PageFigure } from "@/components/page-shortcuts";
+import { PeriodCell } from "@/components/purchase-period";
+import { NativeSelect } from "@/components/ui/native-select";
 import { Badge } from "@/components/ui/badge";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { formatIso } from "@/lib/dates";
 import { formatCents } from "@/lib/money";
+import { monthLabel, monthOf } from "@/lib/months";
 import { TONE_DOT, type Tone } from "@/lib/state-tone";
 import { cn } from "@/lib/utils";
 
@@ -28,6 +31,8 @@ export type PurchaseListRow = {
   receptionLabel: string;
   receptionVariant: BadgeVariant;
   purchasedOn: string;
+  // Mes al que se carga en los reportes (aaaa-mm); vacío = el de su fecha.
+  period: string;
   supplier: string;
   supplierRuc: string;
   lines: number;
@@ -56,14 +61,16 @@ const CHIP = (active: boolean) =>
     active ? "border-foreground bg-foreground text-background" : "bg-background text-muted-foreground hover:border-foreground/40 hover:text-foreground",
   );
 
+const periodOf = (r: PurchaseListRow) => r.period || monthOf(r.purchasedOn);
 const stateOf = (r: PurchaseListRow) => (r.draft ? DRAFT : (r.payLabel ?? ""));
 const toneOf = (variant: BadgeVariant | null): Tone => (variant ? (variant.replace("solid-", "") as Tone) : "pending");
 
 // Lista de facturas del proceso con buscador y filtros por estado de pago, para encontrar una factura aunque la lista sea larga.
 // Filtra aquí mismo: la lista llega completa. Las cifras de la barra de abajo siguen lo que se ve.
-export function PurchaseList({ rows }: { rows: PurchaseListRow[] }) {
+export function PurchaseList({ rows, org, contractId, canAct }: { rows: PurchaseListRow[]; org: string; contractId: string; canAct: boolean }) {
   const [q, setQ] = useState("");
   const [estado, setEstado] = useState("");
+  const [month, setMonth] = useState("");
   const [from, setFrom] = useState("");
   const [to, setTo] = useState("");
 
@@ -72,22 +79,25 @@ export function PurchaseList({ rows }: { rows: PurchaseListRow[] }) {
     for (const r of rows) m.set(stateOf(r), (m.get(stateOf(r)) ?? 0) + 1);
     return m;
   }, [rows]);
+  // Meses con facturas, para ver lo que se carga a cada uno.
+  const months = useMemo(() => [...new Set(rows.map(periodOf))].sort().reverse(), [rows]);
   const chips = ORDER.filter((s) => counts.has(s) || s === estado);
 
   const shown = useMemo(() => {
     return rows.filter((r) => {
       if (estado && stateOf(r) !== estado) return false;
+      if (month && periodOf(r) !== month) return false;
       // Fechas en ISO (aaaa-mm-dd): se comparan como texto, ambos extremos incluidos.
       if (from && r.purchasedOn < from) return false;
       if (to && r.purchasedOn > to) return false;
       return matchesSearch(
-        [r.code, r.number, r.supplier, r.supplierRuc, r.purchasedOn, formatIso(r.purchasedOn), r.receptionLabel, r.payLabel ?? "", r.totalCents === null ? "" : formatCents(r.totalCents)],
+        [r.code, r.number, r.supplier, r.supplierRuc, r.purchasedOn, formatIso(r.purchasedOn), monthLabel(periodOf(r)), r.receptionLabel, r.payLabel ?? "", r.totalCents === null ? "" : formatCents(r.totalCents)],
         q,
       );
     });
-  }, [rows, q, estado, from, to]);
+  }, [rows, q, estado, month, from, to]);
 
-  const filtered = q.trim() !== "" || estado !== "" || from !== "" || to !== "";
+  const filtered = q.trim() !== "" || estado !== "" || month !== "" || from !== "" || to !== "";
   const totalAll = rows.reduce((s, r) => s + (r.totalCents ?? 0), 0);
   const total = shown.reduce((s, r) => s + (r.totalCents ?? 0), 0);
   const owed = shown.reduce((s, r) => s + (r.owedCents ?? 0), 0);
@@ -127,6 +137,10 @@ export function PurchaseList({ rows }: { rows: PurchaseListRow[] }) {
           })}
         </div>
         <div className="flex shrink-0 items-center gap-1.5">
+          <NativeSelect aria-label="Período" value={month} onChange={(e) => setMonth(e.target.value)}>
+            <option value="">Todos los períodos</option>
+            {(month && !months.includes(month) ? [month, ...months] : months).map((m) => <option key={m} value={m}>{monthLabel(m)}</option>)}
+          </NativeSelect>
           <div className="w-40"><DatePicker name="purchases_from" aria-label="Facturas desde" value={from} onChange={setFrom} placeholder="Desde" /></div>
           <div className="w-40"><DatePicker name="purchases_to" aria-label="Facturas hasta" value={to} onChange={setTo} placeholder="Hasta" /></div>
         </div>
@@ -135,7 +149,7 @@ export function PurchaseList({ rows }: { rows: PurchaseListRow[] }) {
       {shown.length === 0 ? (
         <div className="flex flex-col items-start gap-2 p-6 text-sm text-muted-foreground">
           <p>Ninguna factura coincide con los filtros aplicados.</p>
-          <button type="button" className="font-medium text-foreground underline underline-offset-4" onClick={() => { setQ(""); setEstado(""); setFrom(""); setTo(""); }}>
+          <button type="button" className="font-medium text-foreground underline underline-offset-4" onClick={() => { setQ(""); setEstado(""); setMonth(""); setFrom(""); setTo(""); }}>
             Quitar filtros
           </button>
         </div>
@@ -147,6 +161,7 @@ export function PurchaseList({ rows }: { rows: PurchaseListRow[] }) {
               <TableHead className="min-w-56">Factura</TableHead>
               <TableHead>Estado</TableHead>
               <TableHead>Fecha</TableHead>
+              <TableHead>Período</TableHead>
               <TableHead>Proveedor</TableHead>
               <TableHead className="text-right">Líneas</TableHead>
               <TableHead className="text-right">Unidades</TableHead>
@@ -174,6 +189,7 @@ export function PurchaseList({ rows }: { rows: PurchaseListRow[] }) {
                   <Badge variant={r.receptionVariant}>{r.receptionLabel}</Badge>
                 </TableCell>
                 <TableCell className="num whitespace-nowrap">{formatIso(r.purchasedOn)}</TableCell>
+                <TableCell><PeriodCell org={org} contractId={contractId} purchaseId={r.id} number={r.number} date={r.purchasedOn} period={r.period} canEdit={canAct} /></TableCell>
                 <TableCell>
                   {r.supplier || "—"}
                   {r.supplierRuc && <p className="num font-mono text-xs text-muted-foreground">{r.supplierRuc}</p>}

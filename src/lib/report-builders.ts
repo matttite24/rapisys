@@ -6,6 +6,8 @@ import { STATE, type SupplyState } from "@/components/supply-progress";
 import { formatIso, todayEcuador } from "@/lib/dates";
 import { EXPENSE_CATEGORIES, PAYMENT_METHODS } from "@/lib/expenses";
 import { loadInvoiceData, MAX_INVOICES } from "@/lib/invoice-data";
+import { loadItemBase } from "@/lib/item-base-report";
+import { monthOf } from "@/lib/months";
 import { formatCents } from "@/lib/money";
 import { PAY_METHODS } from "@/lib/payments";
 import { summarizeProfit } from "@/lib/profit";
@@ -99,19 +101,19 @@ const porPagar: Builder = async ({ supabase, orgId, contractId }) => {
 type LineRow = {
   purchase_id: string; item_id: string; quantity: number; unit_cost_cents: number; vat_rate: number | null; net_unit_cost_cents: number | null;
   unit_freight_cents: number | null; line_total_cents: number | null; is_freight: boolean;
-  purchases: { number: string | null; seq: number; purchased_on: string; supplier_id: string | null };
+  purchases: { number: string | null; seq: number; purchased_on: string; charged_on: string; supplier_id: string | null };
 };
 const comprasProductos: Builder = async ({ supabase, orgId, contractId, from, to }) => {
   const lines = await readAll<LineRow>((a, b) => {
     let q = supabase
       .from("purchase_lines")
-      .select("purchase_id, item_id, quantity, unit_cost_cents, vat_rate, net_unit_cost_cents, unit_freight_cents, line_total_cents, is_freight, purchases!inner(number, seq, purchased_on, supplier_id, contract_id, status)")
+      .select("purchase_id, item_id, quantity, unit_cost_cents, vat_rate, net_unit_cost_cents, unit_freight_cents, line_total_cents, is_freight, purchases!inner(number, seq, purchased_on, charged_on, supplier_id, contract_id, status)")
       .eq("organization_id", orgId)
       .eq("purchases.contract_id", contractId)
       .eq("purchases.status", "complete")
       .eq("is_freight", false);
-    if (from) q = q.gte("purchases.purchased_on", from);
-    if (to) q = q.lte("purchases.purchased_on", to);
+    if (from) q = q.gte("purchases.charged_on", from);
+    if (to) q = q.lte("purchases.charged_on", to);
     return q.order("purchase_id").order("id").range(a, b);
   });
   if (!lines) return null;
@@ -124,7 +126,7 @@ const comprasProductos: Builder = async ({ supabase, orgId, contractId, from, to
   }
   const suppliers = await supplierDetails(supabase, lines.map((l) => l.purchases.supplier_id));
 
-  type Row = { date: string; code: string; number: string; supplier: string; item: string; sku: string; parts: string; qty: number; unit: number; vat: number; final: number; total: number; itemId: string; supplierKey: string };
+  type Row = { date: string; period: string; code: string; number: string; supplier: string; item: string; sku: string; parts: string; qty: number; unit: number; vat: number; final: number; total: number; itemId: string; supplierKey: string };
   const rows: Row[] = lines
     .map((l) => {
       const qty = Number(l.quantity);
@@ -134,7 +136,7 @@ const comprasProductos: Builder = async ({ supabase, orgId, contractId, from, to
       const it = items.get(l.item_id) ?? { name: "Producto eliminado", sku: "", parts: "" };
       const sup = (l.purchases.supplier_id && suppliers.get(l.purchases.supplier_id)?.name) || "";
       return {
-        date: l.purchases.purchased_on, code: purchaseCode(l.purchases.seq), number: l.purchases.number ?? "Sin número", supplier: sup,
+        date: l.purchases.purchased_on, period: monthOf(l.purchases.charged_on), code: purchaseCode(l.purchases.seq), number: l.purchases.number ?? "Sin número", supplier: sup,
         item: it.name, sku: it.sku, parts: it.parts, qty, unit: Number(l.unit_cost_cents), vat, final, total: Math.round(final * qty), itemId: l.item_id, supplierKey: l.purchases.supplier_id ?? sup,
       };
     })
@@ -169,11 +171,11 @@ const comprasProductos: Builder = async ({ supabase, orgId, contractId, from, to
       {
         name: "Detalle de compras", title: "Detalle de compras por línea de factura", totalLabel: "Total",
         cols: [
-          { title: "Fecha", width: 13 }, { title: "Factura", width: 11 }, { title: "N.º de factura", width: 20, fmt: "text" }, { title: "Proveedor", width: 30 }, { title: "Producto", width: 40 },
+          { title: "Fecha", width: 13 }, { title: "Período", width: 10, fmt: "text" }, { title: "Factura", width: 11 }, { title: "N.º de factura", width: 20, fmt: "text" }, { title: "Proveedor", width: 30 }, { title: "Producto", width: 40 },
           { title: "SKU", width: 14, fmt: "text" }, { title: "N.º de parte", width: 20, fmt: "text" }, { title: "Cantidad", width: 10, fmt: "qty", total: true },
           { title: "Precio unit. (sin IVA)", width: 15, fmt: "usd" }, { title: "IVA %", width: 8, fmt: "int" }, { title: "Costo final unit. (c/IVA)", width: 16, fmt: "usd" }, { title: "Total costo final", width: 16, fmt: "usd", total: true },
         ],
-        rows: rows.map((r) => [formatIso(r.date), r.code, r.number, r.supplier, r.item, r.sku, r.parts, r.qty, r.unit, r.vat, Math.round(r.final), r.total]),
+        rows: rows.map((r) => [formatIso(r.date), r.period, r.code, r.number, r.supplier, r.item, r.sku, r.parts, r.qty, r.unit, r.vat, Math.round(r.final), r.total]),
         empty: "Este proceso no tiene compras con productos en el rango elegido.",
       },
     ],
@@ -444,7 +446,14 @@ const revisionRemanentes: Builder = async ({ supabase, contractId }) => {
   };
 };
 
+// Una fila por ítem de cada factura, con todo lo que se sabe de él: la tabla para armar reportes en pantalla.
+const baseItems: Builder = async ({ supabase, orgId, contractId, from, to }) => {
+  const sheet = await loadItemBase(supabase, orgId, contractId, { from, to });
+  return sheet && { filename: "base-por-item.xlsx", filters: [rangeText(from, to)].filter(Boolean), sheets: [sheet] };
+};
+
 export const REPORT_BUILDERS: Record<string, Builder> = {
+  "base-items": baseItems,
   "por-pagar": porPagar,
   "compras-productos": comprasProductos,
   "gastos-anticipos": gastosAnticipos,

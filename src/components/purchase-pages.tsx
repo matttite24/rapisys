@@ -37,6 +37,7 @@ import { getContract } from "@/lib/contract-data";
 import { formatIso, todayEcuador } from "@/lib/dates";
 import { centsToInput, formatCents, lineAmounts, vatOf } from "@/lib/money";
 import { supplierDetails } from "@/lib/supplier-names";
+import { monthLabel, monthOf } from "@/lib/months";
 import { createClient } from "@/lib/supabase/server";
 import { cn } from "@/lib/utils";
 import { finalUnitCost } from "@/lib/vat-cost";
@@ -62,7 +63,7 @@ async function List({ params }: { params: IdParams }) {
     fetchAllRes<Record<string, unknown>>("facturas", (from, to) =>
       supabase
         .from("purchases")
-        .select("id, seq, number, supplier_id, purchased_on, status, freight_cents, freight_vat_rate")
+        .select("id, seq, number, supplier_id, purchased_on, period_on, status, freight_cents, freight_vat_rate")
         .eq("contract_id", id)
         .order("purchased_on", { ascending: false })
         .order("created_at", { ascending: false })
@@ -92,7 +93,7 @@ async function List({ params }: { params: IdParams }) {
     seq: number;
     number: string | null;
     supplier_id: string | null;
-    purchased_on: string;
+    purchased_on: string; period_on: string | null;
     status: "draft" | "complete";
     freight_cents: number;
     freight_vat_rate: number;
@@ -152,6 +153,7 @@ async function List({ params }: { params: IdParams }) {
       receptionLabel: reception.label,
       receptionVariant: reception.variant,
       purchasedOn: p.purchased_on,
+      period: p.period_on ? monthOf(p.period_on) : "",
       supplier: (p.supplier_id && supplier.get(p.supplier_id)?.name) || "",
       supplierRuc: (p.supplier_id && supplier.get(p.supplier_id)?.ruc) || "",
       lines: t ? Number(t.lines) : 0,
@@ -180,7 +182,7 @@ async function List({ params }: { params: IdParams }) {
           {canAct && NEW_BTN(org, id)}
         </div>
       ) : (
-        <PurchaseList rows={rows} />
+        <PurchaseList rows={rows} org={org} contractId={id} canAct={canAct} />
       )}
     </PageSection>
   );
@@ -282,12 +284,12 @@ async function Detail({ params }: { params: PurchaseParams }) {
 
   const { data: purchase } = ok("factura", await supabase
     .from("purchases")
-    .select("id, seq, number, supplier_id, purchased_on, notes, status, xml_info, list_id, freight_cents, freight_vat_rate")
+    .select("id, seq, number, supplier_id, purchased_on, period_on, notes, status, xml_info, list_id, freight_cents, freight_vat_rate")
     .eq("id", purchaseId)
     .eq("contract_id", id)
     .maybeSingle());
   if (!purchase) notFound();
-  const p = purchase as { freight_cents: number; freight_vat_rate: number; list_id: string | null; id: string; seq: number; number: string; supplier_id: string; purchased_on: string; notes: string | null; status: string; xml_info: Record<string, unknown> | null };
+  const p = purchase as { freight_cents: number; freight_vat_rate: number; list_id: string | null; id: string; seq: number; number: string; supplier_id: string; purchased_on: string; period_on: string | null; notes: string | null; status: string; xml_info: Record<string, unknown> | null };
   if (p.status === "draft") redirect(`/${org}/contratos/${id}/compras/${purchaseId}/editar`);
 
   const [linesRes, supRes, filesRes] = await Promise.all([
@@ -470,7 +472,7 @@ async function Detail({ params }: { params: PurchaseParams }) {
       {/* Volver a la lista, en el encabezado de la página. */}
       <HeaderAction icon={ArrowLeft01Icon} label="Volver" href={`/${org}/contratos/${id}/compras`} secondary />
       {canAct && (
-        <EditPurchaseInfo org={org} contractId={id} purchaseId={purchaseId} number={p.number} date={p.purchased_on} notes={p.notes ?? ""} />
+        <EditPurchaseInfo org={org} contractId={id} purchaseId={purchaseId} number={p.number} date={p.purchased_on} period={p.period_on ? monthOf(p.period_on) : ""} notes={p.notes ?? ""} />
       )}
       {/* Fila de la factura: título y número. Debajo, las pestañas Detalle y Pagos. */}
       <PageSection
@@ -521,6 +523,7 @@ async function Detail({ params }: { params: PurchaseParams }) {
               }
             />
             <Info label="Fecha" value={<span className="num">{formatIso(p.purchased_on)}</span>} />
+            <Info label="Período" value={monthLabel(monthOf(p.period_on ?? p.purchased_on))} />
             <Info label="Código" value={<span className="num font-mono" title="Código de la factura en la organización">{purchaseCode(p.seq)}</span>} />
           </div>
         </div>
@@ -727,12 +730,12 @@ async function Edit({ params }: { params: PurchaseParams }) {
 
   const { data: purchase } = ok("factura", await supabase
     .from("purchases")
-    .select("id, number, supplier_id, purchased_on, notes, status, xml_info, freight_cents, freight_vat_rate")
+    .select("id, number, supplier_id, purchased_on, period_on, notes, status, xml_info, freight_cents, freight_vat_rate")
     .eq("id", purchaseId)
     .eq("contract_id", id)
     .maybeSingle());
   if (!purchase) notFound();
-  const p = purchase as { freight_cents: number; freight_vat_rate: number; xml_info: Record<string, unknown> | null; id: string; number: string | null; supplier_id: string | null; purchased_on: string; notes: string | null; status: string };
+  const p = purchase as { freight_cents: number; freight_vat_rate: number; xml_info: Record<string, unknown> | null; id: string; number: string | null; supplier_id: string | null; purchased_on: string; period_on: string | null; notes: string | null; status: string };
   if (p.status !== "draft") redirect(`/${org}/contratos/${id}/compras/${purchaseId}`);
   if (found.c.status !== "in_progress") {
     return (
@@ -781,6 +784,7 @@ async function Edit({ params }: { params: PurchaseParams }) {
     supplierId: p.supplier_id ?? "",
     number: p.number ?? "",
     date: p.purchased_on,
+    period: p.period_on ? monthOf(p.period_on) : "",
     notes: p.notes ?? "",
     freightCost: Number(p.freight_cents) > 0 ? centsToInput(Number(p.freight_cents)) : "",
     freightVat: String(Number(p.freight_vat_rate)),
