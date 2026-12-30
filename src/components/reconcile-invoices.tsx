@@ -20,6 +20,7 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
+import { formatIso } from "@/lib/dates";
 import { formatCents } from "@/lib/money";
 import type { InvoiceLine } from "@/lib/reconcile-actions";
 import { useDebouncedValue } from "@/lib/use-debounced-value";
@@ -144,7 +145,7 @@ export function InvoiceMode({ rc, target, partNumber, listId }: { rc: Reconcile;
             <li key={i.id} className={cn("flex items-center gap-2 pr-3 hover:bg-accent/60", i.available === 0 && "text-muted-foreground")}>
               <button type="button" className="flex min-w-0 flex-1 flex-col gap-0.5 py-3 pl-4 text-left" onClick={() => void rc.chooseInvoice(i.id)}>
                 <span className={cn("truncate text-sm font-medium", i.available === 0 && "font-normal")}>{i.supplier || "Sin proveedor"}</span>
-                <span className="truncate font-mono text-xs text-muted-foreground">{i.number}</span>
+                <span className="truncate font-mono text-xs text-muted-foreground">{i.number} · {formatIso(i.date)}</span>
                 {i.freight && <FreightMark kind={i.freight} className="mt-0.5 self-start" />}
                 <span className="num mt-0.5 flex items-center gap-1.5 text-xs text-muted-foreground">
                   <span aria-hidden className={cn("size-2 shrink-0 rounded-full", i.available > 0 ? STATE.in_stock.dot : STATE.pending.dot)} />

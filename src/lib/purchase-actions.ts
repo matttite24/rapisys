@@ -456,7 +456,7 @@ export async function voidPurchaseReceipt(org: string, contractId: string, purch
 
 // Además del número y el proveedor: cuántos productos tiene, cuántas unidades ya se asignaron a líneas del proceso y
 // cuántas siguen disponibles (llegadas y libres en la bodega, o por llegar sin reservar). Misma cuenta que la lista de la factura.
-export type ContractInvoice = { id: string; number: string; supplier: string; items: number; assigned: number; available: number; freight: FreightKind | null };
+export type ContractInvoice = { id: string; number: string; date: string; supplier: string; items: number; assigned: number; available: number; freight: FreightKind | null };
 
 // Facturas completas del proceso, para filtrar la búsqueda de abastecimiento por una de ellas.
 export async function listContractInvoices(contractId: string): Promise<ContractInvoice[]> {
@@ -464,13 +464,13 @@ export async function listContractInvoices(contractId: string): Promise<Contract
   const supabase = await createClient();
   const { data, error } = await supabase
     .from("purchases")
-    .select("id, number, supplier_id, freight_cents")
+    .select("id, number, supplier_id, freight_cents, purchased_on")
     .eq("contract_id", contractId)
     .eq("status", "complete")
     .order("purchased_on", { ascending: false })
     .limit(200);
   if (error) throw new Error(friendly(error));
-  const ps = (data ?? []) as { id: string; number: string; supplier_id: string; freight_cents: number }[];
+  const ps = (data ?? []) as { id: string; number: string; supplier_id: string; freight_cents: number; purchased_on: string }[];
   if (!ps.length) return [];
   const ids = ps.map((p) => p.id);
   // Proveedores, líneas y transporte no dependen entre sí: se piden a la vez. Las líneas, por páginas (la base devuelve como máximo
@@ -516,6 +516,7 @@ export async function listContractInvoices(contractId: string): Promise<Contract
   return ps.map((p) => ({
     id: p.id,
     number: p.number,
+    date: p.purchased_on,
     supplier: name.get(p.supplier_id) ?? "",
     ...(totals.get(p.id) ?? { items: 0, assigned: 0, available: 0 }),
     freight: freightKindOf(withFreightLine.has(p.id), Number(p.freight_cents) > 0),
