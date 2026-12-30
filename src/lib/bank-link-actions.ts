@@ -2,7 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { requireUser } from "@/lib/auth";
-import { isLinkKind, type EntryLink, type FreeEntry, type LinkProcess, type LinkTarget } from "@/lib/bank-links";
+import { isLinkKind, type EntryLink, type FreeEntry, type LinkProcess, type LinkTarget, type ProcessOption } from "@/lib/bank-links";
 import type { LegacyProcess } from "@/lib/legacy";
 import { legacyByEntry } from "@/lib/legacy-data";
 import { SCHEMA_MESSAGE, isSchemaError, logDbError, type DbError } from "@/lib/db-error";
@@ -25,6 +25,8 @@ function friendly(error: DbError): string {
   if (m === "bad_target") return "Eso ya no se puede enlazar (cambió o no es de esta organización).";
   if (m === "purchase_draft") return "La factura sigue en borrador: complétala primero.";
   if (m === "bad_amount") return "El monto debe ser mayor a 0.";
+  if (m === "other_contract") return "Ese movimiento es de otro proceso. Cambia su proceso en Bancos para enlazarlo.";
+  if (m === "linked") return "Hay movimientos ya enlazados con facturas o pagos de otro proceso: quita primero esos enlaces.";
   if (m === "legacy_entry") return "Ese movimiento es de un proceso anterior. Quítalo de ese proceso para enlazarlo.";
   logDbError("bancos: enlazar", error);
   return isSchemaError(error) ? SCHEMA_MESSAGE : "No se pudo enlazar. Inténtalo de nuevo.";
@@ -37,14 +39,16 @@ const refresh = (org: string) => revalidatePath(`/${org}`, "layout");
 const FREE_ENTRIES_PAGE = 15;
 const ISO = /^\d{4}-\d{2}-\d{2}$/;
 
-export async function getFreeEntries(org: string, accountId: string, q: string, from: string, to: string): Promise<{ rows?: FreeEntry[]; error?: string }> {
+// Con `contractId`, solo los movimientos de ese proceso (y los sin clasificar si `unassigned`).
+export async function getFreeEntries(org: string, accountId: string, q: string, from: string, to: string, contractId = "", unassigned = false): Promise<{ rows?: FreeEntry[]; error?: string }> {
   await requireUser();
   const orgId = await getOrgId(org);
   if (!orgId) return { error: "No encontramos la organización." };
   if (accountId && !UUID.test(accountId)) return { error: "Cuenta no válida." };
+  if (contractId && !UUID.test(contractId)) return { error: "Proceso no válido." };
   if ((from && !ISO.test(from)) || (to && !ISO.test(to))) return { error: "Fechas no válidas." };
   const supabase = await createClient();
-  const { data, error } = await supabase.rpc("bank_entries_free", { p_org: orgId, p_account: accountId || null, p_q: cleanSearch(q), p_from: from || null, p_to: to || null, p_limit: FREE_ENTRIES_PAGE });
+  const { data, error } = await supabase.rpc("bank_entries_free", { p_org: orgId, p_account: accountId || null, p_q: cleanSearch(q), p_from: from || null, p_to: to || null, p_limit: FREE_ENTRIES_PAGE, ...(contractId ? { p_contract: contractId, p_unassigned: unassigned } : {}) });
   if (error) {
     logDbError("bancos: movimientos libres", error);
     return { error: isSchemaError(error) ? SCHEMA_MESSAGE : "No se pudieron cargar los movimientos del banco." };
@@ -106,7 +110,7 @@ type LinkRow = {
 };
 
 // Enlaces ya hechos de un movimiento y su monto (para mostrarlos, quitarlos y saber cuánto le queda libre).
-export async function getEntryLinks(entryId: string): Promise<{ rows?: EntryLink[]; amountCents?: number; legacy?: LegacyProcess | null; error?: string }> {
+export async function getEntryLinks(entryId: string): Promise<{ rows?: EntryLink[]; amountCents?: number; legacy?: LegacyProcess | null; process?: ProcessOption | null; error?: string }> {
   await requireUser();
   if (!UUID.test(entryId)) return { error: "Movimiento no válido." };
   const supabase = await createClient();
@@ -116,7 +120,7 @@ export async function getEntryLinks(entryId: string): Promise<{ rows?: EntryLink
       .select("id, amount_cents, payment_id, advance_id, expense_id, purchase_payments(purchases(number)), contract_expenses(concept)")
       .eq("entry_id", entryId)
       .order("created_at"),
-    supabase.from("bank_entries").select("amount_cents").eq("id", entryId).maybeSingle(),
+    supabase.from("bank_entries").select("amount_cents, contracts(id, code, name)").eq("id", entryId).maybeSingle(),
   ]);
   if (links.error || entry.error) {
     logDbError("bancos: enlaces del movimiento", (links.error ?? entry.error)!);
@@ -126,6 +130,7 @@ export async function getEntryLinks(entryId: string): Promise<{ rows?: EntryLink
   const legacy = (await legacyByEntry(supabase, [entryId])).get(entryId) ?? null;
   return {
     legacy,
+    process: (entry.data as unknown as { contracts: ProcessOption | null } | null)?.contracts ?? null,
     amountCents: Number(entry.data?.amount_cents ?? 0),
     rows: rows.map((r) => ({
       id: r.id,
@@ -137,6 +142,33 @@ export async function getEntryLinks(entryId: string): Promise<{ rows?: EntryLink
           : `Gasto: ${r.contract_expenses?.concept ?? ""}`.trim(),
     })),
   };
+}
+
+// Procesos a los que se puede asignar una salida del banco, los más recientes primero.
+export async function getProcessOptions(org: string): Promise<{ rows?: ProcessOption[]; error?: string }> {
+  await requireUser();
+  const orgId = await getOrgId(org);
+  if (!orgId) return { error: "No encontramos la organización." };
+  const supabase = await createClient();
+  const { data, error } = await supabase.from("contracts").select("id, code, name").eq("organization_id", orgId).order("code", { ascending: false }).limit(1000);
+  if (error) {
+    logDbError("bancos: procesos para asignar", error);
+    return { error: "No se pudieron cargar los procesos." };
+  }
+  return { rows: (data ?? []) as ProcessOption[] };
+}
+
+// Asigna (o quita, con contractId vacío) el proceso de una o varias salidas. No crea pagos ni cambia saldos.
+export async function setEntriesProcess(org: string, entryIds: string[], contractId: string): Promise<LinkResult> {
+  await requireUser();
+  if (entryIds.length === 0 || entryIds.length > 500 || entryIds.some((i) => !UUID.test(i)) || (contractId && !UUID.test(contractId))) {
+    return { error: "No se pudo asignar el proceso." };
+  }
+  const supabase = await createClient();
+  const { data, error } = await supabase.rpc("bank_entries_set_contract", { p_entries: entryIds, p_contract: contractId || null });
+  if (error) return { error: friendly(error) };
+  refresh(org);
+  return { ok: true, linked: Number(data) };
 }
 
 // Enlaza un movimiento del banco con un destino por un monto (en dólares, como se escribe).

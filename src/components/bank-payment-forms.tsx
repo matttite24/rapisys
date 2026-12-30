@@ -73,7 +73,7 @@ export function PurchaseBankPaymentForm({
       <h3 className="caps-md font-semibold">Pago con movimientos bancarios</h3>
 
       <section aria-label="Movimientos bancarios">
-        <EntryPicker org={org} accountId="" picked={picked} onChange={onPick} monthOf={purchasedOn} flat />
+        <EntryPicker org={org} accountId="" picked={picked} onChange={onPick} monthOf={purchasedOn} contractId={contractId} flat />
       </section>
 
       <div className="grid gap-4 sm:grid-cols-3">
@@ -142,7 +142,7 @@ export function AdvanceBankForm({ org, contractId, onDone }: { org: string; cont
         <SheetDescription className="text-sm text-muted-foreground sm:col-span-2">
           Seleccione los movimientos de salida registrados en Bancos con los que se entregó el anticipo. La cuenta bancaria, la fecha y el N.º de comprobante se toman del primer movimiento seleccionado.
         </SheetDescription>
-        <div className="sm:col-span-2"><EntryPicker org={org} accountId="" picked={picked} onChange={onPick} /></div>
+        <div className="sm:col-span-2"><EntryPicker org={org} accountId="" picked={picked} onChange={onPick} contractId={contractId} /></div>
         <FormField name="supplier_id" label="Proveedor" error={errors.supplier_id}>
           {(a11y) => <SupplierPicker id={a11y.id as string} org={org} selected={supplier} onPick={(s) => setSupplier({ id: s.id, name: s.name })} onClear={() => setSupplier(null)} />}
         </FormField>

@@ -16,6 +16,7 @@ function friendly(error: DbError): string {
   if (error.code === "42501" || error.message === "forbidden") return "No tienes permiso para hacer este cambio.";
   if (error.code === "23503") return "No se puede eliminar: tiene movimientos del banco. Quítalos primero de ese proceso.";
   if (error.code === "23505") return "Ya hay un proceso anterior con ese nombre.";
+  if (error.message === "has_contract") return "El movimiento está asignado a un proceso actual. Quítalo de ese proceso primero.";
   if (error.message === "over_entry") return "El movimiento ya está enlazado por completo a facturas o pagos.";
   if (error.message === "bad_target") return "Ese proceso anterior ya no existe.";
   logDbError("procesos anteriores", error);

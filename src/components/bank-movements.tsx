@@ -237,6 +237,7 @@ async function Movements({ params, searchParams }: Props) {
     id: r.id,
     amount_cents: r.amount_cents,
     reconciled: !!r.reconciled_at,
+    assignable: r.kind === "entry" && r.delta_cents < 0 && !Number(r.link_cents ?? 0) && !legacy.has(r.id),
   }]));
   const range = from || to ? "del rango" : "de la cuenta";
 

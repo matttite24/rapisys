@@ -23,7 +23,12 @@ export type FreeEntry = {
   reference: string;
   amount_cents: number;
   free_cents: number;
+  // Sin proceso asignado todavía (solo importa al pagar desde un proceso).
+  unassigned?: boolean;
 };
+
+// Proceso actual al que se puede asignar una salida del banco.
+export type ProcessOption = { id: string; code: string; name: string };
 
 // Lo que un movimiento puede pagar (bank_link_targets).
 export type LinkTarget = {

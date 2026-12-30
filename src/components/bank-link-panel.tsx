@@ -12,8 +12,8 @@ import { FormError } from "@/components/form-page";
 import { MoneyInput } from "@/components/money-input";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { getEntryLinks, getLinkProcesses, getLinkTargets, linkEntry, unlinkEntry } from "@/lib/bank-link-actions";
-import { LINK_KIND_LABEL, type EntryLink, type LinkProcess, type LinkTarget } from "@/lib/bank-links";
+import { getEntryLinks, getLinkProcesses, getLinkTargets, getProcessOptions, linkEntry, setEntriesProcess, unlinkEntry } from "@/lib/bank-link-actions";
+import { LINK_KIND_LABEL, type EntryLink, type LinkProcess, type LinkTarget, type ProcessOption } from "@/lib/bank-links";
 import { formatIso } from "@/lib/dates";
 import { getLegacyProcesses, setEntryLegacy } from "@/lib/legacy-actions";
 import type { LegacyProcess } from "@/lib/legacy";
@@ -96,11 +96,11 @@ type Loaded<T> = { key: string; rows: T[] };
 function LinkSidebar({ org, accountId, active, closing, onClose }: { org: string; accountId: string; active: Active; closing: boolean; onClose: () => void }) {
   // Cada enlace o desenlace sube la versión: las listas se piden otra vez (lo cubierto cambia).
   const [version, setVersion] = useState(0);
-  const [links, setLinks] = useState<(Loaded<EntryLink> & { id: string; legacy: LegacyProcess | null }) | null>(null);
+  const [links, setLinks] = useState<(Loaded<EntryLink> & { id: string; legacy: LegacyProcess | null; process: ProcessOption | null }) | null>(null);
   const [q, setQ] = useState("");
   const dq = useDebounced(q).trim();
   // Primero el proceso; con texto en el buscador se busca en todos a la vez. El proceso se conserva entre movimientos.
-  const [process, setProcess] = useState<LinkProcess | null>(null);
+  const [browsed, setProcess] = useState<LinkProcess | null>(null);
   const [processes, setProcesses] = useState<{ version: number; rows: LinkProcess[] } | null>(null);
   const [found, setFound] = useState<Loaded<LinkTarget> | null>(null);
   const [pick, setPick] = useState<{ entryId: string; target: LinkTarget; amount: string } | null>(null);
@@ -111,6 +111,9 @@ function LinkSidebar({ org, accountId, active, closing, onClose }: { org: string
   // Procesos anteriores: se piden una vez al abrir su pestaña.
   const [legacyList, setLegacyList] = useState<LegacyProcess[] | null>(null);
   const [legacyQ, setLegacyQ] = useState("");
+  // Procesos actuales, para asignarles la salida.
+  const [options, setOptions] = useState<ProcessOption[] | null>(null);
+  const [group, setGroup] = useState<"actuales" | "anteriores">("actuales");
 
   // Entra animada (ancho 0 a 32 rem) y empuja la interfaz con --assign-w, igual que la columna de Abastecimiento.
   const [shown, setShown] = useState(false);
@@ -151,6 +154,10 @@ function LinkSidebar({ org, accountId, active, closing, onClose }: { org: string
   const linked = loadedLinks ? loadedLinks.rows.reduce((s, l) => s + l.amount_cents, 0) : 0;
   const legacy = loadedLinks?.legacy ?? null;
   const free = legacy ? 0 : Math.max(0, active.amountCents - linked);
+  // El movimiento asignado a un proceso solo se enlaza con lo de ese proceso.
+  const assigned = loadedLinks?.process ?? null;
+  const process = assigned ? { contract_id: assigned.id, contract_code: assigned.code, contract_name: assigned.name } : browsed;
+  const legacyGroup = !out || group === "anteriores";
   const showTargets = process !== null || dq !== "";
   const targetsKey = `${process?.contract_id ?? ""}|${dq}|${version}`;
   const targets = found?.key === targetsKey ? found.rows : null;
@@ -163,7 +170,7 @@ function LinkSidebar({ org, accountId, active, closing, onClose }: { org: string
     void getEntryLinks(active.id).then((r) => {
       if (!live) return;
       if (r.error) setError(r.error);
-      else setLinks({ key: linksKey, id: active.id, rows: r.rows ?? [], legacy: r.legacy ?? null });
+      else setLinks({ key: linksKey, id: active.id, rows: r.rows ?? [], legacy: r.legacy ?? null, process: r.process ?? null });
     });
     return () => { live = false; };
   }, [active.id, linksKey]);
@@ -188,7 +195,7 @@ function LinkSidebar({ org, accountId, active, closing, onClose }: { org: string
       else setFound({ key: targetsKey, rows: r.rows ?? [] });
     });
     return () => { live = false; };
-  }, [accountId, process, dq, targetsKey, free, showTargets, loadedLinks, out]);
+  }, [accountId, process?.contract_id, dq, targetsKey, free, showTargets, loadedLinks, out]);
 
   const wantsLegacy = view === "procesos";
   useEffect(() => {
@@ -210,6 +217,33 @@ function LinkSidebar({ org, accountId, active, closing, onClose }: { org: string
       setSaving(false);
       if (r.error) return void toast.error(r.error);
       toast.success(processId ? "Movimiento enlazado al proceso anterior." : "Enlace eliminado.");
+      setPick(null);
+      setError(undefined);
+      setVersion((v) => v + 1);
+    });
+  }
+
+  const wantsOptions = view === "procesos" && !legacyGroup;
+  useEffect(() => {
+    if (!wantsOptions) return;
+    let live = true;
+    void getProcessOptions(org).then((r) => {
+      if (!live) return;
+      if (r.error) setError(r.error);
+      setOptions(r.rows ?? []);
+    });
+    return () => { live = false; };
+  }, [org, wantsOptions]);
+
+  function assignProcess(contractId: string) {
+    if (saving) return;
+    setSaving(true);
+    startTransition(async () => {
+      const r = await setEntriesProcess(org, [active.id], contractId);
+      setSaving(false);
+      if (r.error) return void toast.error(r.error);
+      toast.success(contractId ? "Movimiento asignado al proceso." : "Se quitó del proceso.");
+      setProcess(null);
       setPick(null);
       setError(undefined);
       setVersion((v) => v + 1);
@@ -244,7 +278,8 @@ function LinkSidebar({ org, accountId, active, closing, onClose }: { org: string
     });
   }
 
-  const linkCount = (loadedLinks?.rows.length ?? 0) + (legacy ? 1 : 0);
+  const linkCount = (loadedLinks?.rows.length ?? 0) + (legacy ? 1 : 0) + (assigned ? 1 : 0);
+  const optionsShown = (options ?? []).filter((p) => `${p.code} ${p.name}`.toLocaleLowerCase("es").includes(legacyQ.trim().toLocaleLowerCase("es")));
   const legacyShown = (legacyList ?? []).filter((p) => p.name.toLocaleLowerCase("es").includes(legacyQ.trim().toLocaleLowerCase("es")));
   return (
     <aside
@@ -309,6 +344,13 @@ function LinkSidebar({ org, accountId, active, closing, onClose }: { org: string
                 <p className="text-sm text-muted-foreground">Este movimiento todavía no está enlazado.</p>
               ) : (
                 <ul className="divide-y border">
+                  {assigned && (
+                    <li className="flex items-center justify-between gap-2 px-3 py-1.5 text-sm">
+                      <span className="min-w-0 truncate">Proceso: <span className="font-mono">{assigned.code}</span> · {assigned.name}</span>
+                      {/* Con enlaces, primero se quitan: el proceso es el de lo que cubre. */}
+                      {loadedLinks.rows.length === 0 && <Button type="button" size="sm" variant="ghost" disabled={saving} onClick={() => assignProcess("")}>Quitar</Button>}
+                    </li>
+                  )}
                   {legacy && (
                     <li className="flex items-center justify-between gap-2 px-3 py-1.5 text-sm">
                       <span className="min-w-0 truncate">Proceso anterior: {legacy.name}</span>
@@ -327,28 +369,65 @@ function LinkSidebar({ org, accountId, active, closing, onClose }: { org: string
                 </ul>
               )
             ) : view === "procesos" ? (
-              <section aria-label="Elegir el proceso anterior" className="flex min-h-0 flex-col gap-3">
-                <p className="text-xs text-muted-foreground">Procesos de antes del sistema. El saldo no cambia; {linked > 0 ? "lo que queda libre" : "el movimiento"} queda clasificado en el que elijas.</p>
-                <Input placeholder="Buscar proceso anterior" aria-label="Buscar proceso anterior" value={legacyQ} onChange={(e) => setLegacyQ(e.target.value)} />
-                {legacyList === null ? (
-                  <p className="py-2 text-sm text-muted-foreground">Cargando procesos…</p>
-                ) : legacyList.length === 0 ? (
-                  <p className="py-2 text-sm text-muted-foreground">Todavía no hay procesos anteriores. Súbelos en Ajustes → Procesos anteriores.</p>
-                ) : legacyShown.length === 0 ? (
-                  <p className="py-2 text-sm text-muted-foreground">Ninguno coincide con la búsqueda.</p>
-                ) : (
-                  <ul className="divide-y border">
-                    {legacyShown.map((p) => (
-                      <li key={p.id}>
-                        <button type="button" disabled={saving} onClick={() => assign(p.id)} className="flex w-full items-center gap-2 px-3 py-2 text-left text-sm hover:bg-accent/60">
-                          <HugeiconsIcon icon={Folder01Icon} className="size-4 shrink-0 text-muted-foreground" aria-hidden />
-                          <span className="min-w-0 truncate">{p.name}</span>
-                        </button>
-                      </li>
+              <>
+                {out && (
+                  <div role="group" aria-label="Procesos" className="flex shrink-0 gap-1">
+                    {([["actuales", "Actuales"], ["anteriores", "Anteriores"]] as const).map(([key, label]) => (
+                      <Button key={key} type="button" size="sm" variant={group === key ? "secondary" : "ghost"} aria-pressed={group === key} onClick={() => { setGroup(key); setLegacyQ(""); }}>
+                        {label}
+                      </Button>
                     ))}
-                  </ul>
+                  </div>
                 )}
-              </section>
+                {legacyGroup ? (
+                  <section aria-label="Elegir el proceso anterior" className="flex min-h-0 flex-col gap-3">
+                    <p className="text-xs text-muted-foreground">Procesos de antes del sistema. El saldo no cambia; {linked > 0 ? "lo que queda libre" : "el movimiento"} queda clasificado en el que elijas.</p>
+                    <Input placeholder="Buscar proceso anterior" aria-label="Buscar proceso anterior" value={legacyQ} onChange={(e) => setLegacyQ(e.target.value)} />
+                    {legacyList === null ? (
+                      <p className="py-2 text-sm text-muted-foreground">Cargando procesos…</p>
+                    ) : legacyList.length === 0 ? (
+                      <p className="py-2 text-sm text-muted-foreground">Todavía no hay procesos anteriores. Súbelos en Ajustes → Procesos anteriores.</p>
+                    ) : legacyShown.length === 0 ? (
+                      <p className="py-2 text-sm text-muted-foreground">Ninguno coincide con la búsqueda.</p>
+                    ) : (
+                      <ul className="divide-y border">
+                        {legacyShown.map((p) => (
+                          <li key={p.id}>
+                            <button type="button" disabled={saving} onClick={() => assign(p.id)} className="flex w-full items-center gap-2 px-3 py-2 text-left text-sm hover:bg-accent/60">
+                              <HugeiconsIcon icon={Folder01Icon} className="size-4 shrink-0 text-muted-foreground" aria-hidden />
+                              <span className="min-w-0 truncate">{p.name}</span>
+                            </button>
+                          </li>
+                        ))}
+                      </ul>
+                    )}
+                  </section>
+                ) : (
+                  <section aria-label="Elegir el proceso" className="flex min-h-0 flex-col gap-3">
+                    <p className="text-xs text-muted-foreground">Asigna la salida a un proceso, aunque todavía no tenga facturas. El saldo no cambia; al pagar en ese proceso aparecerá este movimiento.</p>
+                    <Input placeholder="Buscar proceso por código o nombre" aria-label="Buscar proceso" value={legacyQ} onChange={(e) => setLegacyQ(e.target.value)} />
+                    {options === null ? (
+                      <p className="py-2 text-sm text-muted-foreground">Cargando procesos…</p>
+                    ) : optionsShown.length === 0 ? (
+                      <p className="py-2 text-sm text-muted-foreground">Ningún proceso coincide.</p>
+                    ) : (
+                      <ul className="divide-y border">
+                        {optionsShown.map((p) => (
+                          <li key={p.id}>
+                            <button type="button" disabled={saving} aria-pressed={assigned?.id === p.id} onClick={() => assignProcess(p.id)} className={cn("flex w-full items-center gap-2 px-3 py-2 text-left text-sm hover:bg-accent/60", assigned?.id === p.id && "bg-accent")}>
+                              <HugeiconsIcon icon={Folder01Icon} className="size-4 shrink-0 text-muted-foreground" aria-hidden />
+                              <span className="flex min-w-0 flex-col">
+                                <span className="truncate font-mono text-xs">{p.code}</span>
+                                <span className="truncate">{p.name}</span>
+                              </span>
+                            </button>
+                          </li>
+                        ))}
+                      </ul>
+                    )}
+                  </section>
+                )}
+              </>
             ) : (
               <section aria-label="Elegir a qué enlazar" className="flex min-h-0 flex-col gap-3">
                 <Input
@@ -359,10 +438,12 @@ function LinkSidebar({ org, accountId, active, closing, onClose }: { org: string
                 />
                 {process && (
                   <div className="flex items-center gap-2">
-                    <Button type="button" size="sm" variant="ghost" onClick={() => setProcess(null)}>
-                      <HugeiconsIcon icon={ArrowLeft01Icon} className="size-4" aria-hidden />
-                      Procesos
-                    </Button>
+                    {!assigned && (
+                      <Button type="button" size="sm" variant="ghost" onClick={() => setProcess(null)}>
+                        <HugeiconsIcon icon={ArrowLeft01Icon} className="size-4" aria-hidden />
+                        Procesos
+                      </Button>
+                    )}
                     <span className="min-w-0 truncate text-sm font-medium" title={process.contract_name}>
                       <span className="font-mono">{process.contract_code}</span> · {process.contract_name}
                     </span>

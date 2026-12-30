@@ -30,14 +30,17 @@ export function useDebounced<T>(value: T, ms = 250): T {
 // Para no cargar todo el historial, abre con los últimos 15 del mes de `monthOf` (la fecha de la factura; por defecto, hoy) y se afina
 // con la búsqueda y un rango de fechas. Con factura, el rango empieza antes: desde la fecha más temprana que admite un pago.
 export function EntryPicker({
-  org, accountId, picked, onChange, monthOf, flat, title,
+  org, accountId, picked, onChange, monthOf, flat, title, contractId,
 }: {
   org: string; accountId: string; picked: FreeEntry[]; onChange: (entries: FreeEntry[]) => void; monthOf?: string;
   // Sin borde ni fondo propios: para cuando ya va dentro de otro bloque.
   flat?: boolean;
   // Título que va al inicio de la fila de búsqueda.
   title?: string;
+  // Al pagar desde un proceso: solo sus movimientos, y los sin clasificar si se piden.
+  contractId?: string;
 }) {
+  const [unassigned, setUnassigned] = useState(false);
   const [q, setQ] = useState("");
   const dq = useDebounced(q);
   const startRange = () => {
@@ -60,13 +63,13 @@ export function EntryPicker({
 
   useEffect(() => {
     let live = true;
-    void getFreeEntries(org, lock, dq, from, to).then((r) => {
+    void getFreeEntries(org, lock, dq, from, to, contractId, unassigned).then((r) => {
       if (!live) return;
       setError(r.error);
       setRows(r.rows ?? []);
     });
     return () => { live = false; };
-  }, [org, lock, dq, from, to]);
+  }, [org, lock, dq, from, to, contractId, unassigned]);
 
   const ids = new Set(picked.map((p) => p.id));
   const toggle = (e: FreeEntry) => onChange(ids.has(e.id) ? picked.filter((p) => p.id !== e.id) : [...picked, e]);
@@ -107,6 +110,12 @@ export function EntryPicker({
         <Button type="button" variant="ghost" size="sm" onClick={() => setRange(startRange())}>{monthOf ? "Fechas de la factura" : "Mes actual"}</Button>
         <Button type="button" variant="ghost" size="sm" onClick={() => setRange({ from: "", to: "" })}>Todo</Button>
       </div>
+      {contractId && (
+        <label className="flex cursor-pointer items-center gap-2 text-xs text-muted-foreground">
+          <input type="checkbox" className="size-4 accent-current" checked={unassigned} onChange={(e) => setUnassigned(e.target.checked)} />
+          Ver también los sin clasificar (al usar uno, queda asignado a este proceso)
+        </label>
+      )}
       {error ? (
         <p className="text-sm text-destructive">{error}</p>
       ) : rows === null ? (
@@ -115,8 +124,8 @@ export function EntryPicker({
         <div className="flex min-h-48 flex-col items-center justify-center gap-1 border border-dashed px-6 py-8 text-center">
           <p className="text-sm font-medium">Sin movimientos de salida disponibles</p>
           <p className="max-w-md text-sm text-muted-foreground">
-            No hay movimientos por cubrir{lock ? " en esta cuenta" : ""}{q.trim() ? ` que coincidan con «${q.trim()}»` : ""} entre esas fechas.
-            Amplíe el rango, cambie de cuenta o registre el movimiento en Bancos.
+            No hay movimientos{contractId ? " de este proceso" : ""} por cubrir{lock ? " en esta cuenta" : ""}{q.trim() ? ` que coincidan con «${q.trim()}»` : ""} entre esas fechas.
+            Amplíe el rango, cambie de cuenta o {contractId ? "asigne el movimiento a este proceso en Bancos" : "registre el movimiento en Bancos"}.
           </p>
           <Button type="button" variant="outline" size="sm" className="mt-2" onClick={() => { setQ(""); setRange({ from: "", to: "" }); }}>Ver todo el historial</Button>
         </div>
@@ -129,7 +138,7 @@ export function EntryPicker({
                 <span className="flex min-w-0 flex-1 flex-col">
                   <span className="truncate font-medium">{e.concept || "Movimiento"}{e.counterparty ? ` · ${e.counterparty}` : ""}</span>
                   <span className="truncate text-xs text-muted-foreground">
-                    {[formatIso(e.moved_on), e.reference ? `Ref. ${e.reference}` : "", e.account_label].filter(Boolean).join(" · ")}
+                    {[contractId && e.unassigned ? "Sin clasificar" : "", formatIso(e.moved_on), e.reference ? `Ref. ${e.reference}` : "", e.account_label].filter(Boolean).join(" · ")}
                   </span>
                 </span>
                 <span className="num shrink-0 text-right font-mono text-xs">

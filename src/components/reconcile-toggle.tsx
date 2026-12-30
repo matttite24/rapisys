@@ -7,6 +7,7 @@ import { Cancel01Icon, Tick02Icon } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
 import { FolderTabs, type FolderTab } from "@/components/folder-tabs";
 import { useNavRun } from "@/components/filter-pending";
+import { AssignProcess } from "@/components/assign-process";
 import { PageShortcuts, useModKey } from "@/components/page-shortcuts";
 import { Button } from "@/components/ui/button";
 import { TableRow } from "@/components/ui/table";
@@ -17,7 +18,8 @@ import { cn } from "@/lib/utils";
 
 // Conciliación en lote: las casillas solo marcan en pantalla (sin pedir nada al servidor). Lo marcado se guarda de una vez
 // con «Conciliar» (o se quita con «Quitar conciliación»). Al cambiar de página o de filtros la selección empieza de cero.
-export type ReconcileRow = { key: string; kind: MovementKind; id: string; amount_cents: number; reconciled: boolean };
+// `assignable`: salida propia sin enlaces ni proceso anterior, que se puede asignar a un proceso.
+export type ReconcileRow = { key: string; kind: MovementKind; id: string; amount_cents: number; reconciled: boolean; assignable?: boolean };
 
 type Ctx = {
   rows: ReconcileRow[];
@@ -142,6 +144,9 @@ export function ReconcileProvider({
         <Button type="button" variant="outline" size="sm" disabled={pending} onClick={() => save(toUndo, false)}>
           Quitar conciliación ({toUndo.length})
         </Button>
+      )}
+      {chosen.some((r) => r.assignable) && (
+        <AssignProcess org={org} ids={chosen.filter((r) => r.assignable).map((r) => r.id)} disabled={pending} onDone={() => setSelected(new Set())} />
       )}
       <Button type="button" variant="ghost" size="icon-sm" className="text-muted-foreground" aria-label="Limpiar selección" title="Limpiar selección" disabled={pending} onClick={() => value.setAll(false)}>
         <HugeiconsIcon icon={Cancel01Icon} className="size-4" />

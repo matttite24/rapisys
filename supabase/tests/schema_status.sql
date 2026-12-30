@@ -67,4 +67,5 @@ select
   to_regproc('public.purchase_set_period') is not null                       as "purchase_period",
   to_regclass('public.legacy_processes') is not null                        as "legacy_processes",
   exists (select 1 from pg_proc where proname = 'bank_account_movements' and prosrc like '%unlinked_count%') as "bank_unlinked_filter",
-  to_regclass('public.supplier_cheques') is not null                        as "postdated_cheques";
+  to_regclass('public.supplier_cheques') is not null                        as "postdated_cheques",
+  to_regproc('public.bank_entries_set_contract') is not null               as "bank_entry_contract";
