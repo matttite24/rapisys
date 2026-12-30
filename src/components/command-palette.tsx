@@ -26,7 +26,7 @@ const KIND: Record<SearchKind, { label: string; icon: IconSvgElement }> = {
   asset: { label: "Activos", icon: Car01Icon },
   supplier: { label: "Proveedores", icon: BriefcaseBusinessIcon },
   client: { label: "Clientes", icon: UserGroupIcon },
-  manager: { label: "Responsables", icon: UserCheck01Icon },
+  manager: { label: "Ejecutivos de Negocios", icon: UserCheck01Icon },
 };
 const ORDER: SearchKind[] = ["process", "item", "asset", "supplier", "client", "manager"];
 
@@ -39,7 +39,7 @@ const SCOPES: { key: Scope; label: string }[] = [
   { key: "asset", label: "Activos" },
   { key: "supplier", label: "Proveedores" },
   { key: "client", label: "Clientes" },
-  { key: "manager", label: "Responsables" },
+  { key: "manager", label: "Ejecutivos de Negocios" },
   { key: "pages", label: "Pantallas" },
 ];
 // Escribir una letra y un espacio al empezar (`p laboratorio`) elige el filtro sin tocar el ratón.

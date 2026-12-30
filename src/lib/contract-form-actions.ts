@@ -52,9 +52,9 @@ function parseForm(fd: FormData): { fields: Record<string, string> } | { values:
   if (clientChoice === NEW && !text(fd, "client_name")) {
     fields.client_name = "Escribe el nombre del cliente.";
   }
-  if (!managerChoice) fields.manager_id = "Selecciona un responsable o crea uno nuevo.";
+  if (!managerChoice) fields.manager_id = "Selecciona un ejecutivo de negocios o crea uno nuevo.";
   if (managerChoice === NEW && !text(fd, "manager_name")) {
-    fields.manager_name = "Escribe el nombre del responsable.";
+    fields.manager_name = "Escribe el nombre del ejecutivo de negocios.";
   }
   let totalCents = 0;
   // A crédito no hay monto ni plazo: no se validan.
@@ -107,7 +107,7 @@ async function resolveParties(
   const clientId = await resolve("clients", "client", v.clientChoice);
   if (!clientId) return { error: "No se pudo crear el cliente. Inténtalo de nuevo." };
   const managerId = await resolve("contract_managers", "manager", v.managerChoice);
-  if (!managerId) return { error: "No se pudo crear el responsable. Inténtalo de nuevo." };
+  if (!managerId) return { error: "No se pudo crear el ejecutivo de negocios. Inténtalo de nuevo." };
   return { clientId, managerId };
 }
 
@@ -238,7 +238,7 @@ export async function updateContract(
     }
     if (before.manager_id !== parties.managerId) {
       const [a, b] = await Promise.all([partyName(organizationId, "manager", before.manager_id), partyName(organizationId, "manager", parties.managerId)]);
-      detail["Responsable"] = [a || "—", b || "—"];
+      detail["Ejecutivo de negocios"] = [a || "—", b || "—"];
     }
     if (Object.keys(detail).length) await logActivity({ orgId: organizationId, entity: "process", entityId: contractId, label: v.name, action: "update", summary: "Editó los datos del proceso", detail });
   }

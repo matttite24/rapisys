@@ -28,6 +28,7 @@ import { SCHEMA_MESSAGE, isSchemaError, logDbError, ok } from "@/lib/db-error";
 import { formatCents } from "@/lib/money";
 import { getMyRole, getOrgId } from "@/lib/orgs";
 import { readPage } from "@/lib/pagination";
+import { legacyByEntry } from "@/lib/legacy-data";
 import { PAY_METHODS } from "@/lib/payments";
 import { cleanSearch } from "@/lib/search";
 import { createClient } from "@/lib/supabase/server";
@@ -182,6 +183,7 @@ async function Movements({ params, searchParams }: Props) {
   }
 
   const rows = view.rows.map((r) => ({ ...r, amount_cents: Number(r.amount_cents), delta_cents: Number(r.delta_cents), balance_cents: Number(r.balance_cents) }));
+  const legacy = await legacyByEntry(supabase, rows.filter((r) => r.kind === "entry").map((r) => r.id));
   const count = Number(view.count);
   const filtered = Boolean(q || from || to || state);
   const hasMovements = Number(view.total_count) > 0;
@@ -391,8 +393,10 @@ async function Movements({ params, searchParams }: Props) {
                     </TableCell>
                     <TableCell className="min-w-40">
                       {r.who || "—"}
-                      {r.kind === "entry" && r.delta_cents <= 0 && (
+                      {r.kind === "entry" && (
                         <EntryLinks
+                          direction={r.delta_cents > 0 ? "in" : "out"}
+                          legacy={legacy.get(r.id)?.name}
                           entryId={r.id}
                           concept={r.concept}
                           who={r.who}
@@ -410,6 +414,11 @@ async function Movements({ params, searchParams }: Props) {
                           <span className="font-mono text-xs">{r.contract_code}</span>
                           <span className="block max-w-56 truncate text-xs text-muted-foreground" title={r.contract_name}>{r.contract_name}</span>
                         </Link>
+                      ) : legacy.has(r.id) ? (
+                        <span className="block max-w-56 truncate text-xs" title={legacy.get(r.id)!.name}>
+                          <span className="block text-muted-foreground">Proceso anterior</span>
+                          {legacy.get(r.id)!.name}
+                        </span>
                       ) : (
                         "—"
                       )}

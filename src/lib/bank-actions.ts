@@ -36,7 +36,7 @@ export async function saveBank(org: string, id: string | null, _: BankState, for
     if (!m.ok) fields.initial = m.error;
     else initialCents = m.cents;
   }
-  if (manager && !UUID.test(manager)) fields.manager_id = "Elige un responsable de la lista.";
+  if (manager && !UUID.test(manager)) fields.manager_id = "Elige un ejecutivo de la lista.";
   if (Object.keys(fields).length) return { fields };
 
   const orgId = await getOrgId(org);
@@ -49,7 +49,7 @@ export async function saveBank(org: string, id: string | null, _: BankState, for
     : await supabase.from("bank_accounts").insert({ organization_id: orgId, ...values }).select("id");
   if (error) {
     if (error.code === "23505") return { fields: { account_number: "Esa cuenta ya está registrada en ese banco." } };
-    if (error.code === "23503") return { fields: { manager_id: "Ese responsable ya no existe." } };
+    if (error.code === "23503") return { fields: { manager_id: "Ese ejecutivo ya no existe." } };
     if (error.code === "42501") return { error: "No tienes permiso para guardar cuentas." };
     logDbError("saveBank", error);
     return { error: isSchemaError(error) ? SCHEMA_MESSAGE : "No se pudo guardar. Inténtalo de nuevo." };

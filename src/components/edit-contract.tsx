@@ -45,7 +45,7 @@ export function EditContract({ org, contractId }: { org: string; contractId: str
         <SheetContent className="gap-0 data-[side=right]:w-full data-[side=right]:sm:max-w-3xl">
           <SheetHeader>
             <SheetTitle>Editar proceso</SheetTitle>
-            <SheetDescription className="sr-only">Corregir el nombre, el cliente, el responsable, el monto y el plazo.</SheetDescription>
+            <SheetDescription className="sr-only">Corregir el nombre, el cliente, el ejecutivo de negocios, el monto y el plazo.</SheetDescription>
           </SheetHeader>
           <div className="min-h-0 flex-1 overflow-y-auto">
             {data ? (

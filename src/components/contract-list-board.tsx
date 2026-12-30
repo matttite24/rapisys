@@ -25,7 +25,7 @@ import { cn } from "@/lib/utils";
 
 // Columnas del listado: las usa la tabla y su estado de carga (la cabecera es la misma, no salta al llegar los datos).
 const COLUMNS = [
-  { title: "Estado" }, { title: "Código" }, { title: "Proceso" }, { title: "Cliente" }, { title: "Responsable" }, { title: "Inicio" },
+  { title: "Estado" }, { title: "Código" }, { title: "Proceso" }, { title: "Cliente" }, { title: "Ejecutivo" }, { title: "Inicio" },
   { title: "Total (IVA incl.)", right: true }, { title: "Plazo" },
 ] as const;
 const SEARCH = { label: "Buscar procesos", placeholder: "Buscar por código o nombre del proceso" };

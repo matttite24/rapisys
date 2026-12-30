@@ -250,7 +250,7 @@ export function ContractForm({
       <FormSection title="Partes">
         <FieldGrid className="md:grid-cols-2">
           <PartyPicker org={org} prefix="client" label="Cliente" errors={errors} initial={contract ? { id: contract.clientId, name: clientName ?? "" } : undefined} />
-          <PartyPicker org={org} prefix="manager" label="Responsable de contrato" errors={errors} initial={contract ? { id: contract.managerId, name: managerName ?? "" } : undefined} />
+          <PartyPicker org={org} prefix="manager" label="Ejecutivo de negocios" errors={errors} initial={contract ? { id: contract.managerId, name: managerName ?? "" } : undefined} />
         </FieldGrid>
       </FormSection>
 

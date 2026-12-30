@@ -112,7 +112,7 @@ export const modules: NavModule[] = [
         { title: "Personas", href: "/directorio?tipo=person", icon: UserGroupIcon },
       ] },
       { items: [
-        { title: "Responsables de contrato", href: "/directorio?grupo=responsables", icon: UserCheck01Icon },
+        { title: "Ejecutivos de Negocios", href: "/directorio?grupo=responsables", icon: UserCheck01Icon },
       ] },
     ],
   },
@@ -133,6 +133,7 @@ export const modules: NavModule[] = [
         items: [
           { title: "General", href: "/ajustes", icon: Settings02Icon },
           { title: "Miembros", href: "/ajustes/miembros", icon: UserGroupIcon },
+          { title: "Procesos anteriores", href: "/ajustes/procesos-anteriores", icon: Clock01Icon },
         ],
       },
     ],

@@ -26,7 +26,7 @@ export async function searchParties(org: string, kind: "client" | "manager", q: 
   const { data, error } = await query;
   if (error) {
     logDbError("búsqueda de clientes y responsables", error);
-    throw new Error(isSchemaError(error) ? SCHEMA_MESSAGE : "No se pudieron buscar los clientes o responsables. Inténtalo de nuevo.");
+    throw new Error(isSchemaError(error) ? SCHEMA_MESSAGE : "No se pudieron buscar los clientes o ejecutivos de negocios. Inténtalo de nuevo.");
   }
   return (data ?? []) as PartyOption[];
 }

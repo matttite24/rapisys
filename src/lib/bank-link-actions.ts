@@ -3,6 +3,8 @@
 import { revalidatePath } from "next/cache";
 import { requireUser } from "@/lib/auth";
 import { isLinkKind, type EntryLink, type FreeEntry, type LinkProcess, type LinkTarget } from "@/lib/bank-links";
+import type { LegacyProcess } from "@/lib/legacy";
+import { legacyByEntry } from "@/lib/legacy-data";
 import { SCHEMA_MESSAGE, isSchemaError, logDbError, type DbError } from "@/lib/db-error";
 import { parseCents } from "@/lib/money";
 import { cleanSearch } from "@/lib/search";
@@ -23,6 +25,7 @@ function friendly(error: DbError): string {
   if (m === "bad_target") return "Eso ya no se puede enlazar (cambió o no es de esta organización).";
   if (m === "purchase_draft") return "La factura sigue en borrador: complétala primero.";
   if (m === "bad_amount") return "El monto debe ser mayor a 0.";
+  if (m === "legacy_entry") return "Ese movimiento es de un proceso anterior. Quítalo de ese proceso para enlazarlo.";
   logDbError("bancos: enlazar", error);
   return isSchemaError(error) ? SCHEMA_MESSAGE : "No se pudo enlazar. Inténtalo de nuevo.";
 }
@@ -103,7 +106,7 @@ type LinkRow = {
 };
 
 // Enlaces ya hechos de un movimiento y su monto (para mostrarlos, quitarlos y saber cuánto le queda libre).
-export async function getEntryLinks(entryId: string): Promise<{ rows?: EntryLink[]; amountCents?: number; error?: string }> {
+export async function getEntryLinks(entryId: string): Promise<{ rows?: EntryLink[]; amountCents?: number; legacy?: LegacyProcess | null; error?: string }> {
   await requireUser();
   if (!UUID.test(entryId)) return { error: "Movimiento no válido." };
   const supabase = await createClient();
@@ -120,7 +123,9 @@ export async function getEntryLinks(entryId: string): Promise<{ rows?: EntryLink
     return { error: isSchemaError((links.error ?? entry.error)!) ? SCHEMA_MESSAGE : "No se pudieron cargar los enlaces." };
   }
   const rows = (links.data as unknown as LinkRow[] | null) ?? [];
+  const legacy = (await legacyByEntry(supabase, [entryId])).get(entryId) ?? null;
   return {
+    legacy,
     amountCents: Number(entry.data?.amount_cents ?? 0),
     rows: rows.map((r) => ({
       id: r.id,

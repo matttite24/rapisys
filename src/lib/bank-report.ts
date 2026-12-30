@@ -4,6 +4,7 @@ import "server-only";
 import { bankDoc, type BankExcelRow } from "@/lib/bank-excel";
 import { ACCOUNT_TYPES, type MovementKind } from "@/lib/banks";
 import { formatIso } from "@/lib/dates";
+import { legacyByEntry } from "@/lib/legacy-data";
 import { PAY_METHODS } from "@/lib/payments";
 import { cleanSearch } from "@/lib/search";
 import type { ReportDoc } from "@/lib/report-docs";
@@ -13,6 +14,7 @@ const MAX_ROWS = 20000;
 const isoDate = (v: string | null) => (v && /^\d{4}-\d{2}-\d{2}$/.test(v) && !Number.isNaN(Date.parse(`${v}T00:00:00Z`)) ? v : "");
 
 type Row = {
+  id: string;
   kind: MovementKind;
   entry_type: string | null;
   on_date: string;
@@ -58,6 +60,9 @@ export async function loadBankReport(id: string, sp: URLSearchParams): Promise<{
     all.push(...rows);
   }
 
+  // Los movimientos de procesos anteriores al sistema salen con su nombre en la columna «Proceso».
+  const legacy = await legacyByEntry(supabase, all.filter((r) => r.kind === "entry").map((r) => r.id));
+
   // La función devuelve lo más reciente primero; el reporte va en orden cronológico, como un estado de cuenta.
   const rows: BankExcelRow[] = all
     .slice(0, MAX_ROWS)
@@ -69,7 +74,7 @@ export async function loadBankReport(id: string, sp: URLSearchParams): Promise<{
       reference: r.reference ?? "",
       concept: r.concept,
       who: r.who ?? "",
-      contract: r.contract_code ? `${r.contract_code} · ${r.contract_name}` : "",
+      contract: r.contract_code ? `${r.contract_code} · ${r.contract_name}` : legacy.has(r.id) ? `Anterior · ${legacy.get(r.id)!.name}` : "",
       method: r.method ? (PAY_METHODS[r.method as keyof typeof PAY_METHODS] ?? r.method) : "",
       deltaCents: Number(r.delta_cents),
       balanceCents: Number(r.balance_cents),

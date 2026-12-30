@@ -58,7 +58,7 @@ export function BankForm({
 
       <FormSection>
         <FieldGrid className="md:grid-cols-2">
-          <FormField name="manager_id" label="Dueño (opcional)" error={errors.manager_id} hint="Responsable de contrato a cuyo nombre está la cuenta" className="md:col-span-2">
+          <FormField name="manager_id" label="Dueño (opcional)" error={errors.manager_id} hint="Ejecutivo de negocios a cuyo nombre está la cuenta" className="md:col-span-2">
             {(a11y) => (
               <NativeSelect {...a11y} autoFocus className="w-full" defaultValue={account?.manager_id ?? ""}>
                 <option value="">Sin dueño</option>

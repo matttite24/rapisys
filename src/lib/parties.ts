@@ -1,4 +1,4 @@
-// Catálogos con la misma forma (nombre, RUC, dirección): clientes, proveedores y responsables.
+// Catálogos con la misma forma (nombre, RUC, dirección): clientes, proveedores y ejecutivos de negocios.
 export const PARTIES = {
   clients: {
     table: "clients",
@@ -21,11 +21,11 @@ export const PARTIES = {
   managers: {
     table: "contract_managers",
     path: "directorio/responsables",
-    singular: "responsable",
-    plural: "responsables",
-    heading: "Responsables de Contrato",
-    newLabel: "Nuevo responsable",
-    empty: "Todavía no hay responsables.",
+    singular: "ejecutivo de negocios",
+    plural: "ejecutivos de negocios",
+    heading: "Ejecutivos de Negocios",
+    newLabel: "Nuevo ejecutivo de negocios",
+    empty: "Todavía no hay ejecutivos de negocios.",
   },
 } as const;
 

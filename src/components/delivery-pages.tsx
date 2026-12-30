@@ -273,7 +273,7 @@ async function Report({ params }: { params: DeliveryParams }) {
             {clientRes.data?.ruc && <dd className="font-mono text-xs text-muted-foreground">{clientRes.data.ruc}</dd>}
           </div>
           <div>
-            <dt className="caps text-muted-foreground">Responsable</dt>
+            <dt className="caps text-muted-foreground">Ejecutivo de negocios</dt>
             <dd>{managerRes.data?.name ?? "—"}</dd>
           </div>
           <div>

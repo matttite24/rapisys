@@ -21,7 +21,7 @@ import { useState } from "react";
 function DirectorySearch({ q, managers, onSearch }: { q: string; managers: boolean; onSearch: (text: string) => void }) {
   const [draft, setDraft] = useState({ q, text: q });
   if (draft.q !== q) setDraft({ q, text: q });
-  return <SearchInput label={managers ? "Buscar responsables" : "Buscar clientes"} placeholder="Buscar por nombre, RUC, cédula o dirección" value={draft.q === q ? draft.text : q} onChange={(text) => setDraft({ q, text })} onSearch={onSearch} />;
+  return <SearchInput label={managers ? "Buscar ejecutivos" : "Buscar clientes"} placeholder="Buscar por nombre, RUC, cédula o dirección" value={draft.q === q ? draft.text : q} onChange={(text) => setDraft({ q, text })} onSearch={onSearch} />;
 }
 // Primera carga del directorio: búsqueda y cabecera (clientes o responsables, según ?grupo=) ya en su sitio; solo las filas en esqueleto.
 export function DirectoryFallback() {
@@ -29,7 +29,7 @@ export function DirectoryFallback() {
   return (
     <ListFallback
       columns={managers ? ["Nombre", "RUC / cédula", "Dirección"] : ["Nombre", "Tipo", "RUC / cédula", "Dirección"]}
-      search={{ label: managers ? "Buscar responsables" : "Buscar clientes", placeholder: "Buscar por nombre, RUC, cédula o dirección" }}
+      search={{ label: managers ? "Buscar ejecutivos" : "Buscar clientes", placeholder: "Buscar por nombre, RUC, cédula o dirección" }}
     />
   );
 }
@@ -46,7 +46,7 @@ export function DirectoryBoard({ org, initial }: { org: string; initial: Directo
   // El alta es una página (mismo formulario que items y activos); en clientes lleva el tipo de la pestaña elegida.
   const newHref = `/${org}/${cfg.path}/nuevo${!managers && scope ? `?tipo=${scope}` : ""}`;
   return <PageSection className="p-0">
-    <h1 className="sr-only">Directorio · {managers ? "Responsables de contrato" : "Clientes"}</h1>
+    <h1 className="sr-only">Directorio · {managers ? "Ejecutivos de Negocios" : "Clientes"}</h1>
     <HeaderAction icon={Add01Icon} label={cfg.newLabel} href={newHref} />
     <PageFigures figures={[{ label: total === 1 ? cfg.singular[0].toUpperCase() + cfg.singular.slice(1) : cfg.plural[0].toUpperCase() + cfg.plural.slice(1), value: loading || error ? "—" : String(total), ...(q ? { note: "Resultados de búsqueda" } : {}) }]} />
     <SearchBar><DirectorySearch key={managers ? "managers" : "clients"} q={q} managers={managers} onSearch={(text) => void select(scope, 1, text)} /></SearchBar>
