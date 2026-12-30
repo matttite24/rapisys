@@ -13,7 +13,9 @@ export type AcqInvoice = {
   delivered_cents: number; delivered_services_cents: number; stock_cents: number; services_cents: number; payments: AcqPayment[];
 };
 export type AcqInitial = { supplier_id: string | null; delivered_cents: number; delivered_services_cents: number };
-export type AcqData = { invoices: AcqInvoice[]; initial: AcqInitial[]; suppliers: { supplier_id: string | null; stock_cents: number }[] };
+// Cheque posfechado de una factura, todavía sin cobrar: se muestra aparte y no suma a lo pagado.
+export type AcqCheque = { purchase_id: string; amount_cents: number; issued_on: string; due_on: string; reference: string; account_id: string | null };
+export type AcqData = { invoices: AcqInvoice[]; initial: AcqInitial[]; suppliers: { supplier_id: string | null; stock_cents: number }[]; cheques?: AcqCheque[] };
 
 // Lote de una factura que todavía tiene unidades en bodega.
 export type AcqRemnant = { purchase_id: string; item: string; sku: string | null; quantity: number; value_cents: number };
@@ -45,24 +47,33 @@ export function acquisitionDoc(
     return stockOf.get(id) ?? 0;
   };
   const rows: Cell[][] = [];
+  // La columna de cheques solo aparece cuando hay alguno pendiente.
+  const cheques = data.cheques ?? [];
+  const withCheques = data.invoices.some((i) => cheques.some((c) => c.purchase_id === i.id));
+  const tail: Cell[] = withCheques ? [null] : [];
   for (const inv of data.invoices) {
     const head = (i: number): Cell[] => i === 0
       ? [n(inv.payable_cents), n(inv.delivered_cents), n(inv.stock_cents), n(inv.services_cents), n(inv.delivered_services_cents), remnant(inv.supplier_id)]
       : [null, null, null, null, null, null];
     const who: Cell[] = [supplier(inv.supplier_id), [purchaseCode(inv.seq), inv.number].filter(Boolean).join(" · "), inv.purchased_on, monthOf(inv.charged_on), inv.contract_code];
-    if (inv.payments.length === 0) {
-      rows.push([null, "", "", "", "Sin pago registrado", ...who, null, ...head(0)]);
+    const pending = cheques.filter((c) => c.purchase_id === inv.id);
+    if (inv.payments.length === 0 && pending.length === 0) {
+      rows.push([null, "", "", "", "Sin pago registrado", ...who, null, ...head(0), ...tail]);
       continue;
     }
     inv.payments.forEach((p, i) => {
       const acc = p.account_id ? banks.get(p.account_id) : undefined;
       const kind = p.kind === "advance" ? "Anticipo aplicado" : p.kind === "credit_note" ? `Nota de crédito${p.reference ? ` N.º ${p.reference}` : ""}` : (p.method ? (PAY_METHODS[p.method as keyof typeof PAY_METHODS] ?? p.method) : "Pago");
-      rows.push([p.bank_on ?? p.recorded_on, p.bank_on ? "Estado de cuenta" : p.kind === "credit_note" ? "Aplicación de la nota" : "Registro del pago", acc?.bank ?? (p.kind === "credit_note" ? "Sin banco" : "—"), acc?.number ?? "—", kind, ...who, n(p.amount_cents), ...head(i)]);
+      rows.push([p.bank_on ?? p.recorded_on, p.bank_on ? "Estado de cuenta" : p.kind === "credit_note" ? "Aplicación de la nota" : "Registro del pago", acc?.bank ?? (p.kind === "credit_note" ? "Sin banco" : "—"), acc?.number ?? "—", kind, ...who, n(p.amount_cents), ...head(i), ...tail]);
+    });
+    pending.forEach((c, i) => {
+      const acc = c.account_id ? banks.get(c.account_id) : undefined;
+      rows.push([c.due_on, "Cobro previsto", acc?.bank ?? "—", acc?.number ?? "—", `Cheque posfechado N.º ${c.reference} (por cobrar)`, ...who, null, ...head(inv.payments.length + i), n(c.amount_cents)]);
     });
   }
   // Lo que no tiene factura (carga inicial y ajustes), por proveedor del lote.
   for (const x of data.initial) {
-    rows.push([null, "", "", "", "—", supplier(x.supplier_id), INITIAL, null, "", "", null, null, n(x.delivered_cents), null, null, n(x.delivered_services_cents), remnant(x.supplier_id)]);
+    rows.push([null, "", "", "", "—", supplier(x.supplier_id), INITIAL, null, "", "", null, null, n(x.delivered_cents), null, null, n(x.delivered_services_cents), remnant(x.supplier_id), ...tail]);
   }
   const invoices: TableSheet = {
     name: "Adquisición y pagos", title: "Adquisición y pagos", totalLabel: "Total",
@@ -73,6 +84,7 @@ export function acquisitionDoc(
       { title: "Entregado", width: 14, fmt: "usd", total: true }, { title: "Remanente en bodega", width: 16, fmt: "usd", total: true },
       { title: "Servicios comprados", width: 16, fmt: "usd", total: true }, { title: "Servicios entregados", width: 16, fmt: "usd", total: true },
       { title: "Remanente del proveedor", width: 16, fmt: "usd", total: true },
+      ...(withCheques ? [{ title: "Cheques por cobrar", width: 16, fmt: "usd", total: true } as const] : []),
     ],
     rows,
     empty: "No hay facturas para este reporte.",
@@ -262,6 +274,16 @@ export async function loadAcquisition(supabase: SupabaseClient, orgId: string, c
   }
   const [remnants, initial] = await Promise.all([loadRemnants(supabase, bought.map((i) => i.id)), loadInitialItems(supabase, orgId, contractId, range)]);
   if (!remnants || !initial) return null;
+  // Cheques sin cobrar. Con corte por banco no entran: todavía no tienen movimiento.
+  if (!byBank) {
+    const found: AcqCheque[] = [];
+    for (const ids of chunks(d.invoices.map((i) => i.id))) {
+      const res = await supabase.from("purchase_payments").select("purchase_id, amount_cents, issued_on, due_on, reference, account_id:bank_account_id").eq("kind", "credit").eq("method", "check").in("purchase_id", ids);
+      if (res.error) break; // sin la migración de cheques no hay ninguno
+      found.push(...((res.data ?? []) as unknown as AcqCheque[]));
+    }
+    d.cheques = found;
+  }
   if (byBank) d.invoices = filterByPaymentDate(d.invoices, range);
   const supplierIds = [...new Set([...initial.map((i) => i.supplier_id), ...bought.map((i) => i.supplier_id), ...d.invoices.map((i) => i.supplier_id), ...d.initial.map((i) => i.supplier_id), ...d.suppliers.map((s) => s.supplier_id)].filter((v): v is string => !!v))];
   const [sup, banks] = await Promise.all([

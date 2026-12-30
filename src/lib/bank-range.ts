@@ -14,13 +14,13 @@ export type RangeInput = {
   hasta: string;
   // «todo»: la persona pidió quitar las fechas (no es lo mismo que no haber elegido nada).
   rango: string;
-  state: "" | "pending" | "done";
+  state: "" | "pending" | "done" | "unlinked" | "cheques";
   today: string;
 };
 
-// Qué fechas se aplican: las elegidas; si no hay y no pidió «todo», el mes en curso (salvo en «Sin conciliar», que no tiene límite).
+// Qué fechas se aplican: las elegidas; si no hay y no pidió «todo», el mes en curso (salvo en «Sin conciliar» y «Sin vincular», que no tienen límite).
 export function resolveRange(i: RangeInput): { from: string; to: string; defaulted: boolean } {
   if (i.desde || i.hasta) return { from: i.desde, to: i.hasta, defaulted: false };
-  if (i.rango === "todo" || i.state === "pending") return { from: "", to: "", defaulted: false };
+  if (i.rango === "todo" || i.state === "pending" || i.state === "unlinked" || i.state === "cheques") return { from: "", to: "", defaulted: false };
   return { ...monthRange(i.today), defaulted: true };
 }

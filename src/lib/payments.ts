@@ -6,6 +6,8 @@ export const isPayMethod = (v: string): v is PayMethod => Object.hasOwn(PAY_METH
 // Tipos de movimiento de una factura.
 export const MOVEMENT_LABEL = { payment: "Pago", credit: "A crédito", advance: "Anticipo aplicado", credit_note: "Nota de crédito", discount: "Descuento" } as const;
 export type MovementKind = keyof typeof MOVEMENT_LABEL;
+// Cómo se llama un crédito con forma de pago «cheque»: un cheque posfechado sin cobrar.
+export const CHEQUE_LABEL = "Cheque posfechado";
 export const isMovementKind = (v: string): v is MovementKind => Object.hasOwn(MOVEMENT_LABEL, v);
 
 // Tipos de la lista de Pagos del proceso.

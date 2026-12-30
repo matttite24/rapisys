@@ -5,6 +5,7 @@ import { notFound } from "next/navigation";
 import { BankAccountCard } from "@/components/bank-account-card";
 import { BankImport } from "@/components/bank-import";
 import { DeleteMovement } from "@/components/bank-delete";
+import { ChequeActions } from "@/components/cheque-actions";
 import { EntryLinks, LinkPanelProvider } from "@/components/bank-link-panel";
 import { BankMovement } from "@/components/bank-entry";
 import { DateRangeFilter } from "@/components/date-range-filter";
@@ -42,7 +43,9 @@ const first = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v
 const isoDate = (v: string) => (/^\d{4}-\d{2}-\d{2}$/.test(v) && !Number.isNaN(Date.parse(`${v}T00:00:00Z`)) ? v : "");
 
 type Movement = {
-  kind: MovementKind;
+  // cheque / advance_cheque: cheque posfechado sin cobrar (no mueve el saldo).
+  kind: MovementKind | "cheque" | "advance_cheque";
+  due_on?: string | null;
   id: string;
   on_date: string;
   concept: string;
@@ -70,6 +73,10 @@ type View = {
   pending_count: number;
   pending_cents: number;
   done_count: number;
+  // Falta mientras no se corra 20261229110000_bank_unlinked_filter.sql.
+  unlinked_count?: number;
+  // Falta mientras no se corra 20261229120000_postdated_cheques.sql.
+  cheque_count?: number;
   count: number;
   out_cents: number;
   in_cents: number;
@@ -78,12 +85,15 @@ type View = {
   last_reconciled_on: string | null;
   rows: Movement[];
 };
-type State = "" | "pending" | "done";
+type State = "" | "pending" | "done" | "unlinked" | "cheques";
+const isCheque = (r: Movement) => r.kind === "cheque" || r.kind === "advance_cheque";
 
 // Un saldo negativo se escribe «−$296,62» (el formato de moneda del navegador lo deja como «$-296,62»).
 const money = (c: number) => (c < 0 ? `−${formatCents(-c)}` : formatCents(c));
 
-const KIND_LABEL: Record<MovementKind, string> = {
+const KIND_LABEL: Record<Movement["kind"], string> = {
+  cheque: "Cheque por cobrar",
+  advance_cheque: "Cheque por cobrar",
   payment: "Pago factura",
   advance: "Anticipo",
   expense: "Gasto",
@@ -92,9 +102,14 @@ const KIND_LABEL: Record<MovementKind, string> = {
   transfer_out: "Transf. enviada",
   transfer_in: "Transf. recibida",
 };
-const KIND_TONE: Record<MovementKind, Tone> = { payment: "stock", advance: "running", expense: "pending", collection: "stock", entry: "pending", transfer_out: "partial", transfer_in: "partial" };
+const KIND_TONE: Record<Movement["kind"], Tone> = { cheque: "partial", advance_cheque: "partial", payment: "stock", advance: "running", expense: "pending", collection: "stock", entry: "pending", transfer_out: "partial", transfer_in: "partial" };
 
 const tone = (r: Movement): Tone => (r.kind === "entry" ? entryTone(r.entry_type) : KIND_TONE[r.kind]);
+
+// Un cheque por cobrar no se concilia: va en una fila corriente.
+function MovementRow({ cheque, rowKey, className, children }: { cheque: boolean; rowKey: string; className: string; children: React.ReactNode }) {
+  return cheque ? <TableRow className={className}>{children}</TableRow> : <ReconcileTableRow rowKey={rowKey} className={className}>{children}</ReconcileTableRow>;
+}
 
 function Stat({ label, value, hint, strong }: { label: string; value: string; hint?: string; strong?: boolean }) {
   return (
@@ -115,7 +130,7 @@ async function Movements({ params, searchParams }: Props) {
   const rawTo = isoDate(first(sp.hasta));
   const rango = first(sp.rango) === "todo" ? "todo" : "";
   const rawState = first(sp.estado);
-  const state: State = rawState === "pending" || rawState === "done" ? rawState : "";
+  const state: State = rawState === "pending" || rawState === "done" || rawState === "unlinked" || rawState === "cheques" ? rawState : "";
   // Con los años la cuenta junta muchos movimientos: sin fechas elegidas se abre el mes en curso (ver lib/bank-range.ts).
   const today = todayEcuador();
   let { from, to, defaulted } = resolveRange({ desde: rawFrom, hasta: rawTo, rango, state, today });
@@ -196,7 +211,7 @@ async function Movements({ params, searchParams }: Props) {
     ...(state ? { estado: state } : {}),
   };
   // Al cambiar de pestaña solo viajan las fechas que la persona eligió; las de por defecto se vuelven a calcular para cada pestaña
-  // («Sin conciliar» no lleva límite).
+  // («Sin conciliar», «Sin vincular» y «Cheques por cobrar» no llevan límite).
   const tabKeep: Record<string, string> = {
     ...(q ? { q } : {}),
     ...(rawFrom ? { desde: rawFrom } : {}),
@@ -213,14 +228,16 @@ async function Movements({ params, searchParams }: Props) {
     { key: "", label: "Todos", count: Number(view.range_count) },
     { key: "pending", label: "Sin conciliar", count: Number(view.pending_count) },
     { key: "done", label: "Conciliados", count: Number(view.done_count) },
+    ...(view.unlinked_count === undefined ? [] : [{ key: "unlinked" as const, label: "Sin vincular", count: Number(view.unlinked_count) }]),
+    ...(view.cheque_count === undefined ? [] : [{ key: "cheques" as const, label: "Cheques por cobrar", count: Number(view.cheque_count) }]),
   ];
-  const reconcileRows: ReconcileRow[] = rows.map((r) => ({
+  const reconcileRows: ReconcileRow[] = rows.flatMap((r) => (r.kind === "cheque" || r.kind === "advance_cheque" ? [] : [{
     key: `${r.kind}:${r.id}`,
     kind: r.kind,
     id: r.id,
     amount_cents: r.amount_cents,
     reconciled: !!r.reconciled_at,
-  }));
+  }]));
   const range = from || to ? "del rango" : "de la cuenta";
 
   const manager = embeddedName(account.contract_managers);
@@ -264,7 +281,7 @@ async function Movements({ params, searchParams }: Props) {
         canEdit={canEdit}
         toolbar={<DateRangeFilter from={from} to={to} />}
         tabs={{
-          label: "Estado de conciliación",
+          label: "Estado de los movimientos",
           activeKey: state || "all",
           items: tabs.map((t) => ({ key: t.key || "all", label: t.label, count: t.count })),
           hrefs: Object.fromEntries(tabs.map((t) => [t.key || "all", tabHref(t.key)])),
@@ -355,13 +372,15 @@ async function Movements({ params, searchParams }: Props) {
           )}
 </>) : undefined}>
                 {rows.map((r) => (
-                  <ReconcileTableRow key={`${r.kind}:${r.id}`} rowKey={`${r.kind}:${r.id}`} className={cn("border-b align-top last:border-b-0 hover:bg-accent/60", r.reconciled_at && "bg-muted/30 text-muted-foreground")}>
+                  <MovementRow key={`${r.kind}:${r.id}`} rowKey={`${r.kind}:${r.id}`} cheque={isCheque(r)} className={cn("border-b align-top last:border-b-0 hover:bg-accent/60", r.reconciled_at && "bg-muted/30 text-muted-foreground", isCheque(r) && "bg-amber-500/5")}>
                     <TableCell>
-                      <ReconcileCheck
-                        rowKey={`${r.kind}:${r.id}`}
-                        reconciled={!!r.reconciled_at}
-                        at={r.reconciled_at ? formatIso(r.reconciled_at.slice(0, 10)) : null}
-                      />
+                      {!isCheque(r) && (
+                        <ReconcileCheck
+                          rowKey={`${r.kind}:${r.id}`}
+                          reconciled={!!r.reconciled_at}
+                          at={r.reconciled_at ? formatIso(r.reconciled_at.slice(0, 10)) : null}
+                        />
+                      )}
                     </TableCell>
                     <TableCell className="w-px px-0">
                       {canEdit && !r.reconciled_at && (r.kind === "entry" || r.kind === "transfer_out" || r.kind === "transfer_in") && (
@@ -385,6 +404,14 @@ async function Movements({ params, searchParams }: Props) {
                         <Link href={`/${org}/contratos/${r.contract_id}/gastos?${new URLSearchParams({ q: r.concept })}`} className="underline-offset-4 hover:underline">{r.concept}</Link>
                       ) : (
                         r.concept
+                      )}
+                      {isCheque(r) && (
+                        <div className="mt-1 flex flex-col gap-2">
+                          <p className="text-xs text-amber-700 dark:text-amber-400">
+                            <span className="num font-mono font-semibold">{formatCents(r.amount_cents)}</span> · se cobra el {r.due_on ? formatIso(r.due_on) : "—"} · todavía no resta del saldo
+                          </p>
+                          {canEdit && <ChequeActions org={org} source={r.kind === "cheque" ? "invoice" : "advance"} id={r.id} />}
+                        </div>
                       )}
                       {r.notes && <p className="max-w-80 whitespace-pre-wrap break-words text-xs text-muted-foreground">{r.notes}</p>}
                       {r.kind !== "entry" && Number(r.link_cents ?? 0) > 0 && (
@@ -435,7 +462,7 @@ async function Movements({ params, searchParams }: Props) {
                     </TableCell>
                     <TableCell className="num whitespace-nowrap text-right text-success">{r.delta_cents > 0 ? formatCents(r.amount_cents) : ""}</TableCell>
                     <TableCell className={cn("num whitespace-nowrap text-right", r.balance_cents < 0 && "text-destructive")}>{money(r.balance_cents)}</TableCell>
-                  </ReconcileTableRow>
+                  </MovementRow>
                 ))}
               </PendingBody>
             </Table>

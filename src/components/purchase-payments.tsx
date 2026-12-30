@@ -6,6 +6,8 @@ import { es } from "react-day-picker/locale";
 import { HugeiconsIcon } from "@hugeicons/react";
 import { toast } from "sonner";
 import { CELL_ROW } from "@/components/cell-header";
+import { ChequeActions } from "@/components/cheque-actions";
+import { ChequeForm } from "@/components/cheque-form";
 import { Sheet, SheetClose, SheetContent, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { PurchaseBankPaymentForm } from "@/components/bank-payment-forms";
 import { DatePicker, parseIsoDate, toIsoDate } from "@/components/date-picker";
@@ -28,7 +30,10 @@ import { formatIso, todayEcuador } from "@/lib/dates";
 import { centsToInput, formatCents, parseCents, parseDecimal } from "@/lib/money";
 import { cn } from "@/lib/utils";
 
-type DrawerKind = "payment" | "credit" | "discount" | "credit_note";
+type DrawerKind = "payment" | "cheque" | "credit" | "discount" | "credit_note";
+
+// Un crédito con forma de pago «cheque» es un cheque posfechado sin cobrar.
+const isCheque = (m: Movement) => m.kind === "credit" && m.method === "check";
 
 // Movimientos de una factura de compra: pagos, registro a crédito (con vencimiento) y anticipos aplicados.
 export function PurchasePayments({
@@ -131,12 +136,16 @@ export function PurchasePayments({
                   <label htmlFor="drawer-kind" className="block pb-1.5 text-sm font-medium">Tipo de movimiento</label>
                   <NativeSelect id="drawer-kind" className="w-full" value={drawerKind} onChange={(e) => setDrawerKind(e.target.value as DrawerKind)}>
                     <option value="payment">Pago</option>
+                    <option value="cheque">Cheque posfechado</option>
                     <option value="credit">Crédito (pago diferido)</option>
                     <option value="discount" disabled={bal.pending <= 0}>Descuento{bal.pending <= 0 ? " (factura sin saldo)" : ""}</option>
                     <option value="credit_note" disabled={creditNotes.length === 0}>Nota de crédito{creditNotes.length === 0 ? " (el proveedor no tiene saldo a favor)" : ""}</option>
                   </NativeSelect>
                 </div>
                 <div className="min-h-0 flex-1 overflow-y-auto p-6">
+                  {drawerKind === "cheque" ? (
+                    <ChequeForm org={org} contractId={contractId} purchaseId={purchaseId} pendingCents={bal.pending} banks={banks} purchasedOn={purchasedOn} onDone={() => setDrawer(false)} />
+                  ) : (
                   <MovementForm
                     key={drawerKind}
                     flat
@@ -151,6 +160,7 @@ export function PurchasePayments({
                     purchasedOn={purchasedOn}
                     onDone={() => setDrawer(false)}
                   />
+                  )}
                 </div>
               </>
             )}
@@ -199,14 +209,14 @@ export function PurchasePayments({
             <li key={m.id} className="flex flex-wrap items-center justify-between gap-x-6 gap-y-1 px-4 py-3 text-sm">
               <div className="flex min-w-0 flex-col">
                 <span className="font-medium">
-                  {MOVEMENT_LABEL[m.kind]}
+                  {isCheque(m) ? "Cheque posfechado" : MOVEMENT_LABEL[m.kind]}
                   <span className="num ml-2 font-normal text-muted-foreground">{formatIso(m.moved_on)}</span>
                 </span>
                 <span className="truncate text-xs text-muted-foreground">
                   {[
                     m.kind === "payment" && m.method ? PAY_METHODS[m.method as keyof typeof PAY_METHODS] ?? m.method : null,
                     m.bank,
-                    m.kind === "credit" && m.due_on ? `vence ${formatIso(m.due_on)}` : null,
+                    m.kind === "credit" && m.due_on ? `${isCheque(m) ? "se cobra el" : "vence"} ${formatIso(m.due_on)}` : null,
                     m.kind === "advance" ? m.advance_ref : null,
                     m.kind === "credit_note" ? m.credit_note_ref : null,
                     m.kind === "discount" ? "no sale de bancos" : null,
@@ -218,7 +228,7 @@ export function PurchasePayments({
               <div className="flex items-center gap-3">
                 <span className="num font-mono">{formatCents(m.amount_cents)}</span>
                 {m.receipt_file_id && <ViewReceipt org={org} contractId={contractId} fileId={m.receipt_file_id} />}
-                {canAct && <DeleteMovement org={org} contractId={contractId} id={m.id} />}
+                {canAct && (isCheque(m) ? <ChequeActions org={org} source="invoice" id={m.id} /> : <DeleteMovement org={org} contractId={contractId} id={m.id} />)}
               </div>
             </li>
           ))}

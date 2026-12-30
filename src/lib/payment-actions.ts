@@ -144,8 +144,17 @@ export async function addSupplierAdvance(org: string, contractId: string, form: 
   if (!amount.ok) fields.amount = amount.error;
   else if (amount.cents <= 0) fields.amount = "El monto debe ser mayor a 0.";
   if (!DATE.test(date)) fields.paid_on = "Elige la fecha.";
-  if (!isPayMethod(method)) fields.method = "Elige cómo se pagó.";
+  // Cheque posfechado: queda pendiente en supplier_cheques hasta que se cobra (ver lib/cheque-actions.ts).
+  const postdated = method === "postdated";
+  const due = text(form, "due_on");
+  if (!postdated && !isPayMethod(method)) fields.method = "Elige cómo se pagó.";
   if (bank && !UUID.test(bank)) fields.bank_account_id = "Elige una cuenta de la lista.";
+  if (postdated) {
+    if (!bank) fields.bank_account_id = "Elige la cuenta del cheque.";
+    if (!DATE.test(due)) fields.due_on = "Elige la fecha de cobro.";
+    else if (DATE.test(date) && due < date) fields.due_on = "La fecha de cobro no puede ser anterior a la emisión.";
+    if (!text(form, "reference")) fields.reference = "Escribe el número del cheque.";
+  }
   if (Object.keys(fields).length || !amount.ok) return { fields };
 
   const orgId = await getOrgId(org);
@@ -153,6 +162,15 @@ export async function addSupplierAdvance(org: string, contractId: string, form: 
   const supabase = await createClient();
   const { data: contract } = await supabase.from("contracts").select("id").eq("id", contractId).eq("organization_id", orgId).maybeSingle();
   if (!contract) return { error: "No encontramos el proceso." };
+  if (postdated) {
+    const { error: chequeError } = await supabase.from("supplier_cheques").insert({
+      organization_id: orgId, contract_id: contractId, supplier_id: supplier, bank_account_id: bank, issued_on: date, due_on: due,
+      amount_cents: amount.cents, reference: text(form, "reference").slice(0, 100), notes: text(form, "notes").slice(0, 500),
+    });
+    if (chequeError) return { error: friendly(chequeError) };
+    refresh(org, contractId);
+    return { ok: true };
+  }
   const { data: made, error } = await supabase.from("supplier_advances").insert({
     organization_id: orgId,
     contract_id: contractId,

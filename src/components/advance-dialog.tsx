@@ -24,6 +24,9 @@ export function AdvanceForm({
   const [date, setDate] = useState(todayEcuador);
   const [supplier, setSupplier] = useState<{ id: string; name: string } | null>(null);
   const [amount, setAmount] = useState("");
+  const [method, setMethod] = useState("transfer");
+  const [due, setDue] = useState("");
+  const postdated = method === "postdated";
   const [state, setState] = useState<PaymentResult>();
   const [saving, setSaving] = useState(false);
   const errors = state?.fields ?? {};
@@ -40,7 +43,7 @@ export function AdvanceForm({
           const r = await addSupplierAdvance(org, contractId, data);
           setSaving(false);
           setState(r);
-          if (r.ok) { toast.success("Anticipo registrado."); onDone(); }
+          if (r.ok) { toast.success(postdated ? "Cheque posfechado registrado." : "Anticipo registrado."); onDone(); }
         });
       }}
     >
@@ -58,7 +61,7 @@ export function AdvanceForm({
           </>
         )}
       </FormField>
-      <FormField name="paid_on" label="Fecha" error={errors.paid_on}>
+      <FormField name="paid_on" label={postdated ? "Fecha de emisión" : "Fecha"} error={errors.paid_on}>
         {(a11y) => <DatePicker {...a11y} name="paid_on" value={date} onChange={setDate} />}
       </FormField>
       <FormField name="amount" label="Monto (USD)" error={errors.amount}>
@@ -66,20 +69,26 @@ export function AdvanceForm({
       </FormField>
       <FormField name="method" label="Cómo se pagó" error={errors.method}>
         {(a11y) => (
-          <NativeSelect {...a11y} className="w-full" defaultValue="transfer">
+          <NativeSelect {...a11y} className="w-full" value={method} onChange={(e) => setMethod(e.target.value)}>
             {Object.entries(PAY_METHODS).map(([k, label]) => <option key={k} value={k}>{label}</option>)}
+            <option value="postdated">Cheque posfechado</option>
           </NativeSelect>
         )}
       </FormField>
-      <FormField name="bank_account_id" label="Cuenta de Bancos (opcional)" error={errors.bank_account_id}>
+      {postdated && (
+        <FormField name="due_on" label="Fecha de cobro" error={errors.due_on}>
+          {(a11y) => <DatePicker {...a11y} name="due_on" value={due} onChange={setDue} min={date} />}
+        </FormField>
+      )}
+      <FormField name="bank_account_id" label={postdated ? "Cuenta del cheque" : "Cuenta de Bancos (opcional)"} error={errors.bank_account_id}>
         {(a11y) => (
           <NativeSelect {...a11y} className="w-full" defaultValue="">
-            <option value="">Sin cuenta (efectivo u otra)</option>
+            <option value="">{postdated ? "Elige la cuenta" : "Sin cuenta (efectivo u otra)"}</option>
             {banks.map((b) => <option key={b.id} value={b.id}>{b.label}</option>)}
           </NativeSelect>
         )}
       </FormField>
-      <FormField name="reference" label="N.º de comprobante (opcional)">
+      <FormField name="reference" label={postdated ? "N.º de cheque" : "N.º de comprobante (opcional)"} error={errors.reference}>
         {(a11y) => <Input {...a11y} maxLength={100} className="font-mono" />}
       </FormField>
       <FormField name="notes" label="Notas (opcional)" className="sm:col-span-2">

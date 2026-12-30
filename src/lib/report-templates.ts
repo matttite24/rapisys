@@ -37,6 +37,7 @@ export const REPORT_TEMPLATES: ReportTemplate[] = [
     presets: [
       { name: "Gastos", view: view({ filters: [is("Origen", "Gasto")] }) },
       { name: "Anticipos", view: view({ filters: [is("Origen", "Anticipo")] }) },
+      { name: "Cheques por cobrar", view: view({ filters: [is("Tipo", "Cheque posfechado")] }) },
       { name: "Salidas por cuenta", view: view({ filters: [some("Salida de dinero")], group: "Cuenta bancaria" }) },
     ],
   },

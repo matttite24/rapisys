@@ -12,6 +12,7 @@ export type InvoiceExcelRow = {
   paidCents: number; // pagos + anticipos + notas de crédito aplicados
   discountCents: number;
   creditCents: number; // a crédito (deuda con vencimiento)
+  chequeCents?: number; // parte de lo anterior que está en cheques posfechados sin cobrar
   owedCents: number;
   state: string; // Pagada, Pago parcial, A crédito…
   dueOn: string; // vencimiento del crédito pendiente, formateado o ""

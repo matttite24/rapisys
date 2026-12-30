@@ -3,7 +3,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { formatIso, todayEcuador } from "@/lib/dates";
 import type { InvoiceExcelRow, PaymentExcelRow } from "@/lib/invoices-excel";
-import { MOVEMENT_LABEL, PAY_METHODS, paymentState, type MovementKind } from "@/lib/payments";
+import { CHEQUE_LABEL, MOVEMENT_LABEL, PAY_METHODS, paymentState, type MovementKind } from "@/lib/payments";
 import { monthOf } from "@/lib/months";
 import { purchaseCode } from "@/lib/purchase-code";
 import { supplierDetails } from "@/lib/supplier-names";
@@ -68,12 +68,13 @@ export async function loadInvoiceData(supabase: SupabaseClient, orgId: string, c
     invoices.push({
       code, number, date: formatIso(p.purchased_on), period: monthOf(p.charged_on), supplier: sup.name, ruc: sup.ruc, totalCents: total,
       paidCents: sum(list, ["payment", "advance", "credit_note"]), discountCents: sum(list, ["discount"]), creditCents: sum(list, ["credit"]),
+      chequeCents: sum(list.filter((m) => m.method === "check"), ["credit"]),
       owedCents: st.owedCents, state: st.label, dueOn: st.dueOn ? formatIso(st.dueOn) : "",
       supplierId: p.supplier_id, dueIso: st.dueOn, dateIso: p.purchased_on,
     });
     for (const m of list) {
       payments.push({
-        dateIso: m.moved_on, date: formatIso(m.moved_on), code, number, supplier: sup.name, type: MOVEMENT_LABEL[m.kind] ?? m.kind,
+        dateIso: m.moved_on, date: formatIso(m.moved_on), code, number, supplier: sup.name, type: m.kind === "credit" && m.method === "check" ? CHEQUE_LABEL : (MOVEMENT_LABEL[m.kind] ?? m.kind),
         method: m.method ? (PAY_METHODS[m.method as keyof typeof PAY_METHODS] ?? m.method) : "",
         account: m.bank_account_id ? (bankLabel.get(m.bank_account_id) ?? "") : "",
         reference: [m.reference, m.advance_id ? advRef.get(m.advance_id) : "", m.credit_note_id ? noteRef.get(m.credit_note_id) : ""].filter(Boolean).join(" · "),

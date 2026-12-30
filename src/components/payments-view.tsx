@@ -1,3 +1,4 @@
+import { ChequeActions } from "@/components/cheque-actions";
 import { Suspense } from "react";
 import { connection } from "next/server";
 import { notFound, redirect } from "next/navigation";
@@ -53,6 +54,10 @@ async function Payments({ params, searchParams }: Props) {
   const canAct = found.c.status !== "new" && found.c.status !== "paid";
 
   // Cuentas de Bancos para el anticipo (solo si se puede registrar). Los proveedores se buscan al escribir.
+  // Cheques de anticipo sin cobrar. Sin la migración la consulta falla y simplemente no se muestran.
+  const { data: cheques } = await supabase.from("supplier_cheques").select("id, issued_on, due_on, amount_cents, reference, suppliers(name)").eq("contract_id", id).order("due_on").limit(200);
+  const pending = (cheques ?? []) as unknown as { id: string; issued_on: string; due_on: string; amount_cents: number; reference: string; suppliers: { name: string } | null }[];
+
   const banks = canAct
     ? await supabase.from("bank_accounts").select("id, bank, account_number").eq("organization_id", found.orgId).order("bank").limit(200)
     : { data: [] };
@@ -72,6 +77,25 @@ async function Payments({ params, searchParams }: Props) {
         { label: "Total", value: formatCents(allTotal) },
         ...(q ? [{ label: "Total de anticipos mostrados", value: formatCents(Number(view.total_cents)) }] : []),
       ]} />
+      {pending.length > 0 && (
+        <PageSection className="p-0">
+          <p className="caps border-b px-4 py-2 text-muted-foreground">Cheques posfechados por cobrar</p>
+          <ul className="divide-y">
+            {pending.map((c) => (
+              <li key={c.id} className="flex flex-wrap items-center justify-between gap-x-6 gap-y-2 px-4 py-3 text-sm">
+                <span className="min-w-0">
+                  <span className="font-medium">{c.suppliers?.name ?? "—"}</span>
+                  <span className="block text-xs text-muted-foreground">Cheque {c.reference} · emitido {formatIso(c.issued_on)} · se cobra el {formatIso(c.due_on)}</span>
+                </span>
+                <span className="flex flex-wrap items-center gap-3">
+                  <span className="num font-mono">{formatCents(Number(c.amount_cents))}</span>
+                  {canAct && <ChequeActions org={org} source="advance" id={c.id} />}
+                </span>
+              </li>
+            ))}
+          </ul>
+        </PageSection>
+      )}
       <PageSection className="p-0">
         {/* El buscador va en su fila, bajo las pestañas Gastos / Anticipos, como en Gastos. */}
         <SearchBar inline className="static z-auto">

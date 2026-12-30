@@ -30,6 +30,8 @@ describe("resolveRange", () => {
   });
   it("«Sin conciliar» no tiene límite por defecto, pero sí respeta fechas elegidas", () => {
     expect(resolveRange({ ...base, state: "pending" })).toEqual({ from: "", to: "", defaulted: false });
+    expect(resolveRange({ ...base, state: "cheques" })).toEqual({ from: "", to: "", defaulted: false });
+    expect(resolveRange({ ...base, state: "unlinked" })).toEqual({ from: "", to: "", defaulted: false });
     expect(resolveRange({ ...base, state: "pending", desde: "2026-11-01" }).from).toBe("2026-11-01");
   });
   it("«Conciliados» sí abre el mes en curso", () => {

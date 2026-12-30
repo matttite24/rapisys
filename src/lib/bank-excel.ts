@@ -8,7 +8,10 @@ import type { MovementKind } from "@/lib/banks";
 
 export type BankExcelRow = {
   date: string; // fecha ISO (aaaa-mm-dd): en Excel va como fecha, en el PDF como «05 nov 2026»
-  kind: MovementKind;
+  // cheque: posfechado sin cobrar; su valor va en el detalle, no en débito (no ha salido de la cuenta).
+  kind: MovementKind | "cheque";
+  chequeCents?: number;
+  dueOn?: string;
   entryType: string | null;
   reference: string;
   concept: string;
@@ -32,7 +35,8 @@ export type BankExcelInput = {
   truncated?: boolean;
 };
 
-const TYPE_LABEL: Record<Exclude<MovementKind, "entry">, string> = {
+const TYPE_LABEL: Record<Exclude<MovementKind, "entry"> | "cheque", string> = {
+  cheque: "Cheque por cobrar",
   payment: "Pago de factura",
   advance: "Anticipo a proveedor",
   expense: "Gasto del proceso",
@@ -40,7 +44,7 @@ const TYPE_LABEL: Record<Exclude<MovementKind, "entry">, string> = {
   transfer_out: "Transferencia enviada",
   transfer_in: "Transferencia recibida",
 };
-export const movementTypeLabel = (kind: MovementKind, entryType: string | null) => (kind === "entry" ? entryLabel(entryType) : TYPE_LABEL[kind]);
+export const movementTypeLabel = (kind: MovementKind | "cheque", entryType: string | null) => (kind === "entry" ? entryLabel(entryType) : TYPE_LABEL[kind]);
 
 const COLUMNS: TableCol[] = [
   { title: "Fecha", width: 12, fmt: "date" },
@@ -77,9 +81,11 @@ export function bankDoc(input: BankExcelInput): ReportDoc {
       totalLabel: "Totales",
       rows: input.rows.map((r) => {
         const out = r.deltaCents < 0;
+        const cheque = r.kind === "cheque";
+        const concept = cheque ? `${r.concept} · ${formatCents(r.chequeCents ?? 0)}${r.dueOn ? ` · se cobra el ${r.dueOn}` : ""}` : r.concept;
         return [
-          r.date, movementTypeLabel(r.kind, r.entryType), r.reference, r.concept, r.who, r.contract, r.method,
-          out ? -r.deltaCents : null, out ? null : r.deltaCents, r.balanceCents,
+          r.date, movementTypeLabel(r.kind, r.entryType), r.reference, concept, r.who, r.contract, r.method,
+          out ? -r.deltaCents : null, out || cheque ? null : r.deltaCents, r.balanceCents,
           r.reconciledOn ? `Sí · ${r.reconciledOn}` : "No", r.notes,
         ];
       }),

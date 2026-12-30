@@ -10,7 +10,7 @@ import { loadInvoiceData, MAX_INVOICES } from "@/lib/invoice-data";
 import { loadItemBase } from "@/lib/item-base-report";
 import { monthOf } from "@/lib/months";
 import { formatCents } from "@/lib/money";
-import { MOVEMENT_LABEL, PAY_METHODS } from "@/lib/payments";
+import { CHEQUE_LABEL, MOVEMENT_LABEL, PAY_METHODS } from "@/lib/payments";
 import { summarizeProfit } from "@/lib/profit";
 import { purchaseCode } from "@/lib/purchase-code";
 import { supplierDetails } from "@/lib/supplier-names";
@@ -465,12 +465,12 @@ const tablaFacturas: Builder = async ({ supabase, orgId, contractId, from, to })
     name: "Facturas", title: "Facturas", totalLabel: "Total",
     cols: [
       { title: "Código", width: 10 }, { title: "N.º de factura", width: 20, fmt: "text" }, { title: "Fecha", width: 12, fmt: "date" }, { title: "Período", width: 10, fmt: "text" }, { title: "Proveedor", width: 30 }, { title: "RUC", width: 15, fmt: "text" },
-      { title: "Total a pagar", width: 14, fmt: "usd", total: true }, { title: "Pagado", width: 14, fmt: "usd", total: true }, { title: "Descuento", width: 12, fmt: "usd", total: true }, { title: "A crédito", width: 12, fmt: "usd", total: true },
+      { title: "Total a pagar", width: 14, fmt: "usd", total: true }, { title: "Pagado", width: 14, fmt: "usd", total: true }, { title: "Descuento", width: 12, fmt: "usd", total: true }, { title: "A crédito", width: 12, fmt: "usd", total: true }, { title: "En cheques por cobrar", width: 16, fmt: "usd", total: true },
       { title: "Saldo", width: 14, fmt: "usd", total: true }, { title: "Vencido", width: 14, fmt: "usd", total: true }, { title: "Estado de pago", width: 17 }, { title: "Vence", width: 12, fmt: "date" }, { title: "Días de atraso", width: 11, fmt: "int" },
     ],
     rows: data.invoices.map((r) => {
       const late = r.state === "Crédito vencido";
-      return [r.code, r.number, r.dateIso, r.period, r.supplier, r.ruc, r.totalCents, r.paidCents, r.discountCents, r.creditCents, r.owedCents, late ? r.owedCents : 0, r.state, r.dueIso, late && r.dueIso ? Math.max(0, daysBetween(r.dueIso, today)) : null];
+      return [r.code, r.number, r.dateIso, r.period, r.supplier, r.ruc, r.totalCents, r.paidCents, r.discountCents, r.creditCents, r.chequeCents ?? 0, r.owedCents, late ? r.owedCents : 0, r.state, r.dueIso, late && r.dueIso ? Math.max(0, daysBetween(r.dueIso, today)) : null];
     }),
     empty: "No hay facturas en el período.",
     notes: ["Solo facturas completas. Pagado = pagos, anticipos y notas de crédito aplicados. Vencido = saldo de un crédito cuya fecha ya pasó."],
@@ -481,25 +481,32 @@ const tablaFacturas: Builder = async ({ supabase, orgId, contractId, from, to })
 // aplicarlo a una factura; crédito, descuento y nota de crédito no mueven dinero.
 const tablaPagos: Builder = async (ctx) => {
   const { supabase, orgId, contractId, from, to } = ctx;
-  const [data, spent] = await Promise.all([loadInvoiceData(supabase, orgId, contractId), gastosAnticipos(ctx)]);
+  const [data, spent, pending] = await Promise.all([
+    loadInvoiceData(supabase, orgId, contractId),
+    gastosAnticipos(ctx),
+    // Cheques de anticipo sin cobrar. Sin su migración no hay ninguno.
+    supabase.from("supplier_cheques").select("issued_on, due_on, amount_cents, reference, notes, suppliers(name), bank_accounts(bank, account_number)").eq("contract_id", contractId).order("issued_on").limit(2000),
+  ]);
   if (!data || !spent) return null;
+  const cheques = (pending.data ?? []) as unknown as { issued_on: string; due_on: string; amount_cents: number; reference: string; notes: string; suppliers: { name: string } | null; bank_accounts: { bank: string; account_number: string } | null }[];
   const [expenses, advances] = spent.sheets;
   // Las hojas de gastos y anticipos traen la fecha escrita («09 nov 2026»): la tabla la reconoce como fecha.
   const rows: Cell[][] = [
-    ...data.payments.filter((p) => within(p.dateIso, from, to)).map((p): Cell[] => [p.date, "Factura", p.type, p.supplier, p.code, p.number, p.method, p.account, p.reference, p.amountCents, p.type === MOVEMENT_LABEL.payment ? p.amountCents : null, null, null, p.notes]),
-    ...expenses.rows.map((e): Cell[] => [e[0], "Gasto", e[2], e[3], "", e[1], e[4], e[5], e[6], e[7], e[7], null, null, e[8]]),
-    ...advances.rows.map((a): Cell[] => [a[0], "Anticipo", "Anticipo entregado", a[1], "", "", a[2], a[3], a[4], a[5], a[5], a[6], a[7], a[8]]),
+    ...data.payments.filter((p) => within(p.dateIso, from, to)).map((p): Cell[] => [p.date, "Factura", p.type, p.supplier, p.code, p.number, p.method, p.account, p.reference, p.dueOn, p.amountCents, p.type === MOVEMENT_LABEL.payment ? p.amountCents : null, null, null, p.notes]),
+    ...expenses.rows.map((e): Cell[] => [e[0], "Gasto", e[2], e[3], "", e[1], e[4], e[5], e[6], "", e[7], e[7], null, null, e[8]]),
+    ...advances.rows.map((a): Cell[] => [a[0], "Anticipo", "Anticipo entregado", a[1], "", "", a[2], a[3], a[4], "", a[5], a[5], a[6], a[7], a[8]]),
+    ...cheques.filter((c) => within(c.issued_on, from, to)).map((c): Cell[] => [formatIso(c.issued_on), "Anticipo", CHEQUE_LABEL, c.suppliers?.name ?? "", "", "", PAY_METHODS.check, c.bank_accounts ? `${c.bank_accounts.bank} · ${c.bank_accounts.account_number}` : "", c.reference, formatIso(c.due_on), Number(c.amount_cents), null, null, null, c.notes]),
   ];
   return one("pagos-y-gastos.xlsx", {
     name: "Pagos y gastos", title: "Pagos y gastos", totalLabel: "Total",
     cols: [
       { title: "Fecha", width: 13 }, { title: "Origen", width: 11 }, { title: "Tipo", width: 18 }, { title: "Proveedor / beneficiario", width: 30 }, { title: "Factura", width: 11 }, { title: "Detalle", width: 34 }, { title: "Forma de pago", width: 14 },
-      { title: "Cuenta bancaria", width: 26 }, { title: "Comprobante / referencia", width: 24, fmt: "text" }, { title: "Monto", width: 14, fmt: "usd" }, { title: "Salida de dinero", width: 15, fmt: "usd", total: true },
+      { title: "Cuenta bancaria", width: 26 }, { title: "Comprobante / referencia", width: 24, fmt: "text" }, { title: "Vence / cobro", width: 13 }, { title: "Monto", width: 14, fmt: "usd" }, { title: "Salida de dinero", width: 15, fmt: "usd", total: true },
       { title: "Anticipo aplicado", width: 15, fmt: "usd", total: true }, { title: "Saldo del anticipo", width: 15, fmt: "usd", total: true }, { title: "Notas", width: 32 },
     ],
     rows,
     empty: "No hay pagos, gastos ni anticipos en el período.",
-    notes: ["«Salida de dinero» suma pagos, gastos y anticipos entregados. Un anticipo aplicado a una factura, un crédito, un descuento o una nota de crédito no sacan dinero otra vez: se ven en «Monto», que por eso no se totaliza."],
+    notes: ["«Salida de dinero» suma pagos, gastos y anticipos entregados. Un anticipo aplicado a una factura, un crédito, un cheque posfechado sin cobrar, un descuento o una nota de crédito no sacan dinero: se ven en «Monto», que por eso no se totaliza."],
   }, from, to);
 };
 

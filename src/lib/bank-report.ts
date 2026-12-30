@@ -15,7 +15,8 @@ const isoDate = (v: string | null) => (v && /^\d{4}-\d{2}-\d{2}$/.test(v) && !Nu
 
 type Row = {
   id: string;
-  kind: MovementKind;
+  kind: MovementKind | "cheque" | "advance_cheque";
+  due_on?: string | null;
   entry_type: string | null;
   on_date: string;
   concept: string;
@@ -36,7 +37,7 @@ export async function loadBankReport(id: string, sp: URLSearchParams): Promise<{
   const from = isoDate(sp.get("desde"));
   const to = isoDate(sp.get("hasta"));
   const rawState = sp.get("estado");
-  const state = rawState === "pending" || rawState === "done" ? rawState : "";
+  const state = rawState === "pending" || rawState === "done" || rawState === "unlinked" || rawState === "cheques" ? rawState : "";
 
   const supabase = await createClient();
   const { data: auth } = await supabase.auth.getClaims();
@@ -69,7 +70,9 @@ export async function loadBankReport(id: string, sp: URLSearchParams): Promise<{
     .reverse()
     .map((r) => ({
       date: r.on_date.slice(0, 10),
-      kind: r.kind,
+      kind: r.kind === "cheque" || r.kind === "advance_cheque" ? ("cheque" as const) : r.kind,
+      chequeCents: r.kind === "cheque" || r.kind === "advance_cheque" ? Number((r as Row & { amount_cents: number }).amount_cents) : undefined,
+      dueOn: r.due_on ? formatIso(r.due_on) : undefined,
       entryType: r.entry_type,
       reference: r.reference ?? "",
       concept: r.concept,
@@ -84,7 +87,7 @@ export async function loadBankReport(id: string, sp: URLSearchParams): Promise<{
 
   const filters = [
     from || to ? `${from ? formatIso(from) : "…"} – ${to ? formatIso(to) : "…"}` : "",
-    state === "pending" ? "Sin conciliar" : state === "done" ? "Conciliados" : "",
+    state === "pending" ? "Sin conciliar" : state === "done" ? "Conciliados" : state === "unlinked" ? "Sin vincular" : state === "cheques" ? "Cheques por cobrar" : "",
     q ? `Búsqueda: ${q}` : "",
   ].filter(Boolean);
 
